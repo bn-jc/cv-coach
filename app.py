@@ -28,6 +28,7 @@ WA_PHONE_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
 ENABLE_CHAT = os.getenv("ENABLE_CHAT", "0") == "1"
+STATS_TOKEN = os.getenv("STATS_TOKEN", "")
 CHAT_OUT = Path("out")  # /chat only; gitignored
 WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
 
@@ -39,12 +40,16 @@ def process(user_id, message):
     key = db.user_key(user_id)
     conn = db.connect()
     try:
+        db.log_event(conn, key, "message")
         state, replies = flow.handle(db.load_state(conn, key), message)
+        for r in replies:
+            if r["type"] == "event":
+                db.log_event(conn, key, r["name"])
         if state is None:
             db.delete_user(conn, key)
         else:
             db.save_state(conn, key, state)
-        return replies
+        return [r for r in replies if r["type"] != "event"]
     finally:
         conn.close()
 
@@ -173,6 +178,22 @@ def chat(body: ChatIn):
             path.write_bytes(r["bytes"])
             docs.append(str(path))
     return {"replies": replies, "documents": docs}
+
+
+@app.get("/stats")
+def stats(request: Request):
+    """Usage numbers. Send the token as 'Authorization: Bearer <STATS_TOKEN>'."""
+    if not STATS_TOKEN:
+        raise HTTPException(404)
+    auth = request.headers.get("Authorization", "")
+    given = auth[7:] if auth.startswith("Bearer ") else ""
+    if not hmac.compare_digest(given, STATS_TOKEN):
+        raise HTTPException(401, "invalid token")
+    conn = db.connect()
+    try:
+        return db.stats(conn)
+    finally:
+        conn.close()
 
 
 @app.get("/health")

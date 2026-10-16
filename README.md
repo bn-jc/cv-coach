@@ -28,3 +28,18 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   real text, standard headings). Font shrinks from 10.5pt to 9pt to fit one page.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
+
+## Usage stats
+
+Set `STATS_TOKEN` in `.env`, then:
+
+```bash
+curl -s -H "Authorization: Bearer $STATS_TOKEN" localhost:8000/stats
+```
+
+Returns total users, active in last 7 days, returning users (active on 2+
+different days), counts per event (`message`, `cv_completed`, `cv_edited`,
+`pdf_sent`, `gap_report`, `cover_letter`, `interview_started`,
+`interview_completed`, `data_deleted`) and a daily series for the last 30 days
+(dates in Maputo time). When a user deletes their data, their state is deleted
+and their events are unlinked from them (kept only as anonymous counts).

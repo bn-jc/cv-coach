@@ -22,6 +22,12 @@ def connect(path=None):
         user_key TEXT PRIMARY KEY,
         state TEXT NOT NULL,
         updated_at REAL NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS events (
+        id INTEGER PRIMARY KEY,
+        user_key TEXT,
+        event TEXT NOT NULL,
+        ts REAL NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS events_ts ON events(ts)")
     conn.execute("""CREATE TABLE IF NOT EXISTS seen_messages (
         msg_id TEXT PRIMARY KEY,
         ts REAL NOT NULL)""")
@@ -42,8 +48,49 @@ def save_state(conn, key, state):
 
 
 def delete_user(conn, key):
+    """Delete the user's record. Their usage events stay only as anonymous
+    counts: the link to the user is removed."""
     conn.execute("DELETE FROM users WHERE user_key=?", (key,))
+    conn.execute("UPDATE events SET user_key=NULL WHERE user_key=?", (key,))
     conn.commit()
+
+
+def log_event(conn, key, event, ts=None):
+    conn.execute("INSERT INTO events(user_key, event, ts) VALUES(?,?,?)",
+                 (key, event, ts or time.time()))
+    conn.commit()
+
+
+# Dates are counted in Maputo time (UTC+2, no daylight saving).
+_DAY = "date(ts, 'unixepoch', '+2 hours')"
+
+
+def stats(conn, days=30):
+    one = lambda sql, *a: conn.execute(sql, a).fetchone()[0]  # noqa: E731
+    now = time.time()
+    totals = {r["event"]: r["n"] for r in conn.execute(
+        "SELECT event, COUNT(*) AS n FROM events GROUP BY event")}
+    daily = [dict(r) for r in conn.execute(f"""
+        SELECT {_DAY} AS date,
+               COUNT(DISTINCT user_key) AS active_users,
+               SUM(event='cv_completed') AS cv_completed,
+               SUM(event='pdf_sent') AS pdf_sent,
+               SUM(event='gap_report') AS gap_report
+        FROM events WHERE ts >= ? GROUP BY date ORDER BY date""", (now - days * 86400,))]
+    return {
+        "users_total": one("SELECT COUNT(DISTINCT user_key) FROM events"),
+        "users_active_7d": one("SELECT COUNT(DISTINCT user_key) FROM events WHERE ts >= ?",
+                               now - 7 * 86400),
+        # Returning = active on at least two different days.
+        "returning_users": one(f"""SELECT COUNT(*) FROM (SELECT user_key FROM events
+            WHERE user_key IS NOT NULL GROUP BY user_key
+            HAVING COUNT(DISTINCT {_DAY}) >= 2)"""),
+        "users_with_cv": one("SELECT COUNT(DISTINCT user_key) FROM events WHERE event='cv_completed'"),
+        "totals": totals,
+        "first_event": one("SELECT datetime(MIN(ts), 'unixepoch', '+2 hours') FROM events"),
+        "last_event": one("SELECT datetime(MAX(ts), 'unixepoch', '+2 hours') FROM events"),
+        "daily": daily,
+    }
 
 
 def first_time_seen(conn, msg_id):

@@ -3,7 +3,8 @@ the new state and the replies. No I/O here except calls into llm.
 
 handle() returns (state, replies). state is None when the user's data must be
 deleted. Each reply is {"type": "text", "body": str} or
-{"type": "document", "bytes": bytes, "filename": str}.
+{"type": "document", "bytes": bytes, "filename": str}. Replies may also include
+{"type": "event", "name": str} for usage tracking; they are not sent.
 """
 import copy
 
@@ -48,6 +49,10 @@ def text(body):
     return {"type": "text", "body": body}
 
 
+def event(name):
+    return {"type": "event", "name": name}
+
+
 def cv_to_text(cv):
     """Plain-text CV, used for WhatsApp preview and for gap analysis."""
     out = [f"*{cv['name']}*"] + ([cv["contact"]] if cv.get("contact") else [])
@@ -89,7 +94,8 @@ def handle(state, message):
         return state, [text("Isto apaga o seu CV e respostas. Confirma? Responda *SIM* ou *menu*.")]
     if state.get("step") == "confirm_delete":
         if low in YES:
-            return None, [text("Os seus dados foram apagados. Escreva *oi* para recomeçar.")]
+            return None, [text("Os seus dados foram apagados. Escreva *oi* para recomeçar."),
+                          event("data_deleted")]
         return _go_menu(state)
     if low in GREETINGS or low in {"menu", "voltar", "0"} or not state.get("step"):
         return _go_menu(state)
@@ -155,7 +161,7 @@ def _cv_answer(state, msg):
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(cv)), text(REVIEW_PROMPT)]
+    return state, [text(cv_to_text(cv)), text(REVIEW_PROMPT), event("cv_completed")]
 
 
 def _cv_review(state, msg, low):
@@ -172,7 +178,7 @@ def _cv_review(state, msg, low):
                                 earlier_edits=edits)
     state["edits"] = edits + [instruction]
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(state["cv"])), text(REVIEW_PROMPT)]
+    return state, [text(cv_to_text(state["cv"])), text(REVIEW_PROMPT), event("cv_edited")]
 
 
 def _send_pdf(state):
@@ -185,6 +191,7 @@ def _send_pdf(state):
     return state, [
         {"type": "document", "bytes": data, "filename": pdf.filename(state["cv"])},
         text("Aqui está o seu CV em PDF. Escreva *2* para o comparar com uma vaga, ou *menu*."),
+        event("pdf_sent"),
     ]
 
 
@@ -209,7 +216,8 @@ def _gap_ad(state, msg):
     report = gap.analyse(reqs["requirements"], _cv_text_for_analysis(state), catalogue)
     state["step"] = "menu"
     body = gap.format_report(report, catalogue, reqs.get("job_title", ""))
-    return state, [text(body), text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*.")]
+    return state, [text(body), text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*."),
+                   event("gap_report")]
 
 
 # ---------- 3. Cover letter ----------
@@ -223,7 +231,8 @@ def _letter(state, msg):
         ad = state["job_ad"] = msg[:MAX_AD_CHARS]
     letter = llm.cover_letter(_cv_text_for_analysis(state), ad)
     state["step"] = "menu"
-    return state, [text(letter), text("Reveja e ajuste antes de enviar. Escreva *menu* para voltar.")]
+    return state, [text(letter), text("Reveja e ajuste antes de enviar. Escreva *menu* para voltar."),
+                   event("cover_letter")]
 
 
 # ---------- 4. Mock interview ----------
@@ -234,7 +243,8 @@ def _interview_start(state):
     if not questions:
         raise llm.LLMError("no questions")
     state.update(step="interview", iq=0, questions=questions)
-    return state, [text(f"Vamos treinar. Responda como numa entrevista.\n\nPergunta 1/{len(questions)}: {questions[0]}")]
+    return state, [text(f"Vamos treinar. Responda como numa entrevista.\n\nPergunta 1/{len(questions)}: {questions[0]}"),
+                   event("interview_started")]
 
 
 def _interview_answer(state, msg):
@@ -247,4 +257,5 @@ def _interview_answer(state, msg):
     state["step"] = "menu"
     state.pop("questions", None)
     state.pop("iq", None)
-    return state, [text(feedback), text("Fim do treino. Escreva *4* para repetir ou *menu*.")]
+    return state, [text(feedback), text("Fim do treino. Escreva *4* para repetir ou *menu*."),
+                   event("interview_completed")]
