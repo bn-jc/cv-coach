@@ -222,6 +222,7 @@ def judge_requirements(requirements, cv_text, catalogue):
         "'reason': máx. 10 palavras, em português, vazio se matched. "
         "'course_ids': só para partial/missing, só ids da lista de cursos, e só se o curso "
         "ensina mesmo esse requisito; senão lista vazia. Nunca inventes ids. "
+        "Graus académicos e cartas de condução não se resolvem com cursos: lista vazia. "
         "Devolve os resultados pela mesma ordem dos requisitos."
     )
     user = f"Requisitos:\n{reqs}\n\nCV:\n{cv_text}\n\nCursos disponíveis:\n{courses}"

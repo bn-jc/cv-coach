@@ -8,7 +8,7 @@ CATALOGUE = [
     {"id": "py", "title": "Python", "provider": "Kaggle", "url": "https://x/py",
      "language": "en", "cost": "free", "skills": ["python", "programação"]},
     {"id": "xl", "title": "Excel", "provider": "Coursera", "url": "https://x/xl",
-     "language": "pt", "cost": "free_audit", "skills": ["excel", "folha de cálculo"]},
+     "language": "pt", "cost": "paid_aid", "skills": ["excel", "folha de cálculo"]},
 ]
 CV = "Ana. Licenciatura em Contabilidade, UEM. Competências: Excel, atendimento ao cliente."
 
@@ -42,6 +42,25 @@ def test_courses_for_matches_tags_in_both_languages():
     assert gap.courses_for("Conhecimentos de programação", CATALOGUE) == ["py"]
     assert gap.courses_for("Excel avançado", CATALOGUE) == ["xl"]
     assert gap.courses_for("Carta de condução", CATALOGUE) == []
+
+
+def test_no_course_for_degrees_or_licences():
+    cat = CATALOGUE + [{"id": "acc", "title": "Contabilidade", "provider": "X", "url": "https://x/acc",
+                        "language": "pt", "cost": "free", "skills": ["contabilidade", "condução"]}]
+    assert gap.courses_for("Licenciatura em Contabilidade", cat) == []
+    assert gap.courses_for("Carta de condução", cat) == []
+    assert gap.courses_for("Contabilidade", cat) == ["acc"]
+    judge = lambda r, c, k: [{"requirement": r[0], "status": "missing", "reason": "",  # noqa: E731
+                              "course_ids": ["acc"]}]
+    assert gap.analyse(["Licenciatura em Contabilidade"], "", cat, judge=judge)[0]["courses"] == []
+
+
+def test_courses_prefer_free_and_portuguese_and_cap_at_two():
+    cat = [{"id": i, "title": i, "provider": "X", "url": "https://x/" + i, "language": lang,
+            "cost": cost, "skills": ["excel"]}
+           for i, lang, cost in [("paid-en", "en", "paid_aid"), ("free-en", "en", "free"),
+                                 ("free-pt", "pt", "free"), ("paid-pt", "pt", "paid_aid")]]
+    assert gap.courses_for("Excel", cat) == ["free-pt", "free-en"]
 
 
 def test_analyse_without_judge_uses_keywords():

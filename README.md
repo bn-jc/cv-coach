@@ -52,3 +52,19 @@ python -m pytest -q
 ```
 
 The LLM is mocked in all tests (`tests/conftest.py`), so no API key is needed.
+
+## Course catalogue (`courses.json`)
+
+The bot only ever suggests courses from this file. Fields:
+
+- `language`: `pt` or `en`. `cost`: `free`, `paid_aid` (paid, financial aid
+  available, e.g. Coursera), `paid`, or `unknown` (price not on the site).
+- `verified`: `true` means the URL was opened and showed this course when the
+  catalogue was built; `false` means it could not be checked. Re-check links
+  before the pilot and periodically.
+- `local`: provider in Mozambique. `note`: access caveats (e.g. Fundação
+  Bradesco may ask for a Brazilian CPF).
+
+Tag matching (used when the LLM judge is unavailable) prefers free, then
+Portuguese, then local courses, with at most 2 courses per gap. Degrees and
+driving licences never get a course.

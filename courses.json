@@ -1,12 +1,444 @@
 [
   {
+    "id": "hplife-curriculo-entrevista",
+    "title": "Como Criar Currículos e Participar de Entrevistas de Emprego",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/365-como-criar-curr%C3%ADculos-e-participar-de-entrevistas-de-emprego",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "entrevista",
+      "entrevistas de emprego",
+      "curriculo",
+      "currículo",
+      "cv",
+      "procura de emprego",
+      "job interview",
+      "resume"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-ciberseguranca",
+    "title": "Introdução aos Conhecimentos em Cibersegurança",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/371-introdu%C3%A7%C3%A3o-aos-conhecimentos-em-ciberseguran%C3%A7a",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "cibersegurança",
+      "ciberseguranca",
+      "segurança informática",
+      "cybersecurity"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-gestao-agil",
+    "title": "Gestão ágil de projetos",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/387-gest%C3%A3o-%C3%A1gil-de-projetos",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "gestão de projetos",
+      "gestao de projetos",
+      "agile",
+      "ágil",
+      "scrum",
+      "project management"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-experiencia-cliente",
+    "title": "Experiência do cliente (CX) para o sucesso dos negócios",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/396-experi%C3%AAncia-do-cliente-(cx)-para-o-sucesso-dos-neg%C3%B3cios",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "experiência do cliente",
+      "atendimento ao cliente",
+      "customer experience",
+      "customer service"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-email-comercial",
+    "title": "E-mail Comercial",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/418-e-mail-comercial",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "email",
+      "e-mail",
+      "comunicação escrita",
+      "redação",
+      "correspondência",
+      "business writing"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-ia-iniciantes",
+    "title": "IA para Iniciantes",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/400-ia-para-iniciantes",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "inteligência artificial",
+      "ia",
+      "artificial intelligence",
+      "ai"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-dados",
+    "title": "Ciência e Análise de Dados",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/357-ci%C3%AAncia-e-an%C3%A1lise-de-dados",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "análise de dados",
+      "analise de dados",
+      "ciência de dados",
+      "data analysis",
+      "data science"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-lideranca",
+    "title": "Liderança Eficaz",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/44-lideran%C3%A7a-eficaz",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "liderança",
+      "lideranca",
+      "gestão de equipas",
+      "gestão de equipes",
+      "leadership"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-comunicacao",
+    "title": "Comunicação de Negócios",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/41-comunica%C3%A7%C3%A3o-de-neg%C3%B3cios",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "comunicação",
+      "comunicacao",
+      "communication"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-apresentacoes",
+    "title": "Apresentações Eficientes",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/43-apresenta%C3%A7%C3%B5es-eficientes",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "apresentações",
+      "apresentacoes",
+      "powerpoint",
+      "falar em público",
+      "presentation"
+    ],
+    "verified": true
+  },
+  {
+    "id": "hplife-networking",
+    "title": "Networking Profissional para Crescimento na Carreira",
+    "provider": "HP LIFE (HP Foundation)",
+    "url": "https://www.life-global.org/pt/course/437-networking-profissional-para-crescimento-na-carreira",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "networking",
+      "relações interpessoais",
+      "linkedin"
+    ],
+    "verified": true
+  },
+  {
+    "id": "nau-quero-ser-digital",
+    "title": "Quero ser digital",
+    "provider": "NAU (Portugal)",
+    "url": "https://www.nau.edu.pt/pt/curso/quero-ser-digital",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "competências digitais",
+      "informática",
+      "informatica",
+      "digital skills",
+      "computador"
+    ],
+    "verified": true
+  },
+  {
+    "id": "nau-competencias-digitais",
+    "title": "Importância das Competências Digitais em Profissões não Digitais",
+    "provider": "NAU (Portugal)",
+    "url": "https://www.nau.edu.pt/pt/curso/importancia-das-competencias-digitais-em-profissoes-nao-digitais",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "competências digitais",
+      "literacia digital",
+      "digital skills"
+    ],
+    "verified": true
+  },
+  {
+    "id": "ev-excel-pratica",
+    "title": "Excel na Prática",
+    "provider": "Fundação Bradesco – Escola Virtual",
+    "url": "https://www.ev.org.br/cursos/excel-na-pratica",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "excel",
+      "folha de cálculo",
+      "folhas de cálculo",
+      "planilha",
+      "spreadsheets"
+    ],
+    "verified": true,
+    "note": "Plataforma brasileira; o registo pode pedir CPF. Confirmar acesso a partir de Moçambique."
+  },
+  {
+    "id": "ev-excel-trilha",
+    "title": "Excel 2016 (do básico ao avançado)",
+    "provider": "Fundação Bradesco – Escola Virtual",
+    "url": "https://www.ev.org.br/trilhas-de-conhecimento/excel-2016-do-basico-ao-avancado",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "excel",
+      "excel avançado",
+      "folha de cálculo",
+      "planilha",
+      "tabelas dinâmicas",
+      "spreadsheets"
+    ],
+    "verified": true,
+    "note": "Plataforma brasileira; o registo pode pedir CPF. Confirmar acesso a partir de Moçambique."
+  },
+  {
+    "id": "ev-cultura-digital",
+    "title": "Cultura Digital",
+    "provider": "Fundação Bradesco – Escola Virtual",
+    "url": "https://www.ev.org.br/cursos/cultura-digital",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "informática",
+      "informatica",
+      "pacote office",
+      "microsoft office",
+      "redes sociais",
+      "digital skills"
+    ],
+    "verified": true,
+    "note": "Plataforma brasileira; o registo pode pedir CPF. Confirmar acesso a partir de Moçambique."
+  },
+  {
+    "id": "ev-atendimento-publico",
+    "title": "Atendimento ao Público",
+    "provider": "Fundação Bradesco – Escola Virtual",
+    "url": "https://www.ev.org.br/cursos/atendimento-ao-publico",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "atendimento ao público",
+      "atendimento ao cliente",
+      "atendimento",
+      "customer service",
+      "receção"
+    ],
+    "verified": true,
+    "note": "Plataforma brasileira; o registo pode pedir CPF. Confirmar acesso a partir de Moçambique."
+  },
+  {
+    "id": "duolingo-ingles",
+    "title": "Aprender inglês (para falantes de português)",
+    "provider": "Duolingo",
+    "url": "https://www.duolingo.com/course/en/pt/Aprender-ingl%C3%AAs",
+    "language": "pt",
+    "cost": "free",
+    "skills": [
+      "inglês",
+      "ingles",
+      "english"
+    ],
+    "verified": true
+  },
+  {
+    "id": "coursera-google-marketing-fundamentos",
+    "title": "Fundamentos do marketing digital e do e-commerce",
+    "provider": "Google (Coursera)",
+    "url": "https://www.coursera.org/learn/fundamentos-do-marketing-digital-e-do-e-commerce",
+    "language": "pt",
+    "cost": "paid_aid",
+    "skills": [
+      "marketing digital",
+      "digital marketing",
+      "e-commerce",
+      "comércio eletrónico",
+      "redes sociais",
+      "social media",
+      "marketing"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "coursera-google-marketing-cert",
+    "title": "Certificado Profissional de Marketing digital e e-commerce do Google",
+    "provider": "Google (Coursera)",
+    "url": "https://www.coursera.org/professional-certificates/marketing-digital-e-e-commerce-do-google",
+    "language": "pt",
+    "cost": "paid_aid",
+    "skills": [
+      "marketing digital",
+      "digital marketing",
+      "e-commerce",
+      "seo",
+      "email marketing"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "itgest-vendas-marketing",
+    "title": "Formação em Vendas e Marketing",
+    "provider": "ITGest Moçambique",
+    "url": "https://formacao.itgest.co.mz/vendas-e-marketing/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "vendas",
+      "marketing",
+      "sales",
+      "técnicas de venda"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Formação em Moçambique (presencial ou online). Página da área; preços e datas por contacto."
+  },
+  {
+    "id": "itgest-secretariado",
+    "title": "Formação em Secretariado",
+    "provider": "ITGest Moçambique",
+    "url": "https://formacao.itgest.co.mz/secretariado/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "secretariado",
+      "secretária",
+      "assistente administrativo",
+      "assistente administrativa",
+      "administrative assistant"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Formação em Moçambique (presencial ou online). Página da área; preços e datas por contacto."
+  },
+  {
+    "id": "itgest-gestao-pessoas",
+    "title": "Formação em Gestão de Pessoas",
+    "provider": "ITGest Moçambique",
+    "url": "https://formacao.itgest.co.mz/gestao-de-pessoas/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "recursos humanos",
+      "gestão de pessoas",
+      "human resources"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Formação em Moçambique (presencial ou online). Página da área; preços e datas por contacto."
+  },
+  {
+    "id": "itgest-gestao-financeira",
+    "title": "Formação em Gestão Financeira e Controlo de Gestão",
+    "provider": "ITGest Moçambique",
+    "url": "https://formacao.itgest.co.mz/gestao-financeira-e-controlo-de-gestao/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "gestão financeira",
+      "controlo de gestão",
+      "finanças",
+      "financas",
+      "orçamento",
+      "finance"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Formação em Moçambique (presencial ou online). Página da área; preços e datas por contacto."
+  },
+  {
+    "id": "itgest-sap",
+    "title": "SAP Solutions",
+    "provider": "ITGest Moçambique",
+    "url": "https://formacao.itgest.co.mz/sap-solutions/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "sap",
+      "erp"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Formação em Moçambique (presencial ou online). Página da área; preços e datas por contacto."
+  },
+  {
+    "id": "iset-portugues-ead",
+    "title": "Curso de Português (curta duração, à distância)",
+    "provider": "ISET One World (Moçambique)",
+    "url": "https://iset-oneworld.ac.mz/curta-duracao",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "português",
+      "portugues",
+      "língua portuguesa",
+      "redação",
+      "portuguese"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Curso de 6 meses à distância; preço não indicado no site."
+  },
+  {
     "id": "kaggle-python",
     "title": "Python",
     "provider": "Kaggle Learn",
     "url": "https://www.kaggle.com/learn/python",
     "language": "en",
     "cost": "free",
-    "skills": ["python", "programming", "programação", "programacao"],
+    "skills": [
+      "python",
+      "programação",
+      "programacao",
+      "programming"
+    ],
     "verified": true
   },
   {
@@ -16,7 +448,55 @@
     "url": "https://www.kaggle.com/learn/intro-to-sql",
     "language": "en",
     "cost": "free",
-    "skills": ["sql", "database", "base de dados", "bases de dados"],
+    "skills": [
+      "sql",
+      "base de dados",
+      "bases de dados",
+      "database"
+    ],
+    "verified": true
+  },
+  {
+    "id": "kaggle-pandas",
+    "title": "Pandas",
+    "provider": "Kaggle Learn",
+    "url": "https://www.kaggle.com/learn/pandas",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "pandas",
+      "análise de dados",
+      "data analysis"
+    ],
+    "verified": true
+  },
+  {
+    "id": "kaggle-data-viz",
+    "title": "Data Visualization",
+    "provider": "Kaggle Learn",
+    "url": "https://www.kaggle.com/learn/data-visualization",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "visualização de dados",
+      "data visualization",
+      "gráficos",
+      "dashboards"
+    ],
+    "verified": true
+  },
+  {
+    "id": "kaggle-intro-ml",
+    "title": "Intro to Machine Learning",
+    "provider": "Kaggle Learn",
+    "url": "https://www.kaggle.com/learn/intro-to-machine-learning",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "machine learning",
+      "aprendizagem automática",
+      "aprendizado de máquina"
+    ],
     "verified": true
   },
   {
@@ -26,7 +506,152 @@
     "url": "https://www.netacad.com/courses/introduction-to-cybersecurity",
     "language": "en",
     "cost": "free",
-    "skills": ["cybersecurity", "security", "cibersegurança", "ciberseguranca", "segurança informática"],
+    "skills": [
+      "cybersecurity",
+      "cibersegurança",
+      "ciberseguranca",
+      "segurança informática",
+      "security"
+    ],
+    "verified": true
+  },
+  {
+    "id": "cisco-networking-basics",
+    "title": "Networking Basics",
+    "provider": "Cisco Networking Academy",
+    "url": "https://www.netacad.com/courses/networking-basics",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "redes de computadores",
+      "networking",
+      "networks",
+      "tcp/ip",
+      "redes informáticas"
+    ],
+    "verified": true
+  },
+  {
+    "id": "cisco-python-essentials-1",
+    "title": "Python Essentials 1",
+    "provider": "Cisco Networking Academy",
+    "url": "https://www.netacad.com/courses/python-essentials-1",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "python",
+      "programação",
+      "programming"
+    ],
+    "verified": true
+  },
+  {
+    "id": "cisco-hardware-basics",
+    "title": "Computer Hardware Basics",
+    "provider": "Cisco Networking Academy",
+    "url": "https://www.netacad.com/courses/computer-hardware-basics",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "hardware",
+      "manutenção de computadores",
+      "suporte técnico",
+      "it support",
+      "técnico de informática"
+    ],
+    "verified": true
+  },
+  {
+    "id": "fcc-responsive-web-design",
+    "title": "Responsive Web Design",
+    "provider": "freeCodeCamp",
+    "url": "https://www.freecodecamp.org/learn/responsive-web-design-v9/",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "html",
+      "css",
+      "web design",
+      "desenvolvimento web",
+      "web"
+    ],
+    "verified": true
+  },
+  {
+    "id": "fcc-javascript",
+    "title": "JavaScript",
+    "provider": "freeCodeCamp",
+    "url": "https://www.freecodecamp.org/learn/javascript-v9/",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "javascript",
+      "programação",
+      "desenvolvimento web"
+    ],
+    "verified": true
+  },
+  {
+    "id": "fcc-python",
+    "title": "Python",
+    "provider": "freeCodeCamp",
+    "url": "https://www.freecodecamp.org/learn/python-v9/",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "python",
+      "programação",
+      "programming"
+    ],
+    "verified": true
+  },
+  {
+    "id": "fcc-relational-databases",
+    "title": "Relational Databases",
+    "provider": "freeCodeCamp",
+    "url": "https://www.freecodecamp.org/learn/relational-databases-v9/",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "sql",
+      "postgresql",
+      "bases de dados",
+      "base de dados",
+      "database",
+      "linux",
+      "git"
+    ],
+    "verified": true
+  },
+  {
+    "id": "edx-cs50",
+    "title": "CS50's Introduction to Computer Science",
+    "provider": "HarvardX (edX)",
+    "url": "https://www.edx.org/learn/computer-science/harvard-university-cs50-s-introduction-to-computer-science",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "programação",
+      "programming",
+      "ciência da computação",
+      "computer science"
+    ],
+    "verified": true,
+    "note": "Grátis para estudar; certificado verificado é pago."
+  },
+  {
+    "id": "bbc-learning-english",
+    "title": "BBC Learning English",
+    "provider": "BBC",
+    "url": "https://www.bbc.co.uk/learningenglish/",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "inglês",
+      "ingles",
+      "english",
+      "inglês fluente"
+    ],
     "verified": true
   },
   {
@@ -35,28 +660,114 @@
     "provider": "Macquarie University (Coursera)",
     "url": "https://www.coursera.org/learn/excel-essentials",
     "language": "en",
-    "cost": "free_audit",
-    "skills": ["excel", "spreadsheets", "folha de cálculo", "folhas de cálculo", "microsoft office"],
-    "verified": true
+    "cost": "paid_aid",
+    "skills": [
+      "excel",
+      "spreadsheets",
+      "folha de cálculo",
+      "folhas de cálculo",
+      "microsoft office"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
   },
   {
-    "id": "fcc-responsive-web-design",
-    "title": "Responsive Web Design",
-    "provider": "freeCodeCamp",
-    "url": "https://www.freecodecamp.org/learn/2022/responsive-web-design/",
+    "id": "coursera-uva-financial-accounting",
+    "title": "Financial Accounting Fundamentals",
+    "provider": "University of Virginia (Coursera)",
+    "url": "https://www.coursera.org/learn/uva-darden-financial-accounting",
     "language": "en",
-    "cost": "free",
-    "skills": ["html", "css", "web design", "desenvolvimento web", "web"],
-    "verified": true
+    "cost": "paid_aid",
+    "skills": [
+      "contabilidade",
+      "contabilidade financeira",
+      "accounting",
+      "financial accounting"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
   },
   {
-    "id": "google-marketing-digital-pt",
-    "title": "Fundamentos do marketing digital e do comércio eletrônico",
+    "id": "coursera-wharton-accounting",
+    "title": "Introduction to Financial Accounting",
+    "provider": "Wharton (Coursera)",
+    "url": "https://www.coursera.org/learn/wharton-accounting",
+    "language": "en",
+    "cost": "paid_aid",
+    "skills": [
+      "contabilidade",
+      "contabilidade financeira",
+      "accounting",
+      "demonstrações financeiras"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "coursera-learning-how-to-learn",
+    "title": "Learning How to Learn",
+    "provider": "Deep Teaching Solutions (Coursera)",
+    "url": "https://www.coursera.org/learn/learning-how-to-learn",
+    "language": "en",
+    "cost": "paid_aid",
+    "skills": [
+      "aprender a aprender",
+      "autoaprendizagem"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "coursera-google-data-analytics",
+    "title": "Google Data Analytics Professional Certificate",
     "provider": "Google (Coursera)",
-    "url": "https://www.coursera.org/learn/fundamentos-do-marketing-digital-e-do-comercio-eletronico",
-    "language": "pt",
-    "cost": "free_audit",
-    "skills": ["digital marketing", "marketing digital", "marketing", "redes sociais", "social media", "e-commerce"],
-    "verified": false
+    "url": "https://www.coursera.org/professional-certificates/google-data-analytics",
+    "language": "en",
+    "cost": "paid_aid",
+    "skills": [
+      "análise de dados",
+      "analise de dados",
+      "data analysis",
+      "data analytics",
+      "sql",
+      "tableau"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "coursera-google-it-support",
+    "title": "Google IT Support Professional Certificate",
+    "provider": "Google (Coursera)",
+    "url": "https://www.coursera.org/professional-certificates/google-it-support",
+    "language": "en",
+    "cost": "paid_aid",
+    "skills": [
+      "suporte técnico",
+      "suporte de ti",
+      "it support",
+      "helpdesk",
+      "técnico de informática",
+      "redes de computadores"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "coursera-google-project-management",
+    "title": "Google Project Management Professional Certificate",
+    "provider": "Google (Coursera)",
+    "url": "https://www.coursera.org/professional-certificates/google-project-management",
+    "language": "en",
+    "cost": "paid_aid",
+    "skills": [
+      "gestão de projetos",
+      "gestao de projetos",
+      "project management",
+      "agile",
+      "scrum"
+    ],
+    "verified": true,
+    "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
   }
 ]

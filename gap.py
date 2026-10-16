@@ -65,14 +65,27 @@ def judge_by_keywords(requirement, cv_text):
     return MISSING, ""
 
 
-def courses_for(requirement, catalogue):
-    """Courses whose skill tags appear in the requirement text."""
+MAX_COURSES_PER_GAP = 2
+
+
+def _preference(course):
+    """Free first, then Portuguese, then local providers."""
+    return (course["cost"] != "free", course["language"] != "pt", not course.get("local"))
+
+
+# Requirements a short course cannot fill (degrees, licences).
+NO_COURSE_WORDS = {"licenciatura", "licenciado", "licenciada", "bacharelato", "bacharel",
+                   "mestrado", "doutoramento", "grau", "carta", "degree", "bachelor", "master"}
+
+
+def courses_for(requirement, catalogue, limit=MAX_COURSES_PER_GAP):
+    """Courses whose skill tags appear in the requirement text, best first."""
     req_norm = normalize(requirement)
-    hits = []
-    for c in catalogue:
-        if any(_has_phrase(req_norm, normalize(tag)) for tag in c["skills"]):
-            hits.append(c["id"])
-    return hits
+    if NO_COURSE_WORDS & set(req_norm.split()):
+        return []
+    hits = [c for c in catalogue
+            if any(_has_phrase(req_norm, normalize(tag)) for tag in c["skills"])]
+    return [c["id"] for c in sorted(hits, key=_preference)[:limit]]
 
 
 def _keyword_report(requirements, cv_text, catalogue):
@@ -116,6 +129,9 @@ def analyse(requirements, cv_text, catalogue, judge=None):
         if status != MATCHED:
             # Catalogue-only rule: drop any id the model made up.
             courses = [cid for cid in res.get("course_ids", []) if cid in known_ids]
+            courses = courses[:MAX_COURSES_PER_GAP]
+            if NO_COURSE_WORDS & set(normalize(req).split()):
+                courses = []
             if not courses:
                 courses = courses_for(req, catalogue)
         report.append({"requirement": req, "status": status, "reason": reason,
@@ -124,7 +140,8 @@ def analyse(requirements, cv_text, catalogue, judge=None):
 
 
 ICON = {MATCHED: "✅", PARTIAL: "🟡", MISSING: "❌"}
-COST = {"free": "grátis", "free_audit": "grátis p/ assistir", "paid": "pago"}
+COST = {"free": "grátis", "paid_aid": "pago, há apoio financeiro", "paid": "pago",
+        "unknown": "preço a confirmar"}
 
 
 def format_report(report, catalogue, job_title=""):
