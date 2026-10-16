@@ -8,23 +8,40 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 _env = Environment(loader=FileSystemLoader(Path(__file__).with_name("templates")),
                    autoescape=select_autoescape(["html"]))
 
-# Try the normal size first, then shrink a little to stay on one page.
-FONT_SIZES = (10.5, 10, 9.5, 9)
+# All layouts are single-column with real text, so all stay ATS-friendly.
+# For each, try the first font size, then shrink a little to stay on one page.
+LAYOUTS = {
+    "classico": {"name": "Clássico", "desc": "simples, preto e branco",
+                 "sizes": (10.5, 10, 9.5, 9)},
+    "moderno": {"name": "Moderno", "desc": "nome e títulos a cor",
+                "sizes": (10.5, 10, 9.5, 9)},
+    "compacto": {"name": "Compacto", "desc": "cabe mais numa página",
+                 "sizes": (9.5, 9, 8.5, 8)},
+}
+DEFAULT_LAYOUT = "classico"
+FONT_SIZES = LAYOUTS[DEFAULT_LAYOUT]["sizes"]
 
 
 class TooLong(Exception):
     """The CV does not fit on one page even at the smallest font size."""
 
 
-def render_html(cv, font_pt=FONT_SIZES[0]):
-    return _env.get_template("cv.html").render(cv=cv, font_pt=font_pt)
+def _layout(layout):
+    return layout if layout in LAYOUTS else DEFAULT_LAYOUT
 
 
-def render_pdf(cv):
+def render_html(cv, font_pt=None, layout=DEFAULT_LAYOUT):
+    layout = _layout(layout)
+    font_pt = font_pt or LAYOUTS[layout]["sizes"][0]
+    return _env.get_template("cv.html").render(cv=cv, font_pt=font_pt, layout=layout)
+
+
+def render_pdf(cv, layout=DEFAULT_LAYOUT):
     from weasyprint import HTML  # imported lazily: needs system Pango libraries
 
-    for size in FONT_SIZES:
-        doc = HTML(string=render_html(cv, size)).render()
+    layout = _layout(layout)
+    for size in LAYOUTS[layout]["sizes"]:
+        doc = HTML(string=render_html(cv, size, layout)).render()
         if len(doc.pages) == 1:
             return doc.write_pdf()
     raise TooLong()

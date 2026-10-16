@@ -1,0 +1,8 @@
+  /* Compacto: tighter margins and spacing, so longer CVs stay on one page. */
+  @page { margin: 11mm 13mm; }
+  body { line-height: 1.2; }
+  h1 { font-size: 1.55em; margin-bottom: 1pt; }
+  .contact { margin-bottom: 3pt; }
+  h2 { font-size: 1em; margin: 6pt 0 2pt; padding-bottom: 0; border-bottom-width: .75pt; }
+  .entry { margin-bottom: 2pt; }
+  ul { margin-top: 0; margin-left: 12pt; }

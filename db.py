@@ -104,6 +104,8 @@ def stats(conn, days=30):
         "last_event": one("SELECT datetime(MAX(ts), 'unixepoch', '+2 hours') FROM events"),
         "daily": daily,
         "by_channel": by_channel,
+        # Which CV layout people pick (event names look like 'layout_moderno').
+        "layouts": {k[len("layout_"):]: v for k, v in totals.items() if k.startswith("layout_")},
     }
 
 

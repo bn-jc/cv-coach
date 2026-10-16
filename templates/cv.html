@@ -5,10 +5,11 @@
 <title>CV - {{ cv.name }}</title>
 <meta name="author" content="{{ cv.name }}">
 <style>
-  /* ATS-friendly: one column, real text, standard headings, no tables or images. */
+  /* ATS-friendly: one column, real text, standard headings, no tables or images.
+     Every layout shares this structure; layouts only change the CSS below. */
   @page { size: A4; margin: 15mm 16mm; }
   body { font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
-         font-size: {{ font_pt }}pt; line-height: 1.3; color: #111; }
+         font-size: {{ font_pt }}pt; line-height: 1.3; color: #111; margin: 0; }
   h1 { font-size: 1.8em; margin: 0 0 2pt; }
   .contact { margin: 0 0 6pt; }
   h2 { font-size: 1.1em; text-transform: uppercase; letter-spacing: .5pt;
@@ -19,6 +20,7 @@
   ul { margin: 1pt 0 0 14pt; padding: 0; }
   li { margin: 0; }
   p { margin: 0; }
+{% include "layouts/" ~ layout ~ ".css" %}
 </style>
 </head>
 <body>

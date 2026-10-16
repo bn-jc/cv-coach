@@ -16,7 +16,14 @@ ANSWERS = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade,
 
 @pytest.fixture(autouse=True)
 def fake_pdf(monkeypatch):
-    monkeypatch.setattr(pdf, "render_pdf", lambda cv: b"%PDF-fake")
+    """Records the layout each PDF was rendered with."""
+    rendered = []
+
+    def render(cv, layout=pdf.DEFAULT_LAYOUT):
+        rendered.append(layout)
+        return b"%PDF-fake"
+    monkeypatch.setattr(pdf, "render_pdf", render)
+    return rendered
 
 
 def run(messages, state=None):
@@ -87,20 +94,70 @@ def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
     assert state["answers"]["nome"] == "Ana Machava"
 
 
-def test_ok_sends_pdf_document(fake_llm):
+def test_ok_asks_for_layout_then_sends_pdf(fake_llm, fake_pdf):
     state, _ = build_cv(fake_llm)
     state, replies = flow.handle(state, "OK")
+    assert state["step"] == "cv_layout"
+    prompt = texts(replies)[0]
+    assert "1 Clássico" in prompt and "2 Moderno" in prompt and "3 Compacto" in prompt
+    assert not [r for r in replies if r["type"] == "document"]
+
+    state, replies = flow.handle(state, "2")
     docs = [r for r in replies if r["type"] == "document"]
     assert docs == [{"type": "document", "bytes": b"%PDF-fake", "filename": "CV_Ana_Machava.pdf"}]
-    assert state["step"] == "menu"
-    assert events(replies) == ["pdf_sent"]
+    assert fake_pdf == ["moderno"]
+    assert "modelo Moderno" in texts(replies)[0]
+    assert state["step"] == "menu" and state["layout"] == "moderno"
+    assert events(replies) == ["pdf_sent", "layout_moderno"]
 
 
-def test_pdf_command_from_menu_resends(fake_llm):
+@pytest.mark.parametrize("answer,layout", [
+    ("1", "classico"), ("3", "compacto"), ("Clássico", "classico"), ("COMPACTO", "compacto"),
+    ("ok", "classico"),   # OK keeps the default
+])
+def test_layout_choice_by_number_or_name(fake_llm, fake_pdf, answer, layout):
     state, _ = build_cv(fake_llm)
-    state, _ = flow.handle(state, "menu")
+    state, _ = run(["ok", answer], state)
+    assert fake_pdf == [layout]
+
+
+def test_invalid_layout_choice_asks_again(fake_llm, fake_pdf):
+    state, _ = build_cv(fake_llm)
+    state, _ = run(["ok", "7"], state)
+    assert state["step"] == "cv_layout" and fake_pdf == []
+
+
+def test_pdf_command_from_menu_reuses_layout(fake_llm, fake_pdf):
+    state, _ = build_cv(fake_llm)
+    state, _ = run(["ok", "3", "menu"], state)
     state, replies = flow.handle(state, "pdf")
     assert any(r["type"] == "document" for r in replies)
+    assert fake_pdf == ["compacto", "compacto"]
+
+
+def test_modelo_command_switches_layout(fake_llm, fake_pdf):
+    state, _ = build_cv(fake_llm)
+    state, _ = run(["ok", "1"], state)
+    calls_before = len(fake_llm.calls)
+    state, replies = flow.handle(state, "modelo")
+    assert state["step"] == "cv_layout"
+    state, replies = flow.handle(state, "2")
+    assert fake_pdf == ["classico", "moderno"]
+    assert len(fake_llm.calls) == calls_before   # switching layouts never calls the LLM
+
+
+def test_modelo_without_cv_is_not_a_command(fake_llm):
+    state, replies = run(["oi", "modelo"])
+    assert state["step"] == "menu"
+    assert "Não percebi" in texts(replies)[0]
+
+
+def test_layout_kept_after_editing(fake_llm, fake_pdf):
+    state, _ = build_cv(fake_llm)
+    state, _ = run(["ok", "2", "menu", "1"] + ANSWERS, state)   # build a new CV
+    state, replies = flow.handle(state, "ok")
+    assert any(r["type"] == "document" for r in replies)
+    assert fake_pdf == ["moderno", "moderno"]
 
 
 def test_edit_request_regenerates_before_pdf(fake_llm):
@@ -113,32 +170,62 @@ def test_edit_request_regenerates_before_pdf(fake_llm):
     assert state["edits"] == ["mais curto", "mais formal"]
     # earlier requests are passed to the model as user-given facts
     assert "mais curto" in fake_llm.calls[-1]["user"]
-    state, replies = flow.handle(state, "ok")
+    state, replies = run(["ok", "1"], state)
     assert any(r["type"] == "document" for r in replies)
 
 
-def test_real_pdf_is_one_page_with_text():
+@pytest.mark.parametrize("layout", list(pdf.LAYOUTS))
+def test_real_pdf_each_layout_is_one_page_with_text(layout):
     pytest.importorskip("weasyprint")
     from conftest import FAKE_CV
     from weasyprint import HTML
-    data = REAL_RENDER_PDF(FAKE_CV)
+    data = REAL_RENDER_PDF(FAKE_CV, layout)
     assert data.startswith(b"%PDF")
-    assert len(HTML(string=pdf.render_html(FAKE_CV)).render().pages) == 1
+    html = pdf.render_html(FAKE_CV, layout=layout)
+    assert f"layouts/{layout}" not in html and "<table" not in html and "<img" not in html
+    assert len(HTML(string=html).render().pages) == 1
     long_cv = copy.deepcopy(FAKE_CV)
     long_cv["experience"] = [dict(FAKE_CV["experience"][0], details=["detalhe longo " * 20] * 8)] * 6
     with pytest.raises(pdf.TooLong):
-        REAL_RENDER_PDF(long_cv)
+        REAL_RENDER_PDF(long_cv, layout)
 
 
-def test_cv_too_long_for_one_page(fake_llm, monkeypatch):
+def test_compacto_fits_more_than_classico():
+    # 9 entries: too long for Clássico even at 9pt, still one page in Compacto.
+    pytest.importorskip("weasyprint")
+    from conftest import FAKE_CV
+    cv = copy.deepcopy(FAKE_CV)
+    cv["experience"] = [dict(FAKE_CV["experience"][0], details=["Apoiei auditorias a clientes do sector bancário"] * 4)] * 9
+    with pytest.raises(pdf.TooLong):
+        REAL_RENDER_PDF(cv, "classico")
+    assert REAL_RENDER_PDF(cv, "compacto").startswith(b"%PDF")
+
+
+def test_unknown_layout_falls_back_to_default():
+    from conftest import FAKE_CV
+    assert pdf.render_html(FAKE_CV, layout="../../etc/passwd") == pdf.render_html(FAKE_CV)
+
+
+def test_too_long_suggests_compacto_then_mais_curto(fake_llm, monkeypatch):
     state, _ = build_cv(fake_llm)
 
-    def too_long(cv):
+    def too_long(cv, layout=pdf.DEFAULT_LAYOUT):
         raise pdf.TooLong()
     monkeypatch.setattr(pdf, "render_pdf", too_long)
-    state, replies = flow.handle(state, "ok")
+    state, replies = run(["ok", "1"], state)
+    assert state["step"] == "cv_layout"
+    assert "*3*" in texts(replies)[0] and "mais curto" in texts(replies)[0]
+    state, replies = flow.handle(state, "3")                 # Compacto doesn't fit either
     assert state["step"] == "cv_review"
     assert "mais curto" in texts(replies)[0]
+
+
+def test_mais_curto_from_layout_step_edits_the_cv(fake_llm, monkeypatch):
+    state, _ = build_cv(fake_llm)
+    state, _ = flow.handle(state, "ok")                      # at the layout question
+    state, replies = flow.handle(state, "mais curto")
+    assert state["step"] == "cv_review"
+    assert "Revisto: mais curto" in texts(replies)[0]
 
 
 def test_llm_failure_on_last_answer_can_be_retried(fake_llm):
@@ -285,7 +372,8 @@ def test_chat_endpoint_full_flow_and_stats(fake_llm, client):
     say = lambda t: c.post("/chat", json={"user": "258840000000", "text": t}).json()  # noqa: E731
     for m in ["oi", "1"] + ANSWERS:
         out = say(m)
-    out = say("ok")
+    say("ok")
+    out = say("2")
     assert out["documents"] and out["documents"][0].endswith("CV_Ana_Machava.pdf")
 
     conn = db.connect()

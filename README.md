@@ -29,7 +29,13 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 - `llm.py` — Anthropic API calls. Model from `CV_COACH_MODEL`.
 - `gap.py` — requirement vs CV comparison; courses only from `courses.json`.
 - `pdf.py` + `templates/cv.html` — one-page, ATS-friendly PDF (one column,
-  real text, standard headings). Font shrinks from 10.5pt to 9pt to fit one page.
+  real text, standard headings). Three layouts (`templates/layouts/*.css`),
+  all using the same HTML structure: **Clássico** (black and white),
+  **Moderno** (teal name and headings) and **Compacto** (tighter, fits more).
+  The user picks one after replying OK (by number or name); the choice is
+  saved, and *modelo* switches it. Switching never calls the LLM. Each layout
+  shrinks its font a little to fit one page; if it still doesn't fit, the user
+  is offered Compacto or "mais curto". `/stats` counts choices under `layouts`.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
 
