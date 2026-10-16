@@ -1,0 +1,9 @@
+  /* Moderno: dark teal name and headings, more air. Prints fine in black and white. */
+  @page { margin: 16mm 18mm; }
+  body { line-height: 1.4; color: #1a1a1a; }
+  h1 { font-size: 2.1em; color: #0f5c6e; letter-spacing: .3pt; }
+  .contact { color: #444; margin-bottom: 8pt; }
+  h2 { color: #0f5c6e; text-transform: none; letter-spacing: 0; font-size: 1.2em;
+       border-bottom: 1.5pt solid #0f5c6e; margin: 11pt 0 4pt; padding-bottom: 1.5pt; }
+  .entry { margin-bottom: 5pt; }
+  .dates { color: #555; }

@@ -59,9 +59,12 @@
   const MENU = ["1 Criar CV", "2 Comparar com vaga", "3 Carta", "4 Entrevista"];
   const CHIP_SETS = [
     [/Responda com um número|Responda 1, 2, 3 ou 4/, MENU],
+    [/não cabe numa página no modelo/, ["3 Compacto", "mais curto"]],
+    [/Escolha o modelo do CV/, ["1 Clássico", "2 Moderno", "3 Compacto"]],
     [/Responda \*OK\*/, ["OK", "mais curto", "mais formal"]],
     [/Confirma\?/, ["SIM", "menu"]],
     [/\*mesma\*/, ["mesma"]],
+    [/Escreva \*modelo\* para mudar/, ["modelo", "2 Comparar com vaga", "menu"]],
     [/Escreva \*2\* para o comparar/, ["2 Comparar com vaga", "menu"]],
     [/Escreva \*3\* para uma carta/, ["3 Carta", "4 Entrevista", "menu"]],
     [/Fim do treino/, ["4 Entrevista", "menu"]],

@@ -39,6 +39,11 @@ GREETINGS = {"oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "hi", "he
 DELETE_CMDS = {"apagar os meus dados", "apagar meus dados", "apagar dados", "apagar"}
 YES = {"sim", "s", "yes"}
 PDF_CMDS = {"ok", "pdf", "sim", "gerar pdf", "está bom", "esta bom"}
+LAYOUT_CMDS = {"modelo", "modelos", "mudar modelo", "layout"}
+LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
+LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
+    f"{i} {pdf.LAYOUTS[k]['name']} — {pdf.LAYOUTS[k]['desc']}" for i, k in enumerate(LAYOUT_IDS, 1)
+) + "\nTodos funcionam em candidaturas online."
 
 REVIEW_PROMPT = ("Responda *OK* para receber o CV em PDF, ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
@@ -99,6 +104,8 @@ def handle(state, message):
         return _go_menu(state)
     if low in GREETINGS or low in {"menu", "voltar", "0"} or not state.get("step"):
         return _go_menu(state)
+    if low in LAYOUT_CMDS and state.get("cv") and state["step"] != "cv_q":
+        return _ask_layout(state)
 
     step = state["step"]
     if not msg:
@@ -110,6 +117,8 @@ def handle(state, message):
             return _cv_answer(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg, low)
+        if step == "cv_layout":
+            return _cv_layout(state, msg, low)
         if step == "gap_cv":
             return _gap_cv(state, msg)
         if step == "gap_ad":
@@ -144,7 +153,7 @@ def _menu_choice(state, low):
     if low == "4":
         return _interview_start(state)
     if low in PDF_CMDS and state.get("cv"):
-        return _send_pdf(state)
+        return _request_pdf(state)
     return state, [text("Não percebi. Responda 1, 2, 3 ou 4, ou escreva *menu*.")]
 
 
@@ -166,7 +175,7 @@ def _cv_answer(state, msg):
 
 def _cv_review(state, msg, low):
     if low in PDF_CMDS:
-        return _send_pdf(state)
+        return _request_pdf(state)
     if low in {"1", "2", "3", "4"}:
         return _menu_choice(state, low)
     if len(msg) < 4:
@@ -181,16 +190,59 @@ def _cv_review(state, msg, low):
     return state, [text(cv_to_text(state["cv"])), text(REVIEW_PROMPT), event("cv_edited")]
 
 
+def _ask_layout(state):
+    state["step"] = "cv_layout"
+    return state, [text(LAYOUT_PROMPT)]
+
+
+def _parse_layout(low):
+    if low.isdigit() and 1 <= int(low) <= len(LAYOUT_IDS):
+        return LAYOUT_IDS[int(low) - 1]
+    name = gap.normalize(low)
+    for key, layout in pdf.LAYOUTS.items():
+        if name in (key, gap.normalize(layout["name"])):
+            return key
+    return None
+
+
+def _request_pdf(state):
+    """The first PDF asks for a layout; later ones reuse the saved choice."""
+    if state.get("layout") in pdf.LAYOUTS:
+        return _send_pdf(state)
+    return _ask_layout(state)
+
+
+def _cv_layout(state, msg, low):
+    choice = _parse_layout(low)
+    if choice is None and low in PDF_CMDS:
+        choice = pdf.DEFAULT_LAYOUT
+    if choice:
+        state["layout"] = choice
+        new_state, replies = _send_pdf(state)
+        return new_state, replies + [event(f"layout_{choice}")]
+    if len(msg) >= 4:  # e.g. "mais curto" after a too-long warning
+        return _cv_review(state, msg, low)
+    return state, [text(LAYOUT_PROMPT)]
+
+
 def _send_pdf(state):
+    layout = state.get("layout") if state.get("layout") in pdf.LAYOUTS else pdf.DEFAULT_LAYOUT
+    name = pdf.LAYOUTS[layout]["name"]
     try:
-        data = pdf.render_pdf(state["cv"])
+        data = pdf.render_pdf(state["cv"], layout)
     except pdf.TooLong:
+        if layout != "compacto":
+            state["step"] = "cv_layout"
+            n = LAYOUT_IDS.index("compacto") + 1
+            return state, [text(f"O CV não cabe numa página no modelo {name}. Escreva *{n}* para o "
+                                "modelo Compacto, ou *mais curto* e eu encurto-o.")]
         state["step"] = "cv_review"
         return state, [text("O CV não cabe numa página. Escreva *mais curto* e eu encurto-o.")]
     state["step"] = "menu"
     return state, [
         {"type": "document", "bytes": data, "filename": pdf.filename(state["cv"])},
-        text("Aqui está o seu CV em PDF. Escreva *2* para o comparar com uma vaga, ou *menu*."),
+        text(f"Aqui está o seu CV em PDF (modelo {name}). Escreva *modelo* para mudar o modelo, "
+             "*2* para o comparar com uma vaga, ou *menu*."),
         event("pdf_sent"),
     ]
 

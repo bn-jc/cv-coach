@@ -15,7 +15,7 @@ ANSWERS = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade,
 def app_db(tmp_path, monkeypatch, fake_llm):
     import db
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
-    monkeypatch.setattr(pdf, "render_pdf", lambda cv: b"%PDF-fake")
+    monkeypatch.setattr(pdf, "render_pdf", lambda cv, layout=pdf.DEFAULT_LAYOUT: b"%PDF-fake")
     monkeypatch.setattr(web, "limiter", web.RateLimiter())
     web._pdfs.clear()
     import app
@@ -39,9 +39,9 @@ def bodies(replies):
 
 
 def make_cv(c):
-    for m in ["oi", "1"] + ANSWERS:
+    for m in ["oi", "1"] + ANSWERS + ["ok"]:
         say(c, m)
-    return say(c, "ok")
+    return say(c, "2")   # layout: Moderno
 
 
 def test_page_is_served_with_strict_csp(app_db):
@@ -156,6 +156,7 @@ def test_stats_split_by_channel(app_db):
     assert s["by_channel"]["web"]["cv_completed"] == 1
     assert s["by_channel"]["web"]["pdf_sent"] == 1
     assert s["by_channel"]["whatsapp"]["users"] == 1
+    assert s["layouts"] == {"moderno": 1}
 
 
 def test_old_database_gets_channel_column(tmp_path):
