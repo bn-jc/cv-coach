@@ -1,0 +1,225 @@
+"""CV Coach: WhatsApp Cloud API webhook, website chat (web.py), /chat for local testing."""
+import hashlib
+import hmac
+import logging
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+import httpx  # noqa: E402
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import PlainTextResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+
+import db  # noqa: E402
+import flow  # noqa: E402
+import web  # noqa: E402
+
+log = logging.getLogger("cv_coach")
+logging.basicConfig(level=logging.INFO)
+for noisy in ("weasyprint", "fontTools", "httpx"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
+
+GRAPH = "https://graph.facebook.com/v21.0"
+WA_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
+WA_PHONE_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
+ENABLE_CHAT = os.getenv("ENABLE_CHAT", "0") == "1"
+STATS_TOKEN = os.getenv("STATS_TOKEN", "")
+CHAT_OUT = Path("out")  # /chat only; gitignored
+WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
+
+app = FastAPI(title="CV Coach")
+app.include_router(web.router)
+app.mount("/static", StaticFiles(directory=web.STATIC), name="static")
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self'; "
+                                "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
+                                "form-action 'self'"),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
+def process(user_id, message, channel="whatsapp"):
+    """Load state, run the flow, save or delete state.
+
+    Returns (replies, deleted): the replies to send, and whether the user's
+    data was just deleted.
+    """
+    key = db.user_key(user_id)
+    conn = db.connect()
+    try:
+        db.log_event(conn, key, "message", channel=channel)
+        state, replies = flow.handle(db.load_state(conn, key), message)
+        for r in replies:
+            if r["type"] == "event":
+                db.log_event(conn, key, r["name"], channel=channel)
+        if state is None:
+            db.delete_user(conn, key)
+        else:
+            db.save_state(conn, key, state)
+        return [r for r in replies if r["type"] != "event"], state is None
+    finally:
+        conn.close()
+
+
+# ---------- WhatsApp ----------
+
+def _split(body, limit=WA_MAX_CHARS):
+    parts = []
+    while len(body) > limit:
+        cut = body.rfind("\n", 0, limit)
+        cut = cut if cut > 0 else limit
+        parts.append(body[:cut])
+        body = body[cut:].lstrip("\n")
+    return parts + [body]
+
+
+def _graph_post(path, **kwargs):
+    """POST to the Graph API. Returns the JSON body, or None on any failure."""
+    if not (WA_TOKEN and WA_PHONE_ID):
+        log.error("WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID not set; cannot send")
+        return None
+    try:
+        r = httpx.post(f"{GRAPH}/{WA_PHONE_ID}/{path}", timeout=30,
+                       headers={"Authorization": f"Bearer {WA_TOKEN}"}, **kwargs)
+    except httpx.HTTPError as e:
+        log.error("WhatsApp %s failed: %s", path, e)
+        return None
+    if r.status_code >= 400:
+        log.error("WhatsApp %s failed: %s %s", path, r.status_code, r.text[:300])
+        return None
+    return r.json()
+
+
+def wa_send_text(to, body):
+    for part in _split(body):
+        _graph_post("messages", json={"messaging_product": "whatsapp", "to": to,
+                                      "type": "text", "text": {"body": part}})
+
+
+def wa_send_document(to, data, filename):
+    media = _graph_post("media",
+                        data={"messaging_product": "whatsapp", "type": "application/pdf"},
+                        files={"file": (filename, data, "application/pdf")})
+    if not media or "id" not in media:
+        wa_send_text(to, "Não consegui enviar o PDF. Tente de novo com *pdf*.")
+        return
+    _graph_post("messages", json={"messaging_product": "whatsapp", "to": to, "type": "document",
+                                  "document": {"id": media["id"], "filename": filename}})
+
+
+def send_replies(to, replies):
+    for rep in replies:
+        if rep["type"] == "text":
+            wa_send_text(to, rep["body"])
+        elif rep["type"] == "document":
+            wa_send_document(to, rep["bytes"], rep["filename"])
+
+
+def handle_wa_message(sender, message):
+    try:
+        send_replies(sender, process(sender, message)[0])
+    except Exception:
+        log.exception("failed to handle message")
+        wa_send_text(sender, flow.ERROR_MSG)
+
+
+@app.get("/webhook")
+def verify(request: Request):
+    p = request.query_params
+    if p.get("hub.mode") == "subscribe" and VERIFY_TOKEN and \
+            hmac.compare_digest(p.get("hub.verify_token", ""), VERIFY_TOKEN):
+        return PlainTextResponse(p.get("hub.challenge", ""))
+    raise HTTPException(403, "verification failed")
+
+
+def _signature_ok(raw, header):
+    if not APP_SECRET:
+        return True
+    expected = "sha256=" + hmac.new(APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header or "")
+
+
+@app.post("/webhook")
+async def webhook(request: Request, background: BackgroundTasks):
+    raw = await request.body()
+    if not _signature_ok(raw, request.headers.get("X-Hub-Signature-256")):
+        raise HTTPException(403, "bad signature")
+    payload = await request.json()
+    conn = db.connect()
+    try:
+        for entry in payload.get("entry", []):
+            for change in entry.get("changes", []):
+                for m in change.get("value", {}).get("messages", []):
+                    if not db.first_time_seen(conn, m.get("id", "")):
+                        continue
+                    sender = m.get("from")
+                    if m.get("type") == "text":
+                        background.add_task(handle_wa_message, sender, m["text"]["body"])
+                    else:
+                        background.add_task(wa_send_text, sender,
+                                            "Por agora só leio mensagens de texto.")
+    finally:
+        conn.close()
+    # Answer Meta quickly; the work runs after the response.
+    return {"status": "ok"}
+
+
+# ---------- Local testing ----------
+
+class ChatIn(BaseModel):
+    user: str = "test-user"
+    text: str
+
+
+@app.post("/chat")
+def chat(body: ChatIn):
+    if not ENABLE_CHAT:
+        raise HTTPException(404)
+    replies, docs = [], []
+    for r in process(body.user, body.text, channel="test")[0]:
+        if r["type"] == "text":
+            replies.append(r["body"])
+        else:  # save documents locally so they can be opened while testing
+            CHAT_OUT.mkdir(exist_ok=True)
+            path = CHAT_OUT / r["filename"]
+            path.write_bytes(r["bytes"])
+            docs.append(str(path))
+    return {"replies": replies, "documents": docs}
+
+
+@app.get("/stats")
+def stats(request: Request):
+    """Usage numbers. Send the token as 'Authorization: Bearer <STATS_TOKEN>'."""
+    if not STATS_TOKEN:
+        raise HTTPException(404)
+    auth = request.headers.get("Authorization", "")
+    given = auth[7:] if auth.startswith("Bearer ") else ""
+    if not hmac.compare_digest(given, STATS_TOKEN):
+        raise HTTPException(401, "invalid token")
+    conn = db.connect()
+    try:
+        return db.stats(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}

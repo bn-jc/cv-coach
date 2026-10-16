@@ -1,0 +1,199 @@
+"""Website chat: a standalone page at / plus a small JSON API.
+
+Users are anonymous. Each browser gets a random session id in a signed,
+HttpOnly cookie; the server never trusts an id the client makes up. The
+conversation itself is the same flow as WhatsApp (app.process).
+
+PDFs are kept in memory for a few minutes behind a random link that only the
+same session can open, and are never written to disk.
+"""
+import hashlib
+import hmac
+import logging
+import os
+import secrets
+import threading
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+import flow
+
+log = logging.getLogger("cv_coach.web")
+
+STATIC = Path(__file__).with_name("static")
+COOKIE = "cvc_session"
+COOKIE_MAX_AGE = 90 * 86400
+# Set COOKIE_SECURE=0 only for local testing over plain http.
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "1") == "1"
+MAX_MESSAGE_CHARS = 6000  # long enough for a pasted CV or job ad
+PDF_TTL = 15 * 60
+
+# Each message can trigger a paid LLM call, so limit how fast anyone can send.
+RATE_SESSION_PER_MIN = int(os.getenv("WEB_RATE_SESSION_PER_MIN", "20"))
+RATE_SESSION_PER_DAY = int(os.getenv("WEB_RATE_SESSION_PER_DAY", "200"))
+RATE_IP_PER_MIN = int(os.getenv("WEB_RATE_IP_PER_MIN", "60"))
+
+_secret = os.getenv("WEB_SESSION_SECRET", "")
+if not _secret:
+    log.warning("WEB_SESSION_SECRET not set: using a random one, web sessions reset on restart")
+    _secret = secrets.token_hex(32)
+SECRET = _secret.encode()
+
+RATE_MSG = "Está a enviar mensagens muito depressa. Espere um pouco e tente de novo."
+
+router = APIRouter()
+
+
+# ---------- sessions ----------
+
+def _sign(sid):
+    return hmac.new(SECRET, sid.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def make_cookie_value(sid):
+    return f"{sid}.{_sign(sid)}"
+
+
+def read_session(request):
+    """The session id from a valid cookie, or None."""
+    raw = request.cookies.get(COOKIE, "")
+    sid, _, sig = raw.partition(".")
+    if sid and sig and hmac.compare_digest(sig, _sign(sid)):
+        return sid
+    return None
+
+
+def new_session_id():
+    return secrets.token_urlsafe(18)
+
+
+def _set_cookie(response, sid):
+    response.set_cookie(COOKIE, make_cookie_value(sid), max_age=COOKIE_MAX_AGE,
+                        httponly=True, secure=COOKIE_SECURE, samesite="lax", path="/")
+
+
+# ---------- rate limiting (in memory, per process) ----------
+
+class RateLimiter:
+    def __init__(self):
+        self._hits = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def allow(self, key, limit, window):
+        now = time.monotonic()
+        with self._lock:
+            q = self._hits[key]
+            while q and q[0] <= now - window:
+                q.popleft()
+            if len(q) >= limit:
+                return False
+            q.append(now)
+            if len(self._hits) > 50_000:  # drop idle keys so memory stays bounded
+                for k in [k for k, v in self._hits.items() if not v or v[-1] <= now - 86400]:
+                    del self._hits[k]
+            return True
+
+
+limiter = RateLimiter()
+
+
+def _client_ip(request):
+    # Behind a reverse proxy, run uvicorn with --proxy-headers so this is the real IP.
+    return request.client.host if request.client else "unknown"
+
+
+# ---------- PDF links ----------
+
+_pdfs = {}  # token -> (session id, filename, bytes, expires)
+_pdfs_lock = threading.Lock()
+
+
+def store_pdf(sid, filename, data):
+    token = secrets.token_urlsafe(24)
+    now = time.time()
+    with _pdfs_lock:
+        for t in [t for t, v in _pdfs.items() if v[3] < now]:
+            del _pdfs[t]
+        _pdfs[token] = (sid, filename, data, now + PDF_TTL)
+    return token
+
+
+def forget_pdfs(sid):
+    with _pdfs_lock:
+        for t in [t for t, v in _pdfs.items() if v[0] == sid]:
+            del _pdfs[t]
+
+
+# ---------- routes ----------
+
+class MessageIn(BaseModel):
+    text: str = Field(max_length=MAX_MESSAGE_CHARS)
+
+
+def _same_origin(request):
+    """Reject cross-site POSTs. Browsers send Origin on fetch POSTs."""
+    origin = request.headers.get("origin")
+    if not origin:
+        return True
+    host = request.headers.get("host", "")
+    return origin.split("://", 1)[-1] == host
+
+
+@router.get("/", include_in_schema=False)
+def page():
+    return FileResponse(STATIC / "chat.html", media_type="text/html")
+
+
+@router.post("/api/message")
+def message(body: MessageIn, request: Request, response: Response):
+    if not _same_origin(request):
+        raise HTTPException(403, "bad origin")
+    sid = read_session(request)
+    if sid is None:
+        sid = new_session_id()
+        _set_cookie(response, sid)
+
+    ip = _client_ip(request)
+    if not (limiter.allow(f"ip:{ip}", RATE_IP_PER_MIN, 60)
+            and limiter.allow(f"s:{sid}", RATE_SESSION_PER_MIN, 60)
+            and limiter.allow(f"sd:{sid}", RATE_SESSION_PER_DAY, 86400)):
+        return JSONResponse({"replies": [{"type": "text", "body": RATE_MSG}]}, status_code=429)
+
+    import app  # late import: app imports this module
+    try:
+        replies, deleted = app.process(f"web:{sid}", body.text, channel="web")
+    except Exception:
+        log.exception("web message failed")
+        return {"replies": [{"type": "text", "body": flow.ERROR_MSG}]}
+
+    out = []
+    for r in replies:
+        if r["type"] == "text":
+            out.append({"type": "text", "body": r["body"]})
+        elif r["type"] == "document":
+            token = store_pdf(sid, r["filename"], r["bytes"])
+            out.append({"type": "document", "filename": r["filename"],
+                        "url": f"/api/pdf/{token}"})
+    if deleted:
+        # Start over with a fresh anonymous id; nothing links the old one to the new.
+        forget_pdfs(sid)
+        _set_cookie(response, new_session_id())
+    return {"replies": out}
+
+
+@router.get("/api/pdf/{token}")
+def download_pdf(token: str, request: Request):
+    sid = read_session(request)
+    with _pdfs_lock:
+        item = _pdfs.get(token)
+    if not item or item[0] != sid or item[3] < time.time():
+        raise HTTPException(404, "Link expirado. Escreva *pdf* no chat para um novo.")
+    _, filename, data, _ = item
+    return Response(data, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                             "Cache-Control": "no-store"})

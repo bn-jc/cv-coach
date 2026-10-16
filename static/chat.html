@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CV Coach</title>
+<meta name="description" content="Crie o seu CV, compare-o com uma vaga e descubra cursos.">
+<meta name="theme-color" content="#0f6b4f">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/chat.css">
+<script src="/static/chat.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">CV</span>
+      <div>
+        <h1>CV Coach</h1>
+        <p>CV, vagas e cursos, em minutos</p>
+      </div>
+    </div>
+    <button type="button" class="ghost" id="menu-btn">Menu</button>
+  </header>
+
+  <main id="log" class="log" aria-live="polite" aria-label="Conversa"></main>
+
+  <div id="chips" class="chips" aria-label="Respostas rápidas"></div>
+
+  <form id="composer" class="composer" autocomplete="off">
+    <label for="input" class="sr-only">Mensagem</label>
+    <textarea id="input" rows="1" maxlength="6000" placeholder="Escreva aqui…" enterkeyhint="send"></textarea>
+    <button type="submit" id="send" aria-label="Enviar">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5l2.6 7.3L14 12l-8.4 1.2z" fill="currentColor"/></svg>
+    </button>
+  </form>
+
+  <p class="privacy">
+    Sem registo: a conversa fica ligada a um cookie anónimo neste navegador.
+    Guardamos só o necessário para o seu CV. Escreva <b>apagar os meus dados</b> para apagar tudo.
+  </p>
+</div>
+</body>
+</html>

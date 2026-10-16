@@ -1,0 +1,174 @@
+"""Website chat: sessions, isolation, PDF links, rate limits, deletion, stats."""
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+import pdf
+import web
+
+ANSWERS = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade, UEM, 2019-2023",
+           "Estágio de auditoria na KPMG Moçambique, 2023", "Excel, Primavera", "Português"]
+
+
+@pytest.fixture
+def app_db(tmp_path, monkeypatch, fake_llm):
+    import db
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    monkeypatch.setattr(pdf, "render_pdf", lambda cv: b"%PDF-fake")
+    monkeypatch.setattr(web, "limiter", web.RateLimiter())
+    web._pdfs.clear()
+    import app
+    monkeypatch.setattr(app, "STATS_TOKEN", "secret")
+    return app, db
+
+
+def client(app):
+    # https so the Secure cookie is sent back, like in production
+    return TestClient(app.app, base_url="https://testserver")
+
+
+def say(c, text):
+    r = c.post("/api/message", json={"text": text})
+    assert r.status_code == 200, r.text
+    return r.json()["replies"]
+
+
+def bodies(replies):
+    return [r["body"] for r in replies if r["type"] == "text"]
+
+
+def make_cv(c):
+    for m in ["oi", "1"] + ANSWERS:
+        say(c, m)
+    return say(c, "ok")
+
+
+def test_page_is_served_with_strict_csp(app_db):
+    app, _ = app_db
+    r = client(app).get("/")
+    assert r.status_code == 200
+    assert "CV Coach" in r.text
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    assert client(app).get("/static/chat.js").status_code == 200
+
+
+def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
+    app, _ = app_db
+    c = client(app)
+    r = c.post("/api/message", json={"text": "oi"})
+    cookie = r.headers["set-cookie"]
+    assert cookie.startswith(f"{web.COOKIE}=") and "HttpOnly" in cookie and "Secure" in cookie
+    assert "samesite=lax" in cookie.lower()
+    # same browser continues the conversation
+    assert bodies(say(c, "1"))[0].startswith("1/6")
+    assert bodies(say(c, "Ana"))[0].startswith("2/6")
+
+
+def test_forged_cookie_gets_a_new_session(app_db):
+    app, _ = app_db
+    c = client(app)
+    say(c, "oi")
+    say(c, "1")
+    sid = web.read_session(type("R", (), {"cookies": dict(c.cookies)})())
+    c.cookies.set(web.COOKIE, f"{sid}.{'0' * 32}")  # wrong signature
+    r = c.post("/api/message", json={"text": "Ana"})
+    assert "set-cookie" in r.headers            # new session issued
+    assert not bodies(r.json()["replies"])[0].startswith("2/6")
+
+
+def test_two_browsers_are_isolated(app_db):
+    app, _ = app_db
+    a, b = client(app), client(app)
+    say(a, "oi")
+    say(a, "1")
+    assert bodies(say(b, "Ana"))[0].startswith("Olá")   # b is not inside a's CV builder
+    assert bodies(say(a, "Ana"))[0].startswith("2/6")
+
+
+def test_pdf_link_only_for_its_session(app_db):
+    app, _ = app_db
+    a, b = client(app), client(app)
+    docs = [r for r in make_cv(a) if r["type"] == "document"]
+    assert docs[0]["filename"] == "CV_Ana_Machava.pdf"
+    url = docs[0]["url"]
+    r = a.get(url)
+    assert r.status_code == 200 and r.content == b"%PDF-fake"
+    assert "attachment" in r.headers["content-disposition"]
+    assert r.headers["cache-control"] == "no-store"
+    say(b, "oi")
+    assert b.get(url).status_code == 404
+
+
+def test_pdf_link_expires(app_db, monkeypatch):
+    app, _ = app_db
+    a = client(app)
+    url = [r for r in make_cv(a) if r["type"] == "document"][0]["url"]
+    token = url.rsplit("/", 1)[1]
+    sid, name, data, _ = web._pdfs[token]
+    web._pdfs[token] = (sid, name, data, 0)
+    assert a.get(url).status_code == 404
+
+
+def test_rate_limit(app_db, monkeypatch):
+    app, _ = app_db
+    monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 3)
+    c = client(app)
+    for m in ["oi", "1", "Ana"]:
+        say(c, m)
+    r = c.post("/api/message", json={"text": "84 123"})
+    assert r.status_code == 429
+    assert "depressa" in r.json()["replies"][0]["body"]
+
+
+def test_rejects_cross_site_and_oversized_messages(app_db):
+    app, _ = app_db
+    c = client(app)
+    r = c.post("/api/message", json={"text": "oi"}, headers={"Origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = c.post("/api/message", json={"text": "x" * (web.MAX_MESSAGE_CHARS + 1)})
+    assert r.status_code == 422
+
+
+def test_delete_wipes_data_and_rotates_session(app_db):
+    app, db = app_db
+    c = client(app)
+    url = [r for r in make_cv(c) if r["type"] == "document"][0]["url"]
+    say(c, "apagar os meus dados")
+    old_cookie = c.cookies.get(web.COOKIE)
+    r = c.post("/api/message", json={"text": "sim"})
+    assert "apagados" in r.json()["replies"][0]["body"]
+    assert r.cookies.get(web.COOKIE) != old_cookie
+    conn = db.connect()
+    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+    assert web._pdfs == {}
+    assert c.get(url).status_code == 404
+
+
+def test_stats_split_by_channel(app_db):
+    app, _ = app_db
+    c = client(app)
+    make_cv(c)
+    app.process("258840000000", "oi")   # a WhatsApp user
+    s = c.get("/stats", headers={"Authorization": "Bearer secret"}).json()
+    assert s["by_channel"]["web"]["users"] == 1
+    assert s["by_channel"]["web"]["cv_completed"] == 1
+    assert s["by_channel"]["web"]["pdf_sent"] == 1
+    assert s["by_channel"]["whatsapp"]["users"] == 1
+
+
+def test_old_database_gets_channel_column(tmp_path):
+    import db
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, user_key TEXT, event TEXT NOT NULL, ts REAL NOT NULL)")
+    old.execute("INSERT INTO events(user_key, event, ts) VALUES('k', 'message', 1)")
+    old.commit()
+    old.close()
+    conn = db.connect(str(path))
+    db.log_event(conn, "k", "message", channel="web")
+    assert db.stats(conn)["by_channel"] == {
+        "unknown": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "gap_report": 0},
+        "web": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "gap_report": 0},
+    }
