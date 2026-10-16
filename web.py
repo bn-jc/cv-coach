@@ -18,7 +18,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 import flow
@@ -144,9 +144,15 @@ def _same_origin(request):
     return origin.split("://", 1)[-1] == host
 
 
+_PAGE = (STATIC / "chat.html").read_text(encoding="utf-8")
+
+
 @router.get("/", include_in_schema=False)
-def page():
-    return FileResponse(STATIC / "chat.html", media_type="text/html")
+def page(request: Request):
+    # Link previews (WhatsApp, Facebook) need absolute URLs. Behind Coolify's
+    # proxy, uvicorn's --proxy-headers makes base_url the public https address.
+    base = str(request.base_url).rstrip("/")
+    return HTMLResponse(_PAGE.replace("__BASE_URL__", base))
 
 
 @router.post("/api/message")
@@ -162,19 +168,27 @@ def message(body: MessageIn, request: Request, response: Response):
     if not (limiter.allow(f"ip:{ip}", RATE_IP_PER_MIN, 60)
             and limiter.allow(f"s:{sid}", RATE_SESSION_PER_MIN, 60)
             and limiter.allow(f"sd:{sid}", RATE_SESSION_PER_DAY, 86400)):
-        return JSONResponse({"replies": [{"type": "text", "body": RATE_MSG}]}, status_code=429)
+        limited = JSONResponse({"replies": [{"type": "text", "body": RATE_MSG, "retry": True}]},
+                               status_code=429)
+        if "set-cookie" in response.headers:  # keep a just-created session
+            limited.headers.append("set-cookie", response.headers["set-cookie"])
+        return limited
 
     import app  # late import: app imports this module
     try:
         replies, deleted = app.process(f"web:{sid}", body.text, channel="web")
     except Exception:
         log.exception("web message failed")
-        return {"replies": [{"type": "text", "body": flow.ERROR_MSG}]}
+        return {"replies": [{"type": "text", "body": flow.ERROR_MSG, "retry": True}]}
 
     out = []
     for r in replies:
         if r["type"] == "text":
-            out.append({"type": "text", "body": r["body"]})
+            item = {"type": "text", "body": r.get("web_body") or r["body"]}
+            for key in ("buttons", "fold", "retry"):
+                if r.get(key):
+                    item[key] = r[key]
+            out.append(item)
         elif r["type"] == "document":
             token = store_pdf(sid, r["filename"], r["bytes"])
             out.append({"type": "document", "filename": r["filename"],

@@ -37,6 +37,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   shrinks its font a little to fit one page; if it still doesn't fit, the user
   is offered Compacto or "mais curto". `/stats` counts choices under `layouts`.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
+- `textmatch.py` — forgiving matching for typed commands (see below).
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
 
 ## Usage stats
@@ -132,3 +133,31 @@ and has a health check on `/health`.
    this file. Copy it daily, e.g. a scheduled task running
    `python -c "import sqlite3; s=sqlite3.connect('/data/state.db'); s.backup(sqlite3.connect('/data/backup.db'))"`,
    then move the copy off the server.
+
+## Typed commands and quick replies
+
+Each bot reply can carry its own buttons (`flow.py`: `"buttons"`, each with a
+label and the text it sends). The website shows them as quick replies; a
+button sends exactly what a student could type, so typing always works too.
+The website also gets a shorter menu (`web_body`), folds the long CV draft
+behind "Ver tudo", offers "Tentar de novo" after a failed request, and has a
+"Parar treino" button during the mock interview.
+
+Typed commands are matched forgivingly (`textmatch.py`): case, accents,
+punctuation and doubled letters are ignored ("Sim!", "siim", "OK!!"), common
+variants are accepted ("tá bom", "está bem", "blz", "ya", "1.", "um",
+"criar cv"), and words of 4+ letters may have one typo ("mneu"). The delete
+command only tolerates typos in the long phrase and still asks for SIM.
+Inside free-text steps (CV answers, pasted ads, interview answers) words
+like "obrigado" or "sim" are kept as the student's answer.
+
+The CV safeguard against invented employers accepts a close spelling, so a
+student's "vodacon" corrected to "Vodacom" by the model is kept, while an
+employer the student never mentioned is still removed.
+
+## Sharing the link
+
+`/` includes Open Graph tags, so sharing the address on WhatsApp or Facebook
+shows a title, description and `static/og.png` (1200x630). The tags use the
+public address from the request, which is correct behind Coolify's proxy
+(uvicorn runs with `--proxy-headers`).

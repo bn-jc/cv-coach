@@ -6,7 +6,10 @@
   const send = document.getElementById("send");
   const chips = document.getElementById("chips");
   const HISTORY_KEY = "cvc_history";
+  const START = [{ label: "Começar", send: "oi" }];
+  const RETRY_LABEL = "Tentar de novo";
   let busy = false;
+  let lastSent = null;
 
   // ---- rendering (WhatsApp-style *bold* and links, everything else escaped) ----
   const escape = (s) => s.replace(/[&<>"']/g, (c) =>
@@ -20,21 +23,50 @@
         (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
   }
 
+  function scrollDown() { log.scrollTop = log.scrollHeight; }
+
   function addBubble(who, html) {
     const div = document.createElement("div");
     div.className = `msg ${who}`;
     div.innerHTML = html;
     log.appendChild(div);
-    log.scrollTop = log.scrollHeight;
+    scrollDown();
     return div;
+  }
+
+  // Long messages (the CV draft) start folded, with "Ver tudo" to open them.
+  function makeFoldable(div) {
+    const body = document.createElement("div");
+    body.className = "fold-body";
+    body.innerHTML = div.innerHTML;
+    div.innerHTML = "";
+    div.appendChild(body);
+    div.classList.add("folded");
+    if (body.scrollHeight <= body.clientHeight + 8) { // short enough: nothing to fold
+      div.classList.remove("folded");
+      return;
+    }
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "fold-toggle";
+    toggle.textContent = "Ver tudo";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.addEventListener("click", () => {
+      const open = div.classList.toggle("folded") === false;
+      toggle.textContent = open ? "Ver menos" : "Ver tudo";
+      toggle.setAttribute("aria-expanded", String(open));
+      if (!open) div.scrollIntoView({ block: "nearest" });
+    });
+    div.appendChild(toggle);
   }
 
   function render(item) {
     if (item.type === "document") {
-      addBubble("bot", `<a class="doc" href="${escape(item.url)}" download>⬇ ${escape(item.filename)}</a>`);
-    } else {
-      addBubble(item.who || "bot", format(item.body));
+      return addBubble("bot", `<a class="doc" href="${escape(item.url)}" download>⬇ ${escape(item.filename)}</a>`);
     }
+    const div = addBubble(item.who || "bot", format(item.body));
+    if (item.fold) makeFoldable(div);
+    return div;
   }
 
   // ---- history in this tab only, so a reload keeps the conversation visible ----
@@ -49,53 +81,46 @@
   }
   let history = loadHistory();
   function remember(item) {
-    // PDF links expire, so they are not restored after a reload.
-    if (item.type === "document") return;
+    // PDF links expire and failed requests are not worth restoring.
+    if (item.type === "document" || item.retry) return;
     history.push(item);
     saveHistory(history);
   }
 
-  // ---- quick replies, picked from what the bot just asked ----
-  const MENU = ["1 Criar CV", "2 Comparar com vaga", "3 Carta", "4 Entrevista"];
-  const CHIP_SETS = [
-    [/Responda com um número|Responda 1, 2, 3 ou 4/, MENU],
-    [/não cabe numa página no modelo/, ["3 Compacto", "mais curto"]],
-    [/Escolha o modelo do CV/, ["1 Clássico", "2 Moderno", "3 Compacto"]],
-    [/Responda \*OK\*/, ["OK", "mais curto", "mais formal"]],
-    [/Confirma\?/, ["SIM", "menu"]],
-    [/\*mesma\*/, ["mesma"]],
-    [/Escreva \*modelo\* para mudar/, ["modelo", "2 Comparar com vaga", "menu"]],
-    [/Escreva \*2\* para o comparar/, ["2 Comparar com vaga", "menu"]],
-    [/Escreva \*3\* para uma carta/, ["3 Carta", "4 Entrevista", "menu"]],
-    [/Fim do treino/, ["4 Entrevista", "menu"]],
-    [/escreva \*1\* para o criar/i, ["1 Criar CV", "menu"]],
-    [/para recomeçar/, ["oi"]],
-    [/Reveja e ajuste|Tente de novo/, ["menu"]],
-  ];
-  function showChips(lastText) {
+  // ---- quick replies: the server says which buttons go with each message ----
+  function showButtons(buttons, retryText) {
     chips.innerHTML = "";
-    const set = CHIP_SETS.find(([re]) => re.test(lastText || ""));
-    for (const label of set ? set[1] : []) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip";
-      b.textContent = label;
-      // "1 Criar CV" sends "1"; other chips send their label.
-      b.addEventListener("click", () => sendText(/^\d /.test(label) ? label[0] : label));
-      chips.appendChild(b);
+    const all = [];
+    if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
+    for (const b of buttons || []) all.push(b);
+    for (const b of all) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = b.retry ? "chip chip-retry" : "chip";
+      el.textContent = b.label;
+      // Show the button's label in the chat; send its command.
+      el.addEventListener("click", () => sendText(b.send, { retry: !!b.retry, shown: b.label }));
+      chips.appendChild(el);
     }
   }
 
   // ---- sending ----
-  async function sendText(text) {
-    text = text.trim();
+  async function sendText(text, opts = {}) {
+    text = (text || "").trim();
     if (!text || busy) return;
     busy = true;
     send.disabled = true;
     chips.innerHTML = "";
-    const mine = { who: "me", body: text };
-    render(mine);
-    remember(mine);
+    if (opts.retry) {
+      // Drop the error bubble; the student's message is already on screen.
+      const last = log.lastElementChild;
+      if (last && last.classList.contains("failed")) last.remove();
+    } else {
+      const mine = { who: "me", body: opts.shown || text };
+      render(mine);
+      remember(mine);
+    }
+    lastSent = text;
     const typing = addBubble("bot typing", "a escrever…");
 
     let replies;
@@ -107,18 +132,24 @@
         body: JSON.stringify({ text }),
       });
       const data = await res.json().catch(() => ({}));
-      replies = data.replies ||
-        [{ type: "text", body: res.status === 422 ? "Mensagem longa demais." : "Ocorreu um erro. Tente de novo." }];
+      replies = data.replies || [{
+        type: "text", retry: res.status !== 422,
+        body: res.status === 422 ? "Mensagem longa demais." : "Ocorreu um erro. Tente de novo.",
+      }];
     } catch {
-      replies = [{ type: "text", body: "Sem ligação. Verifique a internet e tente de novo." }];
+      replies = [{ type: "text", retry: true, body: "Sem ligação. Verifique a internet e tente de novo." }];
     }
     typing.remove();
 
     const deleted = replies.some((r) => r.type === "text" && /dados foram apagados/.test(r.body));
     if (deleted) { clearHistory(); history = []; log.innerHTML = ""; }
-    for (const r of replies) { render(r); if (!deleted) remember(r); }
-    const lastText = [...replies].reverse().find((r) => r.type === "text");
-    showChips(lastText && lastText.body);
+    for (const r of replies) {
+      const div = render(r);
+      if (r.retry) div.classList.add("failed");
+      if (!deleted) remember(r);
+    }
+    const last = [...replies].reverse().find((r) => r.type === "text") || {};
+    showButtons(last.buttons, last.retry ? lastSent : null);
 
     busy = false;
     send.disabled = false;
@@ -149,13 +180,9 @@
   if (history.length) {
     history.forEach(render);
     const last = [...history].reverse().find((h) => h.who !== "me");
-    showChips(last && last.body);
+    showButtons(last && last.buttons);
   } else {
     render({ type: "text", body: "Olá! Sou o *CV Coach*. Ajudo a criar o seu CV, compará-lo com uma vaga e encontrar cursos para o que falta.\n\nToque em *Começar*." });
-    chips.innerHTML = "";
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "chip"; b.textContent = "Começar";
-    b.addEventListener("click", () => sendText("oi"));
-    chips.appendChild(b);
+    showButtons(START);
   }
 })();
