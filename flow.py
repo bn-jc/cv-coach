@@ -4,6 +4,8 @@ the new state and the replies. No I/O here except calls into llm.
 handle() returns (state, replies). state is None when the user's data must be
 deleted. Each reply is {"type": "text", "body": str}.
 """
+import copy
+
 import gap
 import llm
 
@@ -41,7 +43,7 @@ def text(body):
 
 def cv_to_text(cv):
     """Plain-text CV, used for WhatsApp preview and for gap analysis."""
-    out = [f"*{cv['name']}*", cv["contact"]]
+    out = [f"*{cv['name']}*"] + ([cv["contact"]] if cv.get("contact") else [])
     if cv.get("summary"):
         out += ["", cv["summary"]]
     for title, key in (("Experiência", "experience"), ("Formação", "education")):
@@ -69,7 +71,8 @@ def _go_menu(state):
 
 
 def handle(state, message):
-    state = dict(state or {})
+    original = state or {}
+    state = copy.deepcopy(original)
     msg = (message or "").strip()
     low = " ".join(msg.lower().split())
 
@@ -85,6 +88,8 @@ def handle(state, message):
         return _go_menu(state)
 
     step = state["step"]
+    if not msg:
+        return state, [text("Escreva a sua resposta em texto, ou *menu*.")]
     try:
         if step == "menu":
             return _menu_choice(state, low)
@@ -99,7 +104,7 @@ def handle(state, message):
         if step == "interview":
             return _interview_answer(state, msg)
     except llm.LLMError:
-        return state, [text(ERROR_MSG)]
+        return original, [text(ERROR_MSG)]
     return _go_menu(state)
 
 
@@ -123,19 +128,18 @@ def _menu_choice(state, low):
         return state, [text("Cole aqui o texto do anúncio da vaga.")]
     if low == "4":
         return _interview_start(state)
-    return state, [text("Não percebi. " + MENU)]
+    return state, [text("Não percebi. Responda 1, 2, 3 ou 4, ou escreva *menu*.")]
 
 
 # ---------- 1. CV builder ----------
 
 def _cv_answer(state, msg):
-    if not msg:
-        return state, [text(CV_QUESTIONS[state["q"]][1])]
-    key = CV_QUESTIONS[state["q"]][0]
-    state["answers"][key] = msg[:1500]
-    state["q"] += 1
-    if state["q"] < len(CV_QUESTIONS):
-        return state, [text(CV_QUESTIONS[state["q"]][1])]
+    q = state["q"]
+    state["answers"][CV_QUESTIONS[q][0]] = msg[:1500]
+    if q + 1 < len(CV_QUESTIONS):
+        state["q"] = q + 1
+        return state, [text(CV_QUESTIONS[q + 1][1])]
+    # Last answer: q stays put until the draft succeeds, so a retry works.
     cv = llm.draft_cv(state["answers"])
     state["cv"] = cv
     state["step"] = "menu"

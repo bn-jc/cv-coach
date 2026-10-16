@@ -17,11 +17,10 @@ STOPWORDS = set("""
 a o as os um uma uns umas de do da dos das em no na nos nas e ou com sem para por
 pelo pela ao aos se que como mais menos muito boa bom bons boas otimo otima
 minimo minima minimos anos ano experiencia experiencias conhecimento conhecimentos
-capacidade capacidades nivel avancado avancada basico basica intermedio intermedia
-dominio solido solida forte fortes pratica preferencialmente desejavel obrigatorio
+capacidade capacidades nivel dominio pratica preferencialmente desejavel obrigatorio
 area areas trabalho trabalhar habilidade habilidades competencia competencias
 the and or of in on with for to at least years year experience knowledge skills
-skill good strong ability level advanced basic working preferred required plus
+skill good ability level working preferred required plus
 """.split())
 
 def normalize(text):
@@ -31,7 +30,13 @@ def normalize(text):
 
 
 def keywords(text):
-    return [w for w in normalize(text).split() if w not in STOPWORDS and len(w) > 1]
+    """(normalized, original) pairs for the meaningful words of `text`."""
+    out = []
+    for orig in re.findall(r"[\w+#]+", text):
+        norm = normalize(orig)
+        if norm and norm not in STOPWORDS and len(norm) > 1:
+            out.append((norm, orig))
+    return out
 
 
 def _has_phrase(haystack_norm, phrase_norm):
@@ -49,11 +54,11 @@ def judge_by_keywords(requirement, cv_text):
     words = keywords(requirement)
     if not words:
         return MISSING, ""
-    found = [w for w in words if _has_phrase(cv_norm, w)]
-    if len(found) == len(words):
+    missing = [orig for norm, orig in words if not _has_phrase(cv_norm, norm)]
+    if not missing:
         return MATCHED, ""
-    if found:
-        return PARTIAL, "falta: " + ", ".join(w for w in words if w not in found)
+    if len(missing) < len(words):
+        return PARTIAL, "falta: " + ", ".join(missing)
     return MISSING, ""
 
 
@@ -107,7 +112,7 @@ def format_report(report, catalogue, job_title=""):
         for cid in shown[:5]:
             c = by_id[cid]
             lang = "PT" if c["language"] == "pt" else "EN"
-            lines.append(f"• {c['title']} ({c['provider']}, {COST.get(c['cost'], c['cost'])}, {lang})\n  {c['url']}")
+            lines.append(f"• {c['title']} — {c['provider']}, {COST.get(c['cost'], c['cost'])}, {lang}\n  {c['url']}")
     if no_course:
         lines.append("\nSem curso no nosso catálogo para: " + "; ".join(no_course) + ".")
     if not gaps:

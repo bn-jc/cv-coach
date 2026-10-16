@@ -57,14 +57,27 @@ def _split(body, limit=WA_MAX_CHARS):
     return parts + [body]
 
 
+def _graph_post(path, **kwargs):
+    """POST to the Graph API. Returns the JSON body, or None on any failure."""
+    if not (WA_TOKEN and WA_PHONE_ID):
+        log.error("WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID not set; cannot send")
+        return None
+    try:
+        r = httpx.post(f"{GRAPH}/{WA_PHONE_ID}/{path}", timeout=30,
+                       headers={"Authorization": f"Bearer {WA_TOKEN}"}, **kwargs)
+    except httpx.HTTPError as e:
+        log.error("WhatsApp %s failed: %s", path, e)
+        return None
+    if r.status_code >= 400:
+        log.error("WhatsApp %s failed: %s %s", path, r.status_code, r.text[:300])
+        return None
+    return r.json()
+
+
 def wa_send_text(to, body):
     for part in _split(body):
-        r = httpx.post(f"{GRAPH}/{WA_PHONE_ID}/messages", timeout=30,
-                       headers={"Authorization": f"Bearer {WA_TOKEN}"},
-                       json={"messaging_product": "whatsapp", "to": to,
-                             "type": "text", "text": {"body": part}})
-        if r.status_code >= 400:
-            log.error("WhatsApp send failed: %s %s", r.status_code, r.text[:300])
+        _graph_post("messages", json={"messaging_product": "whatsapp", "to": to,
+                                      "type": "text", "text": {"body": part}})
 
 
 def send_replies(to, replies):

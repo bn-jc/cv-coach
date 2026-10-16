@@ -8,8 +8,11 @@ certificates. If the user did not give it, leave it out.
 """
 import json
 import os
+import re
 
 import anthropic
+
+from gap import normalize
 
 MODEL = os.getenv("CV_COACH_MODEL", "claude-opus-5-5")
 
@@ -96,21 +99,58 @@ CV_SCHEMA = {
 }
 
 
+def _numbers(text):
+    return set(re.findall(r"\d+", text))
+
+
+def ground_cv(cv, source):
+    """Remove what the model may have invented: employers or schools the user
+    never mentioned, and dates or numbers that are not in the user's text."""
+    src_norm = normalize(source)
+    src_nums = _numbers(source)
+
+    def known(org):
+        words = [w for w in normalize(org).split() if len(w) > 2]
+        return not words or any(re.search(rf"\b{re.escape(w)}\b", src_norm) for w in words)
+
+    def clean(line):
+        return line if _numbers(line) <= src_nums else ""
+
+    for key in ("experience", "education"):
+        kept = []
+        for e in cv.get(key, []):
+            if not known(e.get("org", "")):
+                continue
+            e["dates"] = clean(e.get("dates", ""))
+            e["details"] = [d for d in e.get("details", []) if clean(d)]
+            kept.append(e)
+        cv[key] = kept
+    sentences = re.split(r"(?<=[.!?])\s+", cv.get("summary", ""))
+    cv["summary"] = " ".join(x for x in sentences if clean(x))
+    for key in ("skills", "languages", "extras"):
+        cv[key] = [x for x in cv.get(key, []) if clean(x)]
+    return cv
+
+
+def _facts(answers):
+    return "\n".join(f"{k}: {v}" for k, v in answers.items())
+
+
 def draft_cv(answers):
     """answers: dict of question key -> user's text. Returns a CV dict."""
-    facts = "\n".join(f"{k}: {v}" for k, v in answers.items())
+    facts = _facts(answers)
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
         "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio."
     )
-    return _call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA)
+    return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA), facts)
 
 
 def revise_cv(cv, instruction, answers):
     """Apply a user's edit request ('mais curto', 'mais formal', ...)."""
-    facts = "\n".join(f"{k}: {v}" for k, v in answers.items())
+    facts = _facts(answers)
     system = BASE_RULES + (
         " Revê o CV segundo o pedido do utilizador. Mantém os factos; "
         "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
@@ -119,7 +159,7 @@ def revise_cv(cv, instruction, answers):
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
-    return _call(system, user, CV_SCHEMA)
+    return ground_cv(_call(system, user, CV_SCHEMA), facts + "\n" + instruction)
 
 
 # ---------- Job ad ----------
