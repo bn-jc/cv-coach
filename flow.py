@@ -39,7 +39,9 @@ DELETE_CMDS = {"apagar os meus dados", "apagar meus dados", "apagar dados", "apa
 YES = {"sim", "s", "yes"}
 PDF_CMDS = {"ok", "pdf", "sim", "gerar pdf", "está bom", "esta bom"}
 
-REVIEW_PROMPT = "Responda *OK* para receber o CV em PDF."
+REVIEW_PROMPT = ("Responda *OK* para receber o CV em PDF, ou peça uma mudança "
+                 "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
+MAX_EDIT_CHARS = 500
 
 
 def text(body):
@@ -151,6 +153,7 @@ def _cv_answer(state, msg):
     # Last answer: q stays put until the draft succeeds, so a retry works.
     cv = llm.draft_cv(state["answers"])
     state["cv"] = cv
+    state["edits"] = []
     state["step"] = "cv_review"
     return state, [text(cv_to_text(cv)), text(REVIEW_PROMPT)]
 
@@ -158,14 +161,26 @@ def _cv_answer(state, msg):
 def _cv_review(state, msg, low):
     if low in PDF_CMDS:
         return _send_pdf(state)
-    return state, [text(REVIEW_PROMPT + " Ou *menu* para voltar.")]
+    if low in {"1", "2", "3", "4"}:
+        return _menu_choice(state, low)
+    if len(msg) < 4:
+        return state, [text(REVIEW_PROMPT)]
+    instruction = msg[:MAX_EDIT_CHARS]
+    # Earlier requests count as user-given facts, so later edits keep them.
+    edits = state.get("edits", [])
+    state["cv"] = llm.revise_cv(state["cv"], instruction, state.get("answers", {}),
+                                earlier_edits=edits)
+    state["edits"] = edits + [instruction]
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(state["cv"])), text(REVIEW_PROMPT)]
 
 
 def _send_pdf(state):
     try:
         data = pdf.render_pdf(state["cv"])
     except pdf.TooLong:
-        return state, [text("O CV não cabe numa página. Encurte as respostas e tente de novo.")]
+        state["step"] = "cv_review"
+        return state, [text("O CV não cabe numa página. Escreva *mais curto* e eu encurto-o.")]
     state["step"] = "menu"
     return state, [
         {"type": "document", "bytes": data, "filename": pdf.filename(state["cv"])},

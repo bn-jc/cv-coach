@@ -148,9 +148,11 @@ def draft_cv(answers):
     return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA), facts)
 
 
-def revise_cv(cv, instruction, answers):
+def revise_cv(cv, instruction, answers, earlier_edits=()):
     """Apply a user's edit request ('mais curto', 'mais formal', ...)."""
     facts = _facts(answers)
+    if earlier_edits:
+        facts += "\nPedidos anteriores do utilizador: " + " | ".join(earlier_edits)
     system = BASE_RULES + (
         " Revê o CV segundo o pedido do utilizador. Mantém os factos; "
         "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
