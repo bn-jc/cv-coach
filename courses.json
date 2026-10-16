@@ -1,0 +1,62 @@
+[
+  {
+    "id": "kaggle-python",
+    "title": "Python",
+    "provider": "Kaggle Learn",
+    "url": "https://www.kaggle.com/learn/python",
+    "language": "en",
+    "cost": "free",
+    "skills": ["python", "programming", "programação", "programacao"],
+    "verified": true
+  },
+  {
+    "id": "kaggle-sql",
+    "title": "Intro to SQL",
+    "provider": "Kaggle Learn",
+    "url": "https://www.kaggle.com/learn/intro-to-sql",
+    "language": "en",
+    "cost": "free",
+    "skills": ["sql", "database", "base de dados", "bases de dados"],
+    "verified": true
+  },
+  {
+    "id": "cisco-intro-cyber",
+    "title": "Introduction to Cybersecurity",
+    "provider": "Cisco Networking Academy",
+    "url": "https://www.netacad.com/courses/introduction-to-cybersecurity",
+    "language": "en",
+    "cost": "free",
+    "skills": ["cybersecurity", "security", "cibersegurança", "ciberseguranca", "segurança informática"],
+    "verified": true
+  },
+  {
+    "id": "coursera-excel-essentials",
+    "title": "Excel Skills for Business: Essentials",
+    "provider": "Macquarie University (Coursera)",
+    "url": "https://www.coursera.org/learn/excel-essentials",
+    "language": "en",
+    "cost": "free_audit",
+    "skills": ["excel", "spreadsheets", "folha de cálculo", "folhas de cálculo", "microsoft office"],
+    "verified": true
+  },
+  {
+    "id": "fcc-responsive-web-design",
+    "title": "Responsive Web Design",
+    "provider": "freeCodeCamp",
+    "url": "https://www.freecodecamp.org/learn/2022/responsive-web-design/",
+    "language": "en",
+    "cost": "free",
+    "skills": ["html", "css", "web design", "desenvolvimento web", "web"],
+    "verified": true
+  },
+  {
+    "id": "google-marketing-digital-pt",
+    "title": "Fundamentos do marketing digital e do comércio eletrônico",
+    "provider": "Google (Coursera)",
+    "url": "https://www.coursera.org/learn/fundamentos-do-marketing-digital-e-do-comercio-eletronico",
+    "language": "pt",
+    "cost": "free_audit",
+    "skills": ["digital marketing", "marketing digital", "marketing", "redes sociais", "social media", "e-commerce"],
+    "verified": false
+  }
+]

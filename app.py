@@ -1,0 +1,141 @@
+"""CV Coach: WhatsApp Cloud API webhook + /chat endpoint for local testing."""
+import hashlib
+import hmac
+import logging
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+import httpx  # noqa: E402
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import PlainTextResponse  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+
+import db  # noqa: E402
+import flow  # noqa: E402
+
+log = logging.getLogger("cv_coach")
+logging.basicConfig(level=logging.INFO)
+
+GRAPH = "https://graph.facebook.com/v21.0"
+WA_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
+WA_PHONE_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
+ENABLE_CHAT = os.getenv("ENABLE_CHAT", "0") == "1"
+WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
+
+app = FastAPI(title="CV Coach")
+
+
+def process(user_id, message):
+    """Load state, run the flow, save or delete state. Returns replies."""
+    key = db.user_key(user_id)
+    conn = db.connect()
+    try:
+        state, replies = flow.handle(db.load_state(conn, key), message)
+        if state is None:
+            db.delete_user(conn, key)
+        else:
+            db.save_state(conn, key, state)
+        return replies
+    finally:
+        conn.close()
+
+
+# ---------- WhatsApp ----------
+
+def _split(body, limit=WA_MAX_CHARS):
+    parts = []
+    while len(body) > limit:
+        cut = body.rfind("\n", 0, limit)
+        cut = cut if cut > 0 else limit
+        parts.append(body[:cut])
+        body = body[cut:].lstrip("\n")
+    return parts + [body]
+
+
+def wa_send_text(to, body):
+    for part in _split(body):
+        r = httpx.post(f"{GRAPH}/{WA_PHONE_ID}/messages", timeout=30,
+                       headers={"Authorization": f"Bearer {WA_TOKEN}"},
+                       json={"messaging_product": "whatsapp", "to": to,
+                             "type": "text", "text": {"body": part}})
+        if r.status_code >= 400:
+            log.error("WhatsApp send failed: %s %s", r.status_code, r.text[:300])
+
+
+def send_replies(to, replies):
+    for rep in replies:
+        if rep["type"] == "text":
+            wa_send_text(to, rep["body"])
+
+
+def handle_wa_message(sender, message):
+    try:
+        send_replies(sender, process(sender, message))
+    except Exception:
+        log.exception("failed to handle message")
+        wa_send_text(sender, flow.ERROR_MSG)
+
+
+@app.get("/webhook")
+def verify(request: Request):
+    p = request.query_params
+    if p.get("hub.mode") == "subscribe" and VERIFY_TOKEN and \
+            hmac.compare_digest(p.get("hub.verify_token", ""), VERIFY_TOKEN):
+        return PlainTextResponse(p.get("hub.challenge", ""))
+    raise HTTPException(403, "verification failed")
+
+
+def _signature_ok(raw, header):
+    if not APP_SECRET:
+        return True
+    expected = "sha256=" + hmac.new(APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header or "")
+
+
+@app.post("/webhook")
+async def webhook(request: Request, background: BackgroundTasks):
+    raw = await request.body()
+    if not _signature_ok(raw, request.headers.get("X-Hub-Signature-256")):
+        raise HTTPException(403, "bad signature")
+    payload = await request.json()
+    conn = db.connect()
+    try:
+        for entry in payload.get("entry", []):
+            for change in entry.get("changes", []):
+                for m in change.get("value", {}).get("messages", []):
+                    if not db.first_time_seen(conn, m.get("id", "")):
+                        continue
+                    sender = m.get("from")
+                    if m.get("type") == "text":
+                        background.add_task(handle_wa_message, sender, m["text"]["body"])
+                    else:
+                        background.add_task(wa_send_text, sender,
+                                            "Por agora só leio mensagens de texto.")
+    finally:
+        conn.close()
+    # Answer Meta quickly; the work runs after the response.
+    return {"status": "ok"}
+
+
+# ---------- Local testing ----------
+
+class ChatIn(BaseModel):
+    user: str = "test-user"
+    text: str
+
+
+@app.post("/chat")
+def chat(body: ChatIn):
+    if not ENABLE_CHAT:
+        raise HTTPException(404)
+    return {"replies": [r["body"] for r in process(body.user, body.text) if r["type"] == "text"]}
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}

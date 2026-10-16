@@ -1,0 +1,12 @@
+# Secrets and personal data: never commit
+.env
+*.db
+*.db-journal
+*.sqlite3
+out/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

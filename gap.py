@@ -1,0 +1,115 @@
+"""Compare job requirements with a CV and suggest courses.
+
+Courses come ONLY from courses.json. If no course in the catalogue fits a gap,
+the report says so instead of suggesting something else.
+"""
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+COURSES_PATH = Path(__file__).with_name("courses.json")
+
+MATCHED, PARTIAL, MISSING = "matched", "partial", "missing"
+
+# Words that carry no skill meaning in job ads (accents already stripped).
+STOPWORDS = set("""
+a o as os um uma uns umas de do da dos das em no na nos nas e ou com sem para por
+pelo pela ao aos se que como mais menos muito boa bom bons boas otimo otima
+minimo minima minimos anos ano experiencia experiencias conhecimento conhecimentos
+capacidade capacidades nivel avancado avancada basico basica intermedio intermedia
+dominio solido solida forte fortes pratica preferencialmente desejavel obrigatorio
+area areas trabalho trabalhar habilidade habilidades competencia competencias
+the and or of in on with for to at least years year experience knowledge skills
+skill good strong ability level advanced basic working preferred required plus
+""".split())
+
+def normalize(text):
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9+#]+", " ", text).strip()
+
+
+def keywords(text):
+    return [w for w in normalize(text).split() if w not in STOPWORDS and len(w) > 1]
+
+
+def _has_phrase(haystack_norm, phrase_norm):
+    return re.search(rf"(?<![a-z0-9]){re.escape(phrase_norm)}(?![a-z0-9])", haystack_norm) is not None
+
+
+def load_courses(path=COURSES_PATH):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def judge_by_keywords(requirement, cv_text):
+    """Rule-based judge: share of the requirement's keywords found in the CV."""
+    cv_norm = normalize(cv_text)
+    words = keywords(requirement)
+    if not words:
+        return MISSING, ""
+    found = [w for w in words if _has_phrase(cv_norm, w)]
+    if len(found) == len(words):
+        return MATCHED, ""
+    if found:
+        return PARTIAL, "falta: " + ", ".join(w for w in words if w not in found)
+    return MISSING, ""
+
+
+def courses_for(requirement, catalogue):
+    """Courses whose skill tags appear in the requirement text."""
+    req_norm = normalize(requirement)
+    hits = []
+    for c in catalogue:
+        if any(_has_phrase(req_norm, normalize(tag)) for tag in c["skills"]):
+            hits.append(c["id"])
+    return hits
+
+
+def analyse(requirements, cv_text, catalogue):
+    report = []
+    for req in requirements:
+        status, reason = judge_by_keywords(req, cv_text)
+        courses = courses_for(req, catalogue) if status != MATCHED else []
+        report.append({"requirement": req, "status": status,
+                       "reason": reason, "courses": courses})
+    return report
+
+
+ICON = {MATCHED: "✅", PARTIAL: "🟡", MISSING: "❌"}
+COST = {"free": "grátis", "free_audit": "grátis p/ assistir", "paid": "pago"}
+
+
+def format_report(report, catalogue, job_title=""):
+    by_id = {c["id"]: c for c in catalogue}
+    n_ok = sum(r["status"] == MATCHED for r in report)
+    lines = []
+    if job_title:
+        lines.append(f"*Vaga: {job_title}*")
+    lines.append(f"Cumpre {n_ok} de {len(report)} requisitos.")
+    for r in report:
+        extra = f" ({r['reason']})" if r["reason"] and r["status"] != MATCHED else ""
+        lines.append(f"{ICON[r['status']]} {r['requirement']}{extra}")
+
+    gaps = [r for r in report if r["status"] != MATCHED]
+    shown, no_course = [], []
+    for r in gaps:
+        if r["courses"]:
+            for cid in r["courses"]:
+                if cid not in shown and cid in by_id:
+                    shown.append(cid)
+        else:
+            no_course.append(r["requirement"])
+
+    if shown:
+        lines.append("\n*Cursos sugeridos*")
+        for cid in shown[:5]:
+            c = by_id[cid]
+            lang = "PT" if c["language"] == "pt" else "EN"
+            lines.append(f"• {c['title']} ({c['provider']}, {COST.get(c['cost'], c['cost'])}, {lang})\n  {c['url']}")
+    if no_course:
+        lines.append("\nSem curso no nosso catálogo para: " + "; ".join(no_course) + ".")
+    if not gaps:
+        lines.append("\nO seu CV cobre todos os requisitos. Boa sorte!")
+    return "\n".join(lines)

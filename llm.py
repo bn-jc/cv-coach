@@ -1,0 +1,181 @@
+"""Anthropic API wrapper for CV Coach.
+
+Every function returns plain Python data. All model calls go through `_call`,
+so tests can replace that one function.
+
+Rule for every prompt: never invent experience, dates, employers, schools or
+certificates. If the user did not give it, leave it out.
+"""
+import json
+import os
+
+import anthropic
+
+MODEL = os.getenv("CV_COACH_MODEL", "claude-opus-5-5")
+
+_client = None
+
+BASE_RULES = (
+    "És o CV Coach, um assistente que ajuda jovens em Moçambique a procurar emprego. "
+    "Escreve em português de Moçambique, claro e simples. "
+    "REGRA ABSOLUTA: nunca inventes experiência, datas, empregadores, escolas, "
+    "cursos, certificados ou números. Usa só o que o utilizador escreveu. "
+    "Se faltar informação, omite-a em vez de a inventar."
+)
+
+
+class LLMError(Exception):
+    pass
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic()
+    return _client
+
+
+def _call(system, user, schema=None, max_tokens=4000):
+    """One model call. Returns parsed JSON if `schema` is given, else text."""
+    output_config = {"effort": "low"}
+    if schema:
+        output_config["format"] = {"type": "json_schema", "schema": schema}
+    try:
+        resp = _get_client().beta.messages.create(
+            model=MODEL,
+            max_tokens=max_tokens,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_config=output_config,
+            # On a safety decline, let the API retry on its recommended model.
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+    except anthropic.APIError as e:
+        raise LLMError(str(e)) from e
+    if resp.stop_reason == "refusal":
+        raise LLMError("refusal")
+    text = "".join(b.text for b in resp.content if b.type == "text").strip()
+    if not schema:
+        return text
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        raise LLMError("invalid JSON from model") from e
+
+
+# ---------- CV ----------
+
+_ENTRY = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "org": {"type": "string"},
+        "dates": {"type": "string"},
+        "details": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["title", "org", "dates", "details"],
+    "additionalProperties": False,
+}
+
+CV_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "name": {"type": "string"},
+        "contact": {"type": "string"},
+        "summary": {"type": "string"},
+        "experience": {"type": "array", "items": _ENTRY},
+        "education": {"type": "array", "items": _ENTRY},
+        "skills": {"type": "array", "items": {"type": "string"}},
+        "languages": {"type": "array", "items": {"type": "string"}},
+        "extras": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["name", "contact", "summary", "experience", "education",
+                 "skills", "languages", "extras"],
+    "additionalProperties": False,
+}
+
+
+def draft_cv(answers):
+    """answers: dict of question key -> user's text. Returns a CV dict."""
+    facts = "\n".join(f"{k}: {v}" for k, v in answers.items())
+    system = BASE_RULES + (
+        " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
+        "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
+        "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
+        "Se o utilizador não tem experiência, 'experience' fica vazio."
+    )
+    return _call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA)
+
+
+def revise_cv(cv, instruction, answers):
+    """Apply a user's edit request ('mais curto', 'mais formal', ...)."""
+    facts = "\n".join(f"{k}: {v}" for k, v in answers.items())
+    system = BASE_RULES + (
+        " Revê o CV segundo o pedido do utilizador. Mantém os factos; "
+        "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
+        "que não estejam nos dados originais. Se o pedido trouxer factos novos "
+        "escritos pelo utilizador, podes usá-los."
+    )
+    user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
+            f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
+    return _call(system, user, CV_SCHEMA)
+
+
+# ---------- Job ad ----------
+
+REQ_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "job_title": {"type": "string"},
+        "requirements": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["job_title", "requirements"],
+    "additionalProperties": False,
+}
+
+
+def extract_requirements(job_ad):
+    system = BASE_RULES + (
+        " Extrai do anúncio de emprego os requisitos (competências, formação, "
+        "experiência, línguas, carta de condução, etc.). Cada requisito curto "
+        "(máx. 8 palavras), em português. No máximo 12 requisitos."
+    )
+    return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000)
+
+
+# ---------- Cover letter ----------
+
+def cover_letter(cv_text, job_ad):
+    system = BASE_RULES + (
+        " Escreve uma carta de apresentação curta (máx. 180 palavras) para a vaga, "
+        "baseada só no CV. Sem cabeçalho de morada. Termina com o nome do candidato."
+    )
+    return _call(system, f"CV:\n{cv_text}\n\nVaga:\n{job_ad}", max_tokens=2000)
+
+
+# ---------- Mock interview ----------
+
+Q_SCHEMA = {
+    "type": "object",
+    "properties": {"questions": {"type": "array", "items": {"type": "string"}}},
+    "required": ["questions"],
+    "additionalProperties": False,
+}
+
+
+def interview_questions(context):
+    system = BASE_RULES + (
+        " Cria 3 perguntas de entrevista de emprego, curtas, típicas em Moçambique, "
+        "adequadas ao contexto dado."
+    )
+    out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000)
+    return out["questions"][:3]
+
+
+def interview_feedback(question, answer):
+    system = BASE_RULES + (
+        " Dá feedback a uma resposta de entrevista em no máximo 3 frases: "
+        "um ponto forte, uma melhoria e um exemplo de frase melhor."
+    )
+    return _call(system, f"Pergunta: {question}\nResposta: {answer}", max_tokens=800)
