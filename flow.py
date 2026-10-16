@@ -2,12 +2,14 @@
 the new state and the replies. No I/O here except calls into llm.
 
 handle() returns (state, replies). state is None when the user's data must be
-deleted. Each reply is {"type": "text", "body": str}.
+deleted. Each reply is {"type": "text", "body": str} or
+{"type": "document", "bytes": bytes, "filename": str}.
 """
 import copy
 
 import gap
 import llm
+import pdf
 
 MENU = (
     "Olá! Sou o *CV Coach*. Responda com um número:\n"
@@ -35,6 +37,9 @@ MAX_CV_CHARS = 6000
 GREETINGS = {"oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "hi", "hello", "inicio", "início", "start"}
 DELETE_CMDS = {"apagar os meus dados", "apagar meus dados", "apagar dados", "apagar"}
 YES = {"sim", "s", "yes"}
+PDF_CMDS = {"ok", "pdf", "sim", "gerar pdf", "está bom", "esta bom"}
+
+REVIEW_PROMPT = "Responda *OK* para receber o CV em PDF."
 
 
 def text(body):
@@ -95,6 +100,8 @@ def handle(state, message):
             return _menu_choice(state, low)
         if step == "cv_q":
             return _cv_answer(state, msg)
+        if step == "cv_review":
+            return _cv_review(state, msg, low)
         if step == "gap_cv":
             return _gap_cv(state, msg)
         if step == "gap_ad":
@@ -128,6 +135,8 @@ def _menu_choice(state, low):
         return state, [text("Cole aqui o texto do anúncio da vaga.")]
     if low == "4":
         return _interview_start(state)
+    if low in PDF_CMDS and state.get("cv"):
+        return _send_pdf(state)
     return state, [text("Não percebi. Responda 1, 2, 3 ou 4, ou escreva *menu*.")]
 
 
@@ -142,8 +151,26 @@ def _cv_answer(state, msg):
     # Last answer: q stays put until the draft succeeds, so a retry works.
     cv = llm.draft_cv(state["answers"])
     state["cv"] = cv
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(cv)), text(REVIEW_PROMPT)]
+
+
+def _cv_review(state, msg, low):
+    if low in PDF_CMDS:
+        return _send_pdf(state)
+    return state, [text(REVIEW_PROMPT + " Ou *menu* para voltar.")]
+
+
+def _send_pdf(state):
+    try:
+        data = pdf.render_pdf(state["cv"])
+    except pdf.TooLong:
+        return state, [text("O CV não cabe numa página. Encurte as respostas e tente de novo.")]
     state["step"] = "menu"
-    return state, [text(cv_to_text(cv)), text("CV pronto. Escreva *2* para o comparar com uma vaga, ou *menu*.")]
+    return state, [
+        {"type": "document", "bytes": data, "filename": pdf.filename(state["cv"])},
+        text("Aqui está o seu CV em PDF. Escreva *2* para o comparar com uma vaga, ou *menu*."),
+    ]
 
 
 # ---------- 2. Gap analysis ----------

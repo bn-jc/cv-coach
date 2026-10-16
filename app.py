@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -18,6 +19,8 @@ import flow  # noqa: E402
 
 log = logging.getLogger("cv_coach")
 logging.basicConfig(level=logging.INFO)
+for noisy in ("weasyprint", "fontTools", "httpx"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
 
 GRAPH = "https://graph.facebook.com/v21.0"
 WA_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
@@ -25,6 +28,7 @@ WA_PHONE_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
 ENABLE_CHAT = os.getenv("ENABLE_CHAT", "0") == "1"
+CHAT_OUT = Path("out")  # /chat only; gitignored
 WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
 
 app = FastAPI(title="CV Coach")
@@ -80,10 +84,23 @@ def wa_send_text(to, body):
                                       "type": "text", "text": {"body": part}})
 
 
+def wa_send_document(to, data, filename):
+    media = _graph_post("media",
+                        data={"messaging_product": "whatsapp", "type": "application/pdf"},
+                        files={"file": (filename, data, "application/pdf")})
+    if not media or "id" not in media:
+        wa_send_text(to, "Não consegui enviar o PDF. Tente de novo com *pdf*.")
+        return
+    _graph_post("messages", json={"messaging_product": "whatsapp", "to": to, "type": "document",
+                                  "document": {"id": media["id"], "filename": filename}})
+
+
 def send_replies(to, replies):
     for rep in replies:
         if rep["type"] == "text":
             wa_send_text(to, rep["body"])
+        elif rep["type"] == "document":
+            wa_send_document(to, rep["bytes"], rep["filename"])
 
 
 def handle_wa_message(sender, message):
@@ -146,7 +163,16 @@ class ChatIn(BaseModel):
 def chat(body: ChatIn):
     if not ENABLE_CHAT:
         raise HTTPException(404)
-    return {"replies": [r["body"] for r in process(body.user, body.text) if r["type"] == "text"]}
+    replies, docs = [], []
+    for r in process(body.user, body.text):
+        if r["type"] == "text":
+            replies.append(r["body"])
+        else:  # save documents locally so they can be opened while testing
+            CHAT_OUT.mkdir(exist_ok=True)
+            path = CHAT_OUT / r["filename"]
+            path.write_bytes(r["bytes"])
+            docs.append(str(path))
+    return {"replies": replies, "documents": docs}
 
 
 @app.get("/health")

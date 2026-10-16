@@ -7,6 +7,7 @@ build a CV, compare it to a job ad and find courses. See `PLAN.md`.
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
+sudo apt install libpango-1.0-0 libpangoft2-1.0-0   # for PDF (WeasyPrint)
 pip install -r requirements.txt
 cp .env.example .env   # fill in ANTHROPIC_API_KEY, keep ENABLE_CHAT=1
 uvicorn app:app --reload
@@ -23,4 +24,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 - `flow.py` — conversation flow (menu, CV builder, gap report, letter, interview).
 - `llm.py` — Anthropic API calls. Model from `CV_COACH_MODEL`.
 - `gap.py` — requirement vs CV comparison; courses only from `courses.json`.
+- `pdf.py` + `templates/cv.html` — one-page, ATS-friendly PDF (one column,
+  real text, standard headings). Font shrinks from 10.5pt to 9pt to fit one page.
+  `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
