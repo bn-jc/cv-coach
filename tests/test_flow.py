@@ -1,0 +1,328 @@
+"""Conversation flow tests. The LLM is always mocked (see conftest.FakeLLM)."""
+import copy
+
+import pytest
+
+import flow
+import llm
+import pdf
+
+AD = ("Procuramos Contabilista Júnior em Maputo. Requisitos: Licenciatura em "
+      "Contabilidade, Excel avançado, Python e SQL.")
+REAL_RENDER_PDF = pdf.render_pdf
+ANSWERS = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade, UEM, 2019-2023",
+           "Estágio de auditoria na KPMG Moçambique, 2023", "Excel, Primavera", "Português"]
+
+
+@pytest.fixture(autouse=True)
+def fake_pdf(monkeypatch):
+    monkeypatch.setattr(pdf, "render_pdf", lambda cv: b"%PDF-fake")
+
+
+def run(messages, state=None):
+    """Send messages in order; return final state and the replies to the last one."""
+    replies = []
+    for m in messages:
+        state, replies = flow.handle(state, m)
+    return state, replies
+
+
+def texts(replies):
+    return [r["body"] for r in replies if r["type"] == "text"]
+
+
+def events(replies):
+    return [r["name"] for r in replies if r["type"] == "event"]
+
+
+def build_cv(fake_llm):
+    return run(["oi", "1"] + ANSWERS)
+
+
+# ---------- menu and global commands ----------
+
+def test_new_user_gets_menu(fake_llm):
+    state, replies = flow.handle({}, "qualquer coisa")
+    assert state["step"] == "menu"
+    assert "1 Criar CV" in texts(replies)[0]
+
+
+@pytest.mark.parametrize("cmd", ["menu", "Oi", "  MENU  ", "olá"])
+def test_menu_from_any_step(fake_llm, cmd):
+    state, _ = run(["oi", "1", "Ana"])
+    state, replies = flow.handle(state, cmd)
+    assert state["step"] == "menu"
+
+
+def test_unknown_menu_choice(fake_llm):
+    state, replies = run(["oi", "9"])
+    assert state["step"] == "menu"
+    assert "Não percebi" in texts(replies)[0]
+
+
+def test_blank_message_not_sent_to_llm(fake_llm):
+    state, _ = run(["oi", "4"])
+    n = len(fake_llm.calls)
+    state, replies = flow.handle(state, "   ")
+    assert len(fake_llm.calls) == n
+    assert state["step"] == "interview" and state["iq"] == 0
+
+
+# ---------- 1. CV builder, edits, PDF ----------
+
+def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
+    state, replies = run(["oi", "1"])
+    asked = [texts(replies)[0]]
+    for a in ANSWERS[:-1]:
+        state, replies = flow.handle(state, a)
+        asked.append(texts(replies)[0])
+    assert [q[:3] for q in asked] == ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+    assert fake_llm.count(llm.CV_SCHEMA) == 0
+    state, replies = flow.handle(state, ANSWERS[-1])
+    assert fake_llm.count(llm.CV_SCHEMA) == 1
+    assert state["step"] == "cv_review"
+    assert "*Ana Machava*" in texts(replies)[0]
+    assert "OK" in texts(replies)[1]
+    assert events(replies) == ["cv_completed"]
+    assert state["answers"]["nome"] == "Ana Machava"
+
+
+def test_ok_sends_pdf_document(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = flow.handle(state, "OK")
+    docs = [r for r in replies if r["type"] == "document"]
+    assert docs == [{"type": "document", "bytes": b"%PDF-fake", "filename": "CV_Ana_Machava.pdf"}]
+    assert state["step"] == "menu"
+    assert events(replies) == ["pdf_sent"]
+
+
+def test_pdf_command_from_menu_resends(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, _ = flow.handle(state, "menu")
+    state, replies = flow.handle(state, "pdf")
+    assert any(r["type"] == "document" for r in replies)
+
+
+def test_edit_request_regenerates_before_pdf(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = flow.handle(state, "mais curto")
+    assert state["step"] == "cv_review"
+    assert "Revisto: mais curto" in texts(replies)[0]
+    assert events(replies) == ["cv_edited"]
+    state, replies = flow.handle(state, "mais formal")
+    assert state["edits"] == ["mais curto", "mais formal"]
+    # earlier requests are passed to the model as user-given facts
+    assert "mais curto" in fake_llm.calls[-1]["user"]
+    state, replies = flow.handle(state, "ok")
+    assert any(r["type"] == "document" for r in replies)
+
+
+def test_real_pdf_is_one_page_with_text():
+    pytest.importorskip("weasyprint")
+    from conftest import FAKE_CV
+    from weasyprint import HTML
+    data = REAL_RENDER_PDF(FAKE_CV)
+    assert data.startswith(b"%PDF")
+    assert len(HTML(string=pdf.render_html(FAKE_CV)).render().pages) == 1
+    long_cv = copy.deepcopy(FAKE_CV)
+    long_cv["experience"] = [dict(FAKE_CV["experience"][0], details=["detalhe longo " * 20] * 8)] * 6
+    with pytest.raises(pdf.TooLong):
+        REAL_RENDER_PDF(long_cv)
+
+
+def test_cv_too_long_for_one_page(fake_llm, monkeypatch):
+    state, _ = build_cv(fake_llm)
+
+    def too_long(cv):
+        raise pdf.TooLong()
+    monkeypatch.setattr(pdf, "render_pdf", too_long)
+    state, replies = flow.handle(state, "ok")
+    assert state["step"] == "cv_review"
+    assert "mais curto" in texts(replies)[0]
+
+
+def test_llm_failure_on_last_answer_can_be_retried(fake_llm):
+    state, _ = run(["oi", "1"] + ANSWERS[:-1])
+    fake_llm.fail = True
+    state, replies = flow.handle(state, ANSWERS[-1])
+    assert texts(replies) == [flow.ERROR_MSG]
+    assert state["step"] == "cv_q" and state["q"] == 5
+    fake_llm.fail = False
+    state, replies = flow.handle(state, ANSWERS[-1])
+    assert state["step"] == "cv_review"
+
+
+def test_grounding_removes_invented_facts(fake_llm, monkeypatch):
+    invented = {
+        "name": "Ana", "contact": "", "summary": "Tem 5 anos de experiência. Dedicada.",
+        "experience": [
+            {"title": "Estagiária", "org": "KPMG Moçambique", "dates": "2023", "details": []},
+            {"title": "Gestora", "org": "Deloitte", "dates": "2018-2020", "details": []}],
+        "education": [{"title": "Licenciatura", "org": "UEM", "dates": "2019-2024", "details": []}],
+        "skills": ["Excel"], "languages": [], "extras": ["Certificado ACCA 2021"]}
+    monkeypatch.setattr(llm, "_call", lambda *a, **k: copy.deepcopy(invented))
+    state, replies = run(["oi", "1"] + ANSWERS)
+    cv = state["cv"]
+    assert [e["org"] for e in cv["experience"]] == ["KPMG Moçambique"]
+    assert cv["education"][0]["dates"] == ""          # 2024 never given
+    assert cv["summary"] == "Dedicada."
+    assert cv["extras"] == []
+
+
+# ---------- 2. Gap report ----------
+
+def test_gap_report_after_cv(fake_llm):
+    fake_llm.judge = lambda user: [
+        {"requirement": r, "status": s, "reason": "", "course_ids": ids}
+        for r, s, ids in [("Licenciatura em Contabilidade", "matched", []),
+                          ("Excel avançado", "partial", ["coursera-excel-essentials"]),
+                          ("Python", "missing", ["not-in-catalogue"]),
+                          ("SQL", "missing", [])]]
+    state, _ = build_cv(fake_llm)
+    state, _ = flow.handle(state, "menu")
+    state, replies = flow.handle(state, "2")
+    assert state["step"] == "gap_ad"
+    state, replies = flow.handle(state, AD)
+    report = texts(replies)[0]
+    assert "Cumpre 1 de 4" in report
+    assert "coursera.org/learn/excel-essentials" in report
+    assert "kaggle.com/learn/python" in report      # invented id replaced by catalogue match
+    assert "not-in-catalogue" not in report
+    assert events(replies) == ["gap_report"]
+    assert state["job_ad"] == AD
+
+
+def test_gap_report_falls_back_when_judge_fails(fake_llm):
+    state, _ = build_cv(fake_llm)              # fake judge not configured -> raises
+    state, _ = run(["menu", "2", AD], state)
+    state, replies = flow.handle(state, "menu")
+    state, replies = run(["2", AD], state)
+    assert "Cumpre" in texts(replies)[0]
+
+
+def test_gap_without_cv_asks_for_pasted_cv(fake_llm):
+    state, replies = run(["oi", "2"])
+    assert state["step"] == "gap_cv"
+    state, replies = flow.handle(state, "curto")
+    assert state["step"] == "gap_cv"
+    state, replies = flow.handle(state, "João Cossa. Técnico de vendas na Vodacom 2021-2023. Excel, atendimento ao cliente.")
+    assert state["step"] == "gap_ad"
+    state, replies = flow.handle(state, AD)
+    assert "Cumpre" in texts(replies)[0]
+
+
+def test_gap_rejects_short_ad(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["menu", "2", "vaga"], state)
+    assert state["step"] == "gap_ad"
+    assert fake_llm.count(llm.REQ_SCHEMA) == 0
+
+
+# ---------- 3. Cover letter, 4. interview ----------
+
+def test_cover_letter_needs_cv(fake_llm):
+    state, replies = run(["oi", "3"])
+    assert state["step"] == "menu"
+    assert "1" in texts(replies)[0]
+
+
+def test_cover_letter_reuses_last_ad(fake_llm):
+    fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "",
+                                    "course_ids": []} for r in ["a", "b", "c", "d"]]
+    state, _ = build_cv(fake_llm)
+    state, _ = run(["menu", "2", AD, "3"], state)
+    state, replies = flow.handle(state, "mesma")
+    assert texts(replies)[0] == "Texto gerado."
+    assert AD in fake_llm.calls[-1]["user"]
+    assert events(replies) == ["cover_letter"]
+
+
+def test_mock_interview_three_questions(fake_llm):
+    state, replies = run(["oi", "4"])
+    assert "Pergunta 1/3" in texts(replies)[0]
+    assert events(replies) == ["interview_started"]
+    state, replies = flow.handle(state, "Sou a Ana.")
+    assert "Pergunta 2/3" in texts(replies)[1]
+    state, replies = run(["Gosto de números.", "Sou impaciente."], state)
+    assert state["step"] == "menu"
+    assert "Fim do treino" in texts(replies)[1]
+    assert events(replies) == ["interview_completed"]
+
+
+# ---------- data deletion ----------
+
+def test_delete_requires_confirmation(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = flow.handle(state, "Apagar os meus dados")
+    assert state["step"] == "confirm_delete"
+    state, replies = flow.handle(state, "não")
+    assert state is not None and state["cv"]
+
+
+def test_delete_returns_none_state(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["apagar os meus dados", "SIM"], state)
+    assert state is None
+    assert events(replies) == ["data_deleted"]
+
+
+# ---------- app-level: storage, deletion, stats ----------
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    import db
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    import app
+    monkeypatch.setattr(app, "ENABLE_CHAT", True)
+    monkeypatch.setattr(app, "CHAT_OUT", tmp_path / "out")
+    monkeypatch.setattr(app, "STATS_TOKEN", "secret")
+    from fastapi.testclient import TestClient
+    return TestClient(app.app), db
+
+
+def test_chat_endpoint_full_flow_and_stats(fake_llm, client):
+    c, db = client
+    say = lambda t: c.post("/chat", json={"user": "258840000000", "text": t}).json()  # noqa: E731
+    for m in ["oi", "1"] + ANSWERS:
+        out = say(m)
+    out = say("ok")
+    assert out["documents"] and out["documents"][0].endswith("CV_Ana_Machava.pdf")
+
+    conn = db.connect()
+    # no phone number stored anywhere in the database
+    dump = "\n".join(conn.iterdump())
+    assert "258840000000" not in dump
+
+    assert c.get("/stats").status_code == 401
+    assert c.get("/stats", headers={"Authorization": "Bearer nope"}).status_code == 401
+    s = c.get("/stats", headers={"Authorization": "Bearer secret"}).json()
+    assert s["users_total"] == 1
+    assert s["totals"]["cv_completed"] == 1
+    assert s["totals"]["pdf_sent"] == 1
+
+    say("apagar os meus dados")
+    say("sim")
+    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM events WHERE user_key IS NOT NULL").fetchone()[0] == 0
+    s = c.get("/stats", headers={"Authorization": "Bearer secret"}).json()
+    assert s["totals"]["cv_completed"] == 1      # anonymous counts remain
+
+
+def test_webhook_verify_and_dedupe(fake_llm, client, monkeypatch):
+    c, db = client
+    import app
+    monkeypatch.setattr(app, "VERIFY_TOKEN", "vt")
+    monkeypatch.setattr(app, "APP_SECRET", "")
+    r = c.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "vt",
+                                  "hub.challenge": "123"})
+    assert r.text == "123"
+    assert c.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "x"}).status_code == 403
+
+    sent = []
+    monkeypatch.setattr(app, "send_replies", lambda to, replies: sent.append((to, replies)))
+    payload = {"entry": [{"changes": [{"value": {"messages": [
+        {"from": "2588", "id": "wamid.1", "type": "text", "text": {"body": "oi"}}]}}]}]}
+    c.post("/webhook", json=payload)
+    c.post("/webhook", json=payload)   # Meta retry: same id
+    assert len(sent) == 1
+    assert "1 Criar CV" in sent[0][1][0]["body"]

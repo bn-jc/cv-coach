@@ -1,0 +1,122 @@
+import json
+
+import pytest
+
+import gap
+
+CATALOGUE = [
+    {"id": "py", "title": "Python", "provider": "Kaggle", "url": "https://x/py",
+     "language": "en", "cost": "free", "skills": ["python", "programação"]},
+    {"id": "xl", "title": "Excel", "provider": "Coursera", "url": "https://x/xl",
+     "language": "pt", "cost": "free_audit", "skills": ["excel", "folha de cálculo"]},
+]
+CV = "Ana. Licenciatura em Contabilidade, UEM. Competências: Excel, atendimento ao cliente."
+
+
+def test_normalize_strips_accents_and_case():
+    assert gap.normalize("Programação AVANÇADA, C++!") == "programacao avancada c++"
+
+
+@pytest.mark.parametrize("req,status", [
+    ("Licenciatura em Contabilidade", gap.MATCHED),
+    ("Excel avançado", gap.PARTIAL),          # level word is not ignored
+    ("Python", gap.MISSING),
+    ("Experiência mínima de 2 anos em vendas", gap.MISSING),
+    ("Bom atendimento ao cliente", gap.MATCHED),  # 'bom' is a stopword
+])
+def test_keyword_judge(req, status):
+    assert gap.judge_by_keywords(req, CV)[0] == status
+
+
+def test_keyword_match_is_whole_word():
+    # 'sql' must not match inside 'mysqlx'
+    assert gap.judge_by_keywords("SQL", "mysqlx")[0] == gap.MISSING
+
+
+def test_partial_reason_keeps_original_words():
+    status, reason = gap.judge_by_keywords("Excel avançado", CV)
+    assert reason == "falta: avançado"
+
+
+def test_courses_for_matches_tags_in_both_languages():
+    assert gap.courses_for("Conhecimentos de programação", CATALOGUE) == ["py"]
+    assert gap.courses_for("Excel avançado", CATALOGUE) == ["xl"]
+    assert gap.courses_for("Carta de condução", CATALOGUE) == []
+
+
+def test_analyse_without_judge_uses_keywords():
+    report = gap.analyse(["Python", "Excel"], CV, CATALOGUE)
+    assert [r["status"] for r in report] == [gap.MISSING, gap.MATCHED]
+    assert report[0]["courses"] == ["py"]
+    assert report[1]["courses"] == []   # matched -> no course
+
+
+def test_analyse_with_llm_judge_drops_invented_course_ids():
+    def judge(reqs, cv, cat):
+        return [{"requirement": "Python", "status": "missing", "reason": "",
+                 "course_ids": ["invented-course", "py"]},
+                {"requirement": "Excel", "status": "partial", "reason": "nível básico",
+                 "course_ids": ["also-invented"]}]
+    report = gap.analyse(["Python", "Excel"], CV, CATALOGUE, judge=judge)
+    assert report[0]["courses"] == ["py"]
+    # all LLM ids invalid -> falls back to catalogue tag match
+    assert report[1]["courses"] == ["xl"]
+    assert report[1]["reason"] == "nível básico"
+
+
+def test_analyse_matched_by_llm_gets_no_courses():
+    judge = lambda r, c, k: [{"requirement": "Python", "status": "matched",  # noqa: E731
+                              "reason": "", "course_ids": ["py"]}]
+    assert gap.analyse(["Python"], CV, CATALOGUE, judge=judge)[0]["courses"] == []
+
+
+@pytest.mark.parametrize("judge", [
+    lambda r, c, k: (_ for _ in ()).throw(RuntimeError("api down")),
+    lambda r, c, k: [],  # wrong length
+])
+def test_analyse_falls_back_when_judge_fails(judge):
+    report = gap.analyse(["Python", "Excel"], CV, CATALOGUE, judge=judge)
+    assert [r["status"] for r in report] == [gap.MISSING, gap.MATCHED]
+
+
+def test_analyse_bad_status_falls_back_per_item():
+    judge = lambda r, c, k: [{"requirement": "Excel", "status": "maybe",  # noqa: E731
+                              "reason": "", "course_ids": []}]
+    assert gap.analyse(["Excel"], CV, CATALOGUE, judge=judge)[0]["status"] == gap.MATCHED
+
+
+def test_format_report_says_when_no_course_fits():
+    report = gap.analyse(["Python", "Carta de condução"], CV, CATALOGUE)
+    out = gap.format_report(report, CATALOGUE, "Contabilista")
+    assert "*Vaga: Contabilista*" in out
+    assert "Cumpre 0 de 2" in out
+    assert "https://x/py" in out
+    assert "Sem curso no nosso catálogo para: Carta de condução." in out
+
+
+def test_format_report_all_matched():
+    report = gap.analyse(["Excel"], CV, CATALOGUE)
+    out = gap.format_report(report, CATALOGUE)
+    assert "cobre todos os requisitos" in out
+    assert "Cursos sugeridos" not in out
+
+
+def test_report_only_suggests_catalogue_urls():
+    report = gap.analyse(["Python", "Excel avançado", "SQL"], CV, CATALOGUE)
+    out = gap.format_report(report, CATALOGUE)
+    urls = [w for w in out.split() if w.startswith("http")]
+    assert set(urls) <= {c["url"] for c in CATALOGUE}
+
+
+def test_real_catalogue_is_valid():
+    courses = gap.load_courses()
+    ids = [c["id"] for c in courses]
+    assert len(ids) == len(set(ids)), "duplicate course ids"
+    for c in courses:
+        assert {"id", "title", "provider", "url", "language", "cost", "skills", "verified"} <= c.keys()
+        assert c["url"].startswith("https://")
+        assert c["language"] in {"pt", "en"}
+        assert c["cost"] in gap.COST
+        assert c["skills"] and all(isinstance(t, str) and t for t in c["skills"])
+        assert isinstance(c["verified"], bool)
+    json.dumps(courses)

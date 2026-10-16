@@ -43,3 +43,12 @@ different days), counts per event (`message`, `cv_completed`, `cv_edited`,
 `interview_completed`, `data_deleted`) and a daily series for the last 30 days
 (dates in Maputo time). When a user deletes their data, their state is deleted
 and their events are unlinked from them (kept only as anonymous counts).
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+The LLM is mocked in all tests (`tests/conftest.py`), so no API key is needed.

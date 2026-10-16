@@ -1,0 +1,59 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import llm  # noqa: E402
+
+FAKE_CV = {
+    "name": "Ana Machava", "contact": "84 123 4567, Maputo",
+    "summary": "Contabilista recém-formada.",
+    "experience": [{"title": "Estagiária de auditoria", "org": "KPMG Moçambique",
+                    "dates": "2023", "details": ["Apoiei auditorias"]}],
+    "education": [{"title": "Licenciatura em Contabilidade", "org": "UEM",
+                   "dates": "2019-2023", "details": []}],
+    "skills": ["Excel", "Primavera"], "languages": ["Português"], "extras": [],
+}
+
+REQS = ["Licenciatura em Contabilidade", "Excel avançado", "Python", "SQL"]
+
+
+class FakeLLM:
+    """Stands in for llm._call. Records calls; answers by schema."""
+
+    def __init__(self):
+        self.calls = []
+        self.judge = None   # optional: function(user_prompt) -> results list
+        self.fail = False
+
+    def __call__(self, system, user, schema=None, max_tokens=4000):
+        self.calls.append({"system": system, "user": user, "schema": schema})
+        if self.fail:
+            raise llm.LLMError("boom")
+        if schema is llm.CV_SCHEMA:
+            cv = json.loads(json.dumps(FAKE_CV))
+            if "Pedido:" in user:
+                cv["summary"] = "Revisto: " + user.split("Pedido: ")[1]
+            return cv
+        if schema is llm.REQ_SCHEMA:
+            return {"job_title": "Contabilista Júnior", "requirements": list(REQS)}
+        if schema is llm.JUDGE_SCHEMA:
+            if self.judge:
+                return {"results": self.judge(user)}
+            raise llm.LLMError("no judge configured")
+        if schema is llm.Q_SCHEMA:
+            return {"questions": ["Fale de si.", "Porquê esta vaga?", "Um defeito?"]}
+        return "Texto gerado."
+
+    def count(self, schema):
+        return sum(c["schema"] is schema for c in self.calls)
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    fake = FakeLLM()
+    monkeypatch.setattr(llm, "_call", fake)
+    return fake
