@@ -95,3 +95,34 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
 
 Rate limits and PDF links live in process memory, so run a single worker
 (`uvicorn app:app --workers 1`) or move them to a shared store first.
+
+## Deploying on Coolify
+
+The repo has a `Dockerfile`: Python 3.13 slim, plus the Pango and HarfBuzz
+libraries and Liberation fonts that the PDF needs. It runs as a non-root user
+and has a health check on `/health`.
+
+1. **New resource → Public/Private repository → Build pack: Dockerfile.** Port `8000`.
+2. **Storage:** add a *Volume Mount* (named volume) at `/data`. The SQLite
+   database lives at `/data/state.db`; without the volume every redeploy wipes
+   all CVs and stats. Use a volume rather than a host directory mount, since a
+   host directory is owned by root and the app (uid 1000) can't write to it.
+3. **Replicas: 1.** Rate limits and PDF links are in memory and SQLite wants a
+   single writer; the image already runs one uvicorn worker.
+4. **Domain:** set it, and Coolify issues HTTPS. HTTPS is required for the
+   session cookie and for Meta's webhook. Don't publish port 8000 directly:
+   the app trusts forwarded client IPs from the proxy in front of it.
+5. **Environment variables** (mark secrets as secret):
+   `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
+   `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `USER_KEY_SALT`,
+   `WEB_SESSION_SECRET`, `STATS_TOKEN`, `ENABLE_CHAT=0`, `COOKIE_SECURE=1`.
+   Generate random values with `openssl rand -hex 32`. Never change
+   `USER_KEY_SALT` after launch (users would lose their data); changing
+   `WEB_SESSION_SECRET` resets all web sessions.
+6. **WhatsApp:** in Meta's dashboard set the webhook to
+   `https://<your-domain>/webhook` with your verify token, and subscribe to
+   `messages`.
+7. **Backups:** Coolify's scheduled backups cover its managed databases, not
+   this file. Copy it daily, e.g. a scheduled task running
+   `python -c "import sqlite3; s=sqlite3.connect('/data/state.db'); s.backup(sqlite3.connect('/data/backup.db'))"`,
+   then move the copy off the server.

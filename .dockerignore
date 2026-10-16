@@ -1,0 +1,15 @@
+# Secrets and personal data never go into the image
+.env
+*.db
+*.db-journal
+*.sqlite3
+out/
+
+# Not needed at runtime
+.git/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+requirements-dev.txt
