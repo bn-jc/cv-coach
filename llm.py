@@ -186,6 +186,48 @@ def extract_requirements(job_ad):
     return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000)
 
 
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "requirement": {"type": "string"},
+                    "status": {"type": "string", "enum": ["matched", "partial", "missing"]},
+                    "reason": {"type": "string"},
+                    "course_ids": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["requirement", "status", "reason", "course_ids"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["results"],
+    "additionalProperties": False,
+}
+
+
+def judge_requirements(requirements, cv_text, catalogue):
+    """For each requirement: matched / partial / missing, a short reason and
+    course ids. Course ids are checked against the catalogue by the caller."""
+    courses = "\n".join(f"{c['id']}: {c['title']} [{', '.join(c['skills'])}]" for c in catalogue)
+    reqs = "\n".join(f"{i + 1}. {r}" for i, r in enumerate(requirements))
+    system = BASE_RULES + (
+        " Compara cada requisito da vaga com o CV. "
+        "matched = o CV mostra claramente o requisito (aceita sinónimos e equivalentes em inglês). "
+        "partial = o CV mostra algo relacionado mas mais fraco (nível, anos ou área diferente). "
+        "missing = o CV não mostra nada. Não assumas competências que o CV não menciona. "
+        "'reason': máx. 10 palavras, em português, vazio se matched. "
+        "'course_ids': só para partial/missing, só ids da lista de cursos, e só se o curso "
+        "ensina mesmo esse requisito; senão lista vazia. Nunca inventes ids. "
+        "Devolve os resultados pela mesma ordem dos requisitos."
+    )
+    user = f"Requisitos:\n{reqs}\n\nCV:\n{cv_text}\n\nCursos disponíveis:\n{courses}"
+    return _call(system, user, JUDGE_SCHEMA, max_tokens=3000)["results"]
+
+
 # ---------- Cover letter ----------
 
 def cover_letter(cv_text, job_ad):

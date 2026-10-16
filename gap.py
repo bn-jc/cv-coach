@@ -4,9 +4,12 @@ Courses come ONLY from courses.json. If no course in the catalogue fits a gap,
 the report says so instead of suggesting something else.
 """
 import json
+import logging
 import re
 import unicodedata
 from pathlib import Path
+
+log = logging.getLogger("cv_coach.gap")
 
 COURSES_PATH = Path(__file__).with_name("courses.json")
 
@@ -72,13 +75,51 @@ def courses_for(requirement, catalogue):
     return hits
 
 
-def analyse(requirements, cv_text, catalogue):
+def _keyword_report(requirements, cv_text, catalogue):
     report = []
     for req in requirements:
         status, reason = judge_by_keywords(req, cv_text)
         courses = courses_for(req, catalogue) if status != MATCHED else []
         report.append({"requirement": req, "status": status,
                        "reason": reason, "courses": courses})
+    return report
+
+
+def analyse(requirements, cv_text, catalogue, judge=None):
+    """Build the gap report.
+
+    judge(requirements, cv_text, catalogue) is the LLM judge (llm.judge_requirements).
+    If it is missing, fails, or returns something unusable, the keyword judge is used.
+    Courses are always restricted to ids that exist in the catalogue.
+    """
+    if judge is None:
+        return _keyword_report(requirements, cv_text, catalogue)
+    try:
+        results = judge(requirements, cv_text, catalogue)
+    except Exception:
+        log.exception("LLM judge failed; using keyword judge")
+        return _keyword_report(requirements, cv_text, catalogue)
+    if len(results) != len(requirements):
+        log.warning("LLM judge returned %d results for %d requirements; using keyword judge",
+                    len(results), len(requirements))
+        return _keyword_report(requirements, cv_text, catalogue)
+
+    known_ids = {c["id"] for c in catalogue}
+    report = []
+    for req, res in zip(requirements, results):
+        status = res.get("status")
+        if status not in (MATCHED, PARTIAL, MISSING):
+            status, reason = judge_by_keywords(req, cv_text)
+        else:
+            reason = (res.get("reason") or "").strip()
+        courses = []
+        if status != MATCHED:
+            # Catalogue-only rule: drop any id the model made up.
+            courses = [cid for cid in res.get("course_ids", []) if cid in known_ids]
+            if not courses:
+                courses = courses_for(req, catalogue)
+        report.append({"requirement": req, "status": status, "reason": reason,
+                       "courses": list(dict.fromkeys(courses))})
     return report
 
 
@@ -94,7 +135,7 @@ def format_report(report, catalogue, job_title=""):
         lines.append(f"*Vaga: {job_title}*")
     lines.append(f"Cumpre {n_ok} de {len(report)} requisitos.")
     for r in report:
-        extra = f" ({r['reason']})" if r["reason"] and r["status"] != MATCHED else ""
+        extra = f" ({r['reason']})" if r["reason"] and r["status"] == PARTIAL else ""
         lines.append(f"{ICON[r['status']]} {r['requirement']}{extra}")
 
     gaps = [r for r in report if r["status"] != MATCHED]

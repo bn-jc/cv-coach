@@ -213,7 +213,8 @@ def _gap_ad(state, msg):
     state["job_ad"] = msg[:MAX_AD_CHARS]
     reqs = llm.extract_requirements(state["job_ad"])
     catalogue = gap.load_courses()
-    report = gap.analyse(reqs["requirements"], _cv_text_for_analysis(state), catalogue)
+    report = gap.analyse(reqs["requirements"], _cv_text_for_analysis(state), catalogue,
+                         judge=llm.judge_requirements)
     state["step"] = "menu"
     body = gap.format_report(report, catalogue, reqs.get("job_title", ""))
     return state, [text(body), text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*."),
