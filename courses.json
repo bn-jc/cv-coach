@@ -422,9 +422,9 @@
       "redação",
       "portuguese"
     ],
-    "verified": true,
+    "verified": false,
     "local": true,
-    "note": "Curso de 6 meses à distância; preço não indicado no site."
+    "note": "Curso de 6 meses à distância; preço não indicado. O site bloqueia verificação automática: confirmar o link."
   },
   {
     "id": "kaggle-python",
