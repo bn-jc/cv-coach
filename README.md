@@ -13,7 +13,10 @@ cp .env.example .env   # fill in ANTHROPIC_API_KEY, keep ENABLE_CHAT=1
 uvicorn app:app --reload
 ```
 
-Test without WhatsApp:
+Open http://localhost:8000/ for the website chat. Over plain http set
+`COOKIE_SECURE=0` in `.env`, or the browser won't keep the session cookie.
+
+Test without WhatsApp from the command line:
 
 ```bash
 curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana","text":"oi"}'
@@ -21,6 +24,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 
 ## Files
 - `app.py` — webhook (`GET/POST /webhook`), `/chat` (local testing only).
+- `web.py` + `static/` — website chat at `/` (same conversation as WhatsApp).
 - `flow.py` — conversation flow (menu, CV builder, gap report, letter, interview).
 - `llm.py` — Anthropic API calls. Model from `CV_COACH_MODEL`.
 - `gap.py` — requirement vs CV comparison; courses only from `courses.json`.
@@ -68,3 +72,26 @@ The bot only ever suggests courses from this file. Fields:
 Tag matching (used when the LLM judge is unavailable) prefers free, then
 Portuguese, then local courses, with at most 2 courses per gap. Degrees and
 driving licences never get a course.
+
+## Website chat
+
+A standalone chat page at `/`, served by the same app, for students without
+WhatsApp and for demos. It runs the same flow as WhatsApp.
+
+- **Anonymous sessions.** No login. Each browser gets a random id in a signed,
+  HttpOnly, Secure, SameSite=Lax cookie (`WEB_SESSION_SECRET` signs it; keep it
+  stable or everyone's session resets). A forged or edited cookie just starts a
+  new session. Clearing the browser or changing phone loses the CV.
+- **PDFs** are kept in memory for 15 minutes behind a random link that only the
+  same browser session can open; never written to disk. Type *pdf* for a new link.
+- **Rate limits** (each message can cost an LLM call), in memory per process:
+  20 messages/min and 200/day per session, 60/min per IP. Behind a reverse
+  proxy, run `uvicorn --proxy-headers` so the real client IP is used.
+- **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
+  gives the browser a new anonymous id.
+- **Security:** strict CSP (no inline scripts, no framing), same-origin check
+  on POSTs, messages up to 6000 characters, all bot text HTML-escaped.
+- `/stats` has a `by_channel` section (`web`, `whatsapp`, `test`).
+
+Rate limits and PDF links live in process memory, so run a single worker
+(`uvicorn app:app --workers 1`) or move them to a shared store first.

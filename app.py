@@ -1,4 +1,4 @@
-"""CV Coach: WhatsApp Cloud API webhook + /chat endpoint for local testing."""
+"""CV Coach: WhatsApp Cloud API webhook, website chat (web.py), /chat for local testing."""
 import hashlib
 import hmac
 import logging
@@ -12,10 +12,12 @@ load_dotenv()
 import httpx  # noqa: E402
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.responses import PlainTextResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 import db  # noqa: E402
 import flow  # noqa: E402
+import web  # noqa: E402
 
 log = logging.getLogger("cv_coach")
 logging.basicConfig(level=logging.INFO)
@@ -33,23 +35,45 @@ CHAT_OUT = Path("out")  # /chat only; gitignored
 WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
 
 app = FastAPI(title="CV Coach")
+app.include_router(web.router)
+app.mount("/static", StaticFiles(directory=web.STATIC), name="static")
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self'; "
+                                "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; "
+                                "form-action 'self'"),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 
 
-def process(user_id, message):
-    """Load state, run the flow, save or delete state. Returns replies."""
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    return response
+
+
+def process(user_id, message, channel="whatsapp"):
+    """Load state, run the flow, save or delete state.
+
+    Returns (replies, deleted): the replies to send, and whether the user's
+    data was just deleted.
+    """
     key = db.user_key(user_id)
     conn = db.connect()
     try:
-        db.log_event(conn, key, "message")
+        db.log_event(conn, key, "message", channel=channel)
         state, replies = flow.handle(db.load_state(conn, key), message)
         for r in replies:
             if r["type"] == "event":
-                db.log_event(conn, key, r["name"])
+                db.log_event(conn, key, r["name"], channel=channel)
         if state is None:
             db.delete_user(conn, key)
         else:
             db.save_state(conn, key, state)
-        return [r for r in replies if r["type"] != "event"]
+        return [r for r in replies if r["type"] != "event"], state is None
     finally:
         conn.close()
 
@@ -110,7 +134,7 @@ def send_replies(to, replies):
 
 def handle_wa_message(sender, message):
     try:
-        send_replies(sender, process(sender, message))
+        send_replies(sender, process(sender, message)[0])
     except Exception:
         log.exception("failed to handle message")
         wa_send_text(sender, flow.ERROR_MSG)
@@ -169,7 +193,7 @@ def chat(body: ChatIn):
     if not ENABLE_CHAT:
         raise HTTPException(404)
     replies, docs = [], []
-    for r in process(body.user, body.text):
+    for r in process(body.user, body.text, channel="test")[0]:
         if r["type"] == "text":
             replies.append(r["body"])
         else:  # save documents locally so they can be opened while testing

@@ -27,6 +27,9 @@ def connect(path=None):
         user_key TEXT,
         event TEXT NOT NULL,
         ts REAL NOT NULL)""")
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(events)")}
+    if "channel" not in cols:  # databases created before the web chat
+        conn.execute("ALTER TABLE events ADD COLUMN channel TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS events_ts ON events(ts)")
     conn.execute("""CREATE TABLE IF NOT EXISTS seen_messages (
         msg_id TEXT PRIMARY KEY,
@@ -55,9 +58,10 @@ def delete_user(conn, key):
     conn.commit()
 
 
-def log_event(conn, key, event, ts=None):
-    conn.execute("INSERT INTO events(user_key, event, ts) VALUES(?,?,?)",
-                 (key, event, ts or time.time()))
+def log_event(conn, key, event, ts=None, channel=None):
+    """channel: 'whatsapp', 'web' or 'test' (the /chat endpoint)."""
+    conn.execute("INSERT INTO events(user_key, event, ts, channel) VALUES(?,?,?,?)",
+                 (key, event, ts or time.time(), channel))
     conn.commit()
 
 
@@ -77,6 +81,15 @@ def stats(conn, days=30):
                SUM(event='pdf_sent') AS pdf_sent,
                SUM(event='gap_report') AS gap_report
         FROM events WHERE ts >= ? GROUP BY date ORDER BY date""", (now - days * 86400,))]
+    by_channel = {}
+    for r in conn.execute("""
+            SELECT COALESCE(channel, 'unknown') AS ch, COUNT(DISTINCT user_key) AS users,
+                   SUM(event='message') AS messages,
+                   SUM(event='cv_completed') AS cv_completed,
+                   SUM(event='pdf_sent') AS pdf_sent,
+                   SUM(event='gap_report') AS gap_report
+            FROM events GROUP BY ch"""):
+        by_channel[r["ch"]] = {k: r[k] for k in r.keys() if k != "ch"}
     return {
         "users_total": one("SELECT COUNT(DISTINCT user_key) FROM events"),
         "users_active_7d": one("SELECT COUNT(DISTINCT user_key) FROM events WHERE ts >= ?",
@@ -90,6 +103,7 @@ def stats(conn, days=30):
         "first_event": one("SELECT datetime(MIN(ts), 'unixepoch', '+2 hours') FROM events"),
         "last_event": one("SELECT datetime(MAX(ts), 'unixepoch', '+2 hours') FROM events"),
         "daily": daily,
+        "by_channel": by_channel,
     }
 
 
