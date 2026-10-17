@@ -159,8 +159,11 @@ def page(request: Request):
     note = f" e apagamo-lo após {days} dias sem uso" if days > 0 else ""
     page = (_PAGE.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note)
             .replace("__BRAND__", html.escape(brand.NAME))
+            .replace("__AGENT__", html.escape(brand.AGENT))
+            .replace("__ARTICLE__", brand.ARTICLE)
+            .replace("__HELLO__", html.escape(brand.HELLO))
             .replace("__TAGLINE__", html.escape(brand.TAGLINE.rstrip(".")))
-            .replace("__INITIAL__", html.escape(brand.NAME[:1].upper() or "M")))
+            .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
     return HTMLResponse(page)
 
 

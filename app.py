@@ -1,4 +1,4 @@
-"""Mbora (repo: cv-coach): WhatsApp Cloud API webhook, website chat (web.py), /chat for local testing."""
+"""MeuCV, with Lena as the coach (repo: cv-coach): WhatsApp Cloud API webhook, website chat (web.py), /chat for local testing."""
 import hashlib
 import hmac
 import logging

@@ -182,8 +182,8 @@
     const last = [...history].reverse().find((h) => h.who !== "me");
     showButtons(last && last.buttons);
   } else {
-    const brand = document.body.dataset.brand || "Mbora";
-    render({ type: "text", body: `Olá! Sou o *${brand}*. Ajudo a criar o seu CV, compará-lo com uma vaga e encontrar cursos para o que falta.\n\nToque em *Começar*.` });
+    const hello = document.body.dataset.hello || "Olá!";
+    render({ type: "text", body: `${hello} Ajudo a criar o seu CV, compará-lo com uma vaga e encontrar cursos para o que falta.\n\nToque em *Começar*.` });
     showButtons(START);
   }
 })();

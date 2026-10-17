@@ -22,14 +22,14 @@ import pdf
 from textmatch import Vocab, norm
 
 MENU = (
-    f"Olá! Sou o *{brand.NAME}*. Responda com um número:\n"
+    f"{brand.HELLO} Responda com um número:\n"
     "1 Criar CV\n"
     "2 Comparar CV com uma vaga\n"
     "3 Carta de apresentação\n"
     "4 Simular entrevista\n"
     "Escreva *menu* para voltar aqui. Para apagar tudo: *apagar os meus dados*."
 )
-MENU_WEB = f"Olá! Sou o *{brand.NAME}*. O que quer fazer?"
+MENU_WEB = f"{brand.HELLO} O que quer fazer?"
 
 CV_QUESTIONS = [
     ("nome", "1/6 Qual é o seu nome completo?"),
