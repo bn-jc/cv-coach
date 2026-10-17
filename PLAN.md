@@ -28,3 +28,9 @@ courses + PDF CV, delivered on WhatsApp. Pilot with 20-30 students, free at firs
 ## Later (not now)
 Mock interview with voice notes, English translation, institution dashboard,
 30-day learning plan, M-Pesa/e-Mola payments.
+
+Support everyone, not only students: ask once at the start "É estudante/
+recém-formado ou já trabalha?", then use the student questions and
+education-first CV, or general questions with experience first. The AI
+instructions adapt to the profile; PDF, gap report, courses, letter and
+interview stay the same. Count both groups in /painel.
