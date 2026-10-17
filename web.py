@@ -166,6 +166,18 @@ def page(request: Request):
     return HTMLResponse(page)
 
 
+_PANEL = (STATIC / "painel.html").read_text(encoding="utf-8")
+
+
+@router.get("/painel", include_in_schema=False)
+def panel():
+    """Usage dashboard. The page itself holds no data: its script asks for the
+    STATS_TOKEN and reads /stats with it."""
+    page = (_PANEL.replace("__BRAND__", html.escape(brand.NAME))
+            .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/api/message")
 def message(body: MessageIn, request: Request, response: Response):
     if not _same_origin(request):

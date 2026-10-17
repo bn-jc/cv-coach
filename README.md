@@ -49,7 +49,15 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 
 ## Usage stats
 
-Set `STATS_TOKEN` in `.env`, then:
+**Dashboard:** open `https://<your-domain>/painel` and paste the
+`STATS_TOKEN`. It shows students, CVs, PDFs and job comparisons per day,
+active students, the AI cost per day (US$ and meticais), cost per CV and per
+task, chosen layouts, errors and channels. Every chart has hover details and a
+"Ver tabela" view. The page holds no data itself: its script reads `/stats`
+with the token, which is kept only in that browser tab (sessionStorage) until
+*Sair*. It is not indexed by search engines.
+
+**Raw numbers:** set `STATS_TOKEN` in `.env`, then:
 
 ```bash
 curl -s -H "Authorization: Bearer $STATS_TOKEN" localhost:8000/stats
