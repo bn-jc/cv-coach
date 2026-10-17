@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 import brand
 import flow
+import word
 
 log = logging.getLogger("cv_coach.web")
 
@@ -111,7 +112,7 @@ def _client_ip(request):
 
 # ---------- PDF links ----------
 
-_pdfs = {}  # token -> (session id, filename, bytes, expires)
+_pdfs = {}  # token -> (session id, filename, bytes, expires); PDF or Word files
 _pdfs_lock = threading.Lock()
 
 
@@ -231,6 +232,6 @@ def download_pdf(token: str, request: Request):
     if not item or item[0] != sid or item[3] < time.time():
         raise HTTPException(404, "Link expirado. Escreva *pdf* no chat para um novo.")
     _, filename, data, _ = item
-    return Response(data, media_type="application/pdf",
+    return Response(data, media_type=word.mime_for(filename),
                     headers={"Content-Disposition": f'attachment; filename="{filename}"',
                              "Cache-Control": "no-store"})

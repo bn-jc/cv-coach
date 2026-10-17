@@ -19,6 +19,7 @@ import brand
 import gap
 import llm
 import pdf
+import word
 from textmatch import NEGATIONS, Vocab, norm, same_word
 
 MENU = (
@@ -77,6 +78,9 @@ OK = Vocab("ok", "okay", "okey", "oki", "okei", "ta bom", "esta bom", "ta bem", 
 THANKS = Vocab("obrigado", "obrigada", "obg", "obgd", "brigado", "brigada", "muito obrigado",
                "muito obrigada", "mto obrigado", "mto obrigada", "muito obg", "mto obg", "valeu",
                "thanks", "thank you", "kanimambo", "khanimambo")
+WORD_CMDS = Vocab("word", "docx", "doc", "em word", "versao word", "versao em word", "ficheiro word",
+                  "documento word", "word editavel", "versao editavel", "editavel", "editar no word",
+                  "quero em word", "quero o word", "manda em word", "envia em word")
 LAYOUT_CMDS = Vocab("modelo", "modelos", "mudar modelo", "mudar o modelo", "outro modelo",
                     "trocar modelo", "layout")
 SAME_AD = Vocab("mesma", "a mesma", "mesma vaga", "a mesma vaga", "essa", "essa vaga", "essa mesma",
@@ -227,6 +231,8 @@ def handle(state, message):
                                        "De nada! Boa sorte. Precisa de mais alguma coisa?")]
         if msg in LAYOUT_CMDS and state.get("cv"):
             return _ask_layout(state)
+        if msg in WORD_CMDS:
+            return _send_word(state)
 
     if not msg:
         return state, [text("Escreva a sua resposta em texto, ou *menu*.")]
@@ -371,10 +377,29 @@ def _send_pdf(state):
     state["step"] = "menu"
     return state, [
         {"type": "document", "bytes": data, "filename": pdf.filename(state["cv"])},
-        text(f"Aqui está o seu CV em PDF (modelo {name}). Escreva *modelo* para mudar o modelo, "
-             "*2* para o comparar com uma vaga, ou *menu*.",
-             [btn("Mudar modelo", "modelo"), btn("Comparar com vaga", "2"), B_MENU]),
+        text(f"Aqui está o seu CV em PDF (modelo {name}). Escreva *word* para uma versão que pode "
+             "editar, *modelo* para mudar o modelo, *2* para o comparar com uma vaga, ou *menu*.",
+             [btn("Word (editável)", "word"), btn("Mudar modelo", "modelo"),
+              btn("Comparar com vaga", "2"), B_MENU]),
         event("pdf_sent"),
+    ]
+
+
+def _send_word(state):
+    """The same CV as an editable Word file, in the chosen layout's style."""
+    if not state.get("cv"):
+        state["step"] = "menu"
+        return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
+                            [btn("Criar CV", "1"), B_MENU])]
+    layout = state.get("layout") if state.get("layout") in pdf.LAYOUTS else pdf.DEFAULT_LAYOUT
+    state["step"] = "menu"
+    return state, [
+        {"type": "document", "bytes": word.render_docx(state["cv"], layout),
+         "filename": word.filename(state["cv"])},
+        text("Aqui está o seu CV em Word. Pode editá-lo no Word, WPS Office ou Google Docs. "
+             "Para enviar a empresas, o PDF é mais seguro.",
+             [btn("PDF", "pdf"), btn("Comparar com vaga", "2"), B_MENU]),
+        event("docx_sent"),
     ]
 
 

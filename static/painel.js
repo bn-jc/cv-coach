@@ -296,6 +296,8 @@
       kpi("Voltaram", int(data.returning_users), "usaram em 2 ou mais dias"),
       kpi("CVs feitos", int(t.cv_completed), `${int(data.users_with_cv)} estudantes com CV`),
       kpi("PDFs enviados", int(t.pdf_sent)),
+      kpi("Word (editável)", int(t.docx_sent),
+          t.pdf_sent ? `${Math.round(100 * (t.docx_sent || 0) / t.pdf_sent)}% de quem recebeu o PDF` : ""),
       kpi("Comparações com vagas", int(t.gap_report)),
       kpi("Custo da IA", usd(llm.estimated_cost_usd), `≈ ${mzn(llm.estimated_cost_usd)} · ${int(llm.calls)} chamadas`),
       kpi("Custo por CV", usd(llm.cost_per_cv_usd), llm.cost_per_cv_usd != null ? `≈ ${mzn(llm.cost_per_cv_usd)}` : "ainda sem CVs"),
@@ -354,9 +356,9 @@
     // Events with no channel are system ones (expiry), not students.
     const ch = Object.entries(data.by_channel || {}).filter(([, r]) => r.messages || r.users);
     $("channels").replaceChildren(ch.length ? table(
-      ["Canal", "Estudantes", "Mensagens", "CVs", "PDFs", "Vagas"],
+      ["Canal", "Estudantes", "Mensagens", "CVs", "PDFs", "Word", "Vagas"],
       ch.map(([k, r]) => [CHANNELS[k] || k, int(r.users), int(r.messages), int(r.cv_completed),
-                          int(r.pdf_sent), int(r.gap_report)]),
+                          int(r.pdf_sent), int(r.docx_sent), int(r.gap_report)]),
     ) : el("p", { class: "empty" }, "Ainda sem mensagens."));
 
     $("updated").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });

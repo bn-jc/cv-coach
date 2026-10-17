@@ -183,6 +183,7 @@ def stats(conn, days=30):
                COUNT(DISTINCT user_key) AS active_users,
                SUM(event='cv_completed') AS cv_completed,
                SUM(event='pdf_sent') AS pdf_sent,
+               SUM(event='docx_sent') AS docx_sent,
                SUM(event='gap_report') AS gap_report
         FROM events WHERE ts >= ? GROUP BY date ORDER BY date""", (now - days * 86400,))]
     by_channel = {}
@@ -191,6 +192,7 @@ def stats(conn, days=30):
                    SUM(event='message') AS messages,
                    SUM(event='cv_completed') AS cv_completed,
                    SUM(event='pdf_sent') AS pdf_sent,
+                   SUM(event='docx_sent') AS docx_sent,
                    SUM(event='gap_report') AS gap_report
             FROM events GROUP BY ch"""):
         by_channel[r["ch"]] = {k: r[k] for k in r.keys() if k != "ch"}

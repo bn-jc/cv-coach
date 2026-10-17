@@ -22,6 +22,7 @@ import db  # noqa: E402
 import flow  # noqa: E402
 import llm  # noqa: E402
 import web  # noqa: E402
+import word  # noqa: E402
 
 log = logging.getLogger("cv_coach")
 logging.basicConfig(level=logging.INFO)
@@ -166,11 +167,13 @@ def wa_send_text(to, body):
 
 
 def wa_send_document(to, data, filename):
+    mime = word.mime_for(filename)
     media = _graph_post("media",
-                        data={"messaging_product": "whatsapp", "type": "application/pdf"},
-                        files={"file": (filename, data, "application/pdf")})
+                        data={"messaging_product": "whatsapp", "type": mime},
+                        files={"file": (filename, data, mime)})
     if not media or "id" not in media:
-        wa_send_text(to, "Não consegui enviar o PDF. Tente de novo com *pdf*.")
+        again = "*word*" if filename.endswith(".docx") else "*pdf*"
+        wa_send_text(to, f"Não consegui enviar o ficheiro. Tente de novo com {again}.")
         return
     _graph_post("messages", json={"messaging_product": "whatsapp", "to": to, "type": "document",
                                   "document": {"id": media["id"], "filename": filename}})

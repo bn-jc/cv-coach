@@ -199,7 +199,7 @@ def test_buttons_through_the_whole_cv(fake_llm):
     state, replies = flow.handle(state, "ok")
     assert last_buttons(replies) == ["Clássico", "Moderno", "Compacto"]
     state, replies = flow.handle(state, "2")
-    assert last_buttons(replies) == ["Mudar modelo", "Comparar com vaga", "Menu"]
+    assert last_buttons(replies) == ["Word (editável)", "Mudar modelo", "Comparar com vaga", "Menu"]
 
 
 def test_interview_has_a_stop_button(fake_llm):
