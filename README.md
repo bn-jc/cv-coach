@@ -129,27 +129,37 @@ Rate limits and PDF links live in process memory, so run a single worker
 
 ## Deploying on Coolify
 
-The repo has a `Dockerfile`: Python 3.13 slim, plus the Pango and HarfBuzz
-libraries and Liberation fonts that the PDF needs. It runs as a non-root user
-and has a health check on `/health`.
-
-There are two ways to deploy; both use the same `Dockerfile`.
-
-**Option A: Docker Compose (simplest).** `docker-compose.yml` already has the
-volume, one replica, production settings and the list of variables.
+Deploy with `docker-compose.yml`. It builds the `Dockerfile` (Python 3.13
+slim, plus the Pango/HarfBuzz libraries and Liberation fonts the PDF needs;
+non-root user; health check on `/health`) and already sets the `/data`
+volume, production settings and the list of variables.
 
 1. **New resource → Public/Private repository → Build pack: Docker Compose.**
 2. **Domain:** on the `lena` service, set e.g. `https://lena.vitana.rsvp:8000`
    (the `:8000` tells Coolify the container port; visitors use plain https).
+   HTTPS is required for the session cookie and for Meta's webhook.
 3. **Environment Variables:** Coolify lists the variables from the file.
    Fill `ANTHROPIC_API_KEY`, `WEB_SESSION_SECRET` and `USER_KEY_SALT` (the
    deploy stops with a clear message if one is missing) and, if you want
-   usage numbers, `STATS_TOKEN`. Everything else has a sensible default.
+   usage numbers, `STATS_TOKEN`. Mark them as secret. Generate random values
+   with `openssl rand -hex 32`. Never change `USER_KEY_SALT` after launch
+   (users would lose their data); changing `WEB_SESSION_SECRET` resets all
+   web sessions. Everything else has a sensible default.
 4. **Deploy**, then open `https://<your-domain>/health`.
 
-The volume `lena-data` holds `/data/state.db` and `/data/backups`, and
-survives redeploys. Don't delete it in Coolify unless you mean to erase all
-data.
+Keep it at **one replica**: rate limits and PDF links live in memory and
+SQLite wants a single writer. The container port is not published; the app
+trusts forwarded client IPs from Coolify's proxy, so don't open port 8000 to
+the internet.
+
+**Data:** the volume `lena-data` holds `/data/state.db` and the daily copies
+in `/data/backups` (see "Housekeeping"), and survives redeploys. Don't delete
+it in Coolify unless you mean to erase all data. The copies live on the same
+server, so also copy that folder somewhere else from time to time.
+
+**WhatsApp (later):** fill the `WHATSAPP_*` variables, then in Meta's
+dashboard set the webhook to `https://<your-domain>/webhook` with your verify
+token, and subscribe to `messages`.
 
 **Run it locally** with the same file:
 
@@ -158,32 +168,6 @@ cp .env.example .env    # fill in ANTHROPIC_API_KEY, WEB_SESSION_SECRET, USER_KE
 docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 # http://localhost:8000  (local file adds the port and turns off Secure cookies)
 ```
-
-**Option B: Dockerfile build pack**, setting each part by hand:
-
-1. **New resource → Public/Private repository → Build pack: Dockerfile.** Port `8000`.
-2. **Storage:** add a *Volume Mount* (named volume) at `/data`. The SQLite
-   database lives at `/data/state.db`; without the volume every redeploy wipes
-   all CVs and stats. Use a volume rather than a host directory mount, since a
-   host directory is owned by root and the app (uid 1000) can't write to it.
-3. **Replicas: 1.** Rate limits and PDF links are in memory and SQLite wants a
-   single writer; the image already runs one uvicorn worker.
-4. **Domain:** set it, and Coolify issues HTTPS. HTTPS is required for the
-   session cookie and for Meta's webhook. Don't publish port 8000 directly:
-   the app trusts forwarded client IPs from the proxy in front of it.
-5. **Environment variables** (mark secrets as secret):
-   `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
-   `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `USER_KEY_SALT`,
-   `WEB_SESSION_SECRET`, `STATS_TOKEN`, `ENABLE_CHAT=0`, `COOKIE_SECURE=1`.
-   Generate random values with `openssl rand -hex 32`. Never change
-   `USER_KEY_SALT` after launch (users would lose their data); changing
-   `WEB_SESSION_SECRET` resets all web sessions.
-6. **WhatsApp:** in Meta's dashboard set the webhook to
-   `https://<your-domain>/webhook` with your verify token, and subscribe to
-   `messages`.
-7. **Backups:** the app writes a daily copy to `/data/backups` itself (see
-   "Housekeeping"). Those copies live on the same server, so also copy that
-   folder somewhere else from time to time.
 
 ## Typed commands and quick replies
 
