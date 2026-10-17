@@ -1,7 +1,8 @@
 """The product's name, the coach's name and the tagline, in one place.
 
 By default the product and the coach share one name, Lena (short for
-Madalena), at lena.co.mz. Change them with environment variables:
+Madalena). The web address is not named anywhere: link previews use
+whatever address the site is served on. Change them with environment variables:
 
   AGENT_NAME     coach's name               (default "Lena")
   AGENT_ARTICLE  "a" or "o", for Portuguese ("Sou a Lena") (default "a")
