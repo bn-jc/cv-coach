@@ -3,6 +3,8 @@ import hashlib
 import hmac
 import logging
 import os
+import threading
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -17,6 +19,7 @@ from pydantic import BaseModel  # noqa: E402
 
 import db  # noqa: E402
 import flow  # noqa: E402
+import llm  # noqa: E402
 import web  # noqa: E402
 
 log = logging.getLogger("cv_coach")
@@ -61,11 +64,19 @@ def process(user_id, message, channel="whatsapp"):
     Returns (replies, deleted): the replies to send, and whether the user's
     data was just deleted.
     """
+    maintain()
     key = db.user_key(user_id)
     conn = db.connect()
     try:
         db.log_event(conn, key, "message", channel=channel)
-        state, replies = flow.handle(db.load_state(conn, key), message)
+        with llm.track_usage() as usage:
+            try:
+                state, replies = flow.handle(db.load_state(conn, key), message)
+            except Exception:
+                db.log_event(conn, None, "server_error", channel=channel)
+                raise
+            finally:
+                db.log_usage(conn, usage, channel=channel)  # billed even if the step failed
         for r in replies:
             if r["type"] == "event":
                 db.log_event(conn, key, r["name"], channel=channel)
@@ -76,6 +87,46 @@ def process(user_id, message, channel="whatsapp"):
         return [r for r in replies if r["type"] != "event"], state is None
     finally:
         conn.close()
+
+
+# ---------- housekeeping ----------
+
+RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", "60"))  # 0 = keep forever
+BACKUP_KEEP = int(os.getenv("BACKUP_KEEP", "7"))              # 0 = no backups
+MAINTENANCE_EVERY = 3600
+_maintenance_lock = threading.Lock()
+_last_maintenance = 0.0
+
+
+def backup_dir():
+    return os.getenv("BACKUP_DIR") or os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "backups")
+
+
+def maintain(force=False):
+    """Delete inactive users and take the daily backup, at most once an hour.
+    Runs from regular traffic and from /health (the container health check)."""
+    global _last_maintenance
+    now = time.time()
+    if not force and now - _last_maintenance < MAINTENANCE_EVERY:
+        return
+    if not _maintenance_lock.acquire(blocking=False):
+        return
+    try:
+        _last_maintenance = now
+        conn = db.connect()
+        try:
+            purged = db.purge_inactive(conn, RETENTION_DAYS)
+            if purged:
+                log.info("deleted %d inactive users (older than %d days)", purged, RETENTION_DAYS)
+            path = db.backup(conn, backup_dir(), keep=BACKUP_KEEP)
+            if path:
+                log.info("backup written: %s", path)
+        finally:
+            conn.close()
+    except Exception:
+        log.exception("maintenance failed")
+    finally:
+        _maintenance_lock.release()
 
 
 # ---------- WhatsApp ----------
@@ -136,7 +187,7 @@ def handle_wa_message(sender, message):
     try:
         send_replies(sender, process(sender, message)[0])
     except Exception:
-        log.exception("failed to handle message")
+        log.exception("failed to handle message")  # counted as server_error in process()
         wa_send_text(sender, flow.ERROR_MSG)
 
 
@@ -222,4 +273,5 @@ def stats(request: Request):
 
 @app.get("/health")
 def health():
+    maintain()
     return {"ok": True}

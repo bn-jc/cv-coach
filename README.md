@@ -129,10 +129,9 @@ and has a health check on `/health`.
 6. **WhatsApp:** in Meta's dashboard set the webhook to
    `https://<your-domain>/webhook` with your verify token, and subscribe to
    `messages`.
-7. **Backups:** Coolify's scheduled backups cover its managed databases, not
-   this file. Copy it daily, e.g. a scheduled task running
-   `python -c "import sqlite3; s=sqlite3.connect('/data/state.db'); s.backup(sqlite3.connect('/data/backup.db'))"`,
-   then move the copy off the server.
+7. **Backups:** the app writes a daily copy to `/data/backups` itself (see
+   "Housekeeping"). Those copies live on the same server, so also copy that
+   folder somewhere else from time to time.
 
 ## Typed commands and quick replies
 
@@ -161,3 +160,38 @@ employer the student never mentioned is still removed.
 shows a title, description and `static/og.png` (1200x630). The tags use the
 public address from the request, which is correct behind Coolify's proxy
 (uvicorn runs with `--proxy-headers`).
+
+## Housekeeping
+
+Runs at most once an hour, triggered by traffic and by the container health
+check (`/health`, every 30 s), so nothing needs to be scheduled.
+
+- **Inactive users are deleted** after `DATA_RETENTION_DAYS` (default 60) days
+  without activity, exactly like "apagar os meus dados": the record is deleted
+  and their usage events are kept only as anonymous counts. `0` keeps data
+  forever. The website's privacy line states the number of days.
+- **Daily backup** of the database to `BACKUP_DIR` (default: `backups/` next to
+  the database, i.e. `/data/backups` on Coolify), one file per Maputo day,
+  keeping the newest `BACKUP_KEEP` (default 7). Backups contain personal data:
+  a deleted user can remain in them until they rotate out (at most
+  `BACKUP_KEEP` days). They sit on the same disk, so copy them off the server
+  too.
+
+## LLM usage and cost
+
+Every LLM call records its step (`draft_cv`, `judge_requirements`, …), model,
+input and output tokens (thinking tokens are part of output), duration, and
+whether it failed, in the `llm_usage` table, with no link to the student.
+`/stats` shows:
+
+- `llm`: total calls, errors, tokens, estimated cost in US$, average seconds
+  per call, cost per CV and per gap report (total spend divided by each),
+  per-step averages (`by_kind`), calls per model (shows fallbacks), and a
+  30-day daily series.
+- `errors`: `llm` (a step failed and the student saw "tente de novo") and
+  `server` (unexpected bugs).
+- `data_expired`: users deleted for inactivity.
+
+The cost estimate uses the price table in `llm.py` (`PRICES`); check it when
+you change `CV_COACH_MODEL`. Failed calls are counted too, since they can
+still be billed.

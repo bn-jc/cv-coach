@@ -215,7 +215,7 @@ def handle(state, message):
         if step == "interview":
             return _interview_answer(state, msg)
     except llm.LLMError:
-        return original, [text(ERROR_MSG, [B_MENU], retry=True)]
+        return original, [text(ERROR_MSG, [B_MENU], retry=True), event("llm_error")]
     return _go_menu(state)
 
 
