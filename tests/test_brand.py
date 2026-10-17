@@ -52,7 +52,7 @@ def test_menus_and_llm_instructions_use_the_brand(fake_llm):
     state = None
     for m in ["oi", "4"]:
         state, _ = flow.handle(state, m)
-    assert "És a Lena, uma assistente. Ajudas estudantes" in fake_llm.calls[-1]["system"]
+    assert "És a Lena, uma assistente. Ajudas pessoas" in fake_llm.calls[-1]["system"]
 
 
 def test_old_name_is_gone_from_what_students_see():

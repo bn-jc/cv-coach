@@ -2,14 +2,16 @@
 
 *O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 
-Website and WhatsApp coach (FastAPI + Anthropic API) for **students and recent
-graduates in Mozambique**: build a CV, compare it to a job or internship ad,
-and find courses for what is missing. See `PLAN.md`.
+Website and WhatsApp coach (FastAPI + Anthropic API) for **everyone looking for
+work in Mozambique, students first**: build a CV, compare it to a job or
+internship ad, and find courses for what is missing. See `PLAN.md`.
 
-Lena is only for students: the CV questions ask about the course, year,
-internships, course projects and student activities; the CV puts education
-first; the letter and interview practice are written for a first job or
-internship.
+"Criar CV" first asks one question: *estudante / recém-formado* or *já
+trabalho*. Students (the default) get questions about the course, year,
+internships, course projects and student activities, and a CV with education
+first. People who already work get questions about their jobs first and a CV
+with experience first. The AI's CV, cover letter and interview questions follow
+the profile; `/stats` and `/painel` count both groups (`profiles`).
 
 ## Run locally
 

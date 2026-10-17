@@ -165,6 +165,7 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
     menu = chat.say("oi", "greeting")
     rep.ok(any(x.get("buttons") for x in menu), "menu has buttons")
     chat.say("1", "start CV")
+    chat.say("estudante", "profile: student")
     for i, answer in enumerate(ANSWERS[:-1], 1):
         chat.say(answer, f"CV question {i}")
     draft = text_of(chat.say(ANSWERS[-1], "CV draft"))

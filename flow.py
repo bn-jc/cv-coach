@@ -33,6 +33,16 @@ MENU = (
 # The web page already says hello (static/chat.js), so its menu does not repeat it.
 MENU_WEB = "O que quer fazer?"
 
+# Lena is for everyone, students first: one question picks the question set.
+PROFILE_QUESTION = "Antes de começar: é estudante ou recém-formado(a), ou já trabalha?"
+STUDENT_WORDS = Vocab("estudante", "sou estudante", "estudo", "ainda estudo", "recem formado",
+                      "recem formada", "recem licenciado", "recem licenciada", "finalista",
+                      "universitario", "universitaria", "estudante recem formado", "1")
+WORKER_WORDS = Vocab("ja trabalho", "trabalho", "ja trabalhei", "estou a trabalhar", "profissional",
+                     "sou profissional", "tenho experiencia", "experiente", "empregado", "empregada",
+                     "trabalhador", "trabalhadora", "2")
+
+# Students (the default): course, internships and projects; education first.
 CV_QUESTIONS = [
     ("nome", "1/6 Qual é o seu nome completo?"),
     ("contacto", "2/6 Contacto para o CV: telefone e/ou email, e cidade.\nEx.: 84 123 4567, ana@gmail.com, Maputo"),
@@ -44,8 +54,21 @@ CV_QUESTIONS = [
     ("linguas_extras", "6/6 Línguas e extras: certificados, carta de condução, actividades "
                        "(ex.: associação de estudantes, desporto). Se nada, escreva *nenhum*."),
 ]
+# People who already work: jobs first, then education; experience first.
+CV_QUESTIONS_WORKER = [
+    CV_QUESTIONS[0],
+    CV_QUESTIONS[1],
+    ("experiencia", "3/6 Experiência: empregos e funções (cargo, empresa, anos), do mais recente.\n"
+                    "Ex.: Contabilista, Mcel, 2019-2024; Assistente, BCI, 2016-2019"),
+    ("formacao", "4/6 Formação: curso, escola/universidade e ano de conclusão.\n"
+                 "Ex.: Licenciatura em Contabilidade, UEM, 2015"),
+    ("competencias", "5/6 O que sabe fazer? Ex.: Excel, Primavera, gestão de equipas, vendas"),
+    ("linguas_extras", "6/6 Línguas e extras: certificados, carta de condução. Se nada, escreva *nenhum*."),
+]
+QUESTION_SETS = {"student": CV_QUESTIONS, "worker": CV_QUESTIONS_WORKER}
 # One-tap answers for questions where "nothing" is a common answer.
 CV_QUESTION_BUTTONS = {"experiencia": "nenhuma", "linguas_extras": "nenhum"}
+WORKER_QUESTION_BUTTONS = {"linguas_extras": "nenhum"}
 
 ERROR_MSG = "Desculpe, houve um erro. Tente de novo daqui a pouco."
 MIN_AD_CHARS = 60
@@ -128,6 +151,7 @@ def btn(label, send=None):
 
 
 B_MENU = btn("Menu", "menu")
+PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante"), btn("Já trabalho", "ja trabalho")]
 MENU_BUTTONS = [btn("Criar CV", "1"), btn("Comparar com vaga", "2"),
                 btn("Carta", "3"), btn("Entrevista", "4")]
 REVIEW_BUTTONS = [btn("OK", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
@@ -151,7 +175,7 @@ def cv_to_text(cv):
     out = [f"*{cv['name']}*"] + ([cv["contact"]] if cv.get("contact") else [])
     if cv.get("summary"):
         out += ["", cv["summary"]]
-    for title, key in (("Formação", "education"), ("Experiência", "experience")):  # students: education first
+    for title, key in pdf.sections(cv):          # education first for students
         if cv.get(key):
             out += ["", f"*{title}*"]
             for e in cv[key]:
@@ -179,10 +203,25 @@ def _go_menu(state):
     return state, [_menu_reply()]
 
 
-def _question(q):
-    key, body = CV_QUESTIONS[q]
-    extra = CV_QUESTION_BUTTONS.get(key)
+def _profile(state):
+    return state.get("profile") if state.get("profile") in QUESTION_SETS else "student"
+
+
+def _questions(state):
+    return QUESTION_SETS[_profile(state)]
+
+
+def _question(state, q):
+    key, body = _questions(state)[q]
+    buttons = WORKER_QUESTION_BUTTONS if _profile(state) == "worker" else CV_QUESTION_BUTTONS
+    extra = buttons.get(key)
     return text(body, [btn(extra.capitalize(), extra)] if extra else None)
+
+
+def _with_order(cv, state):
+    """Students' CVs show education first; workers' show experience first."""
+    cv["education_first"] = _profile(state) == "student"
+    return cv
 
 
 def _menu_option(msg):
@@ -242,6 +281,8 @@ def handle(state, message):
     try:
         if step == "menu":
             return _menu_choice(state, msg)
+        if step == "cv_profile":
+            return _cv_profile(state, msg)
         if step == "cv_q":
             return _cv_answer(state, msg)
         if step == "cv_review":
@@ -264,8 +305,8 @@ def handle(state, message):
 def _menu_choice(state, msg):
     choice = _menu_option(msg)
     if choice == "1":
-        state.update(step="cv_q", q=0, answers={})
-        return state, [_question(0)]
+        state.update(step="cv_profile", answers={})
+        return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
     if choice == "2":
         if _cv_text_for_analysis(state):
             state["step"] = "gap_ad"
@@ -293,14 +334,26 @@ def _menu_choice(state, msg):
 
 # ---------- 1. CV builder ----------
 
+def _cv_profile(state, msg):
+    if msg in WORKER_WORDS:
+        profile = "worker"
+    elif msg in STUDENT_WORDS:
+        profile = "student"
+    else:
+        return state, [text("Toque num botão, ou escreva *estudante* ou *já trabalho*.", PROFILE_BUTTONS)]
+    state.update(profile=profile, step="cv_q", q=0, answers={})
+    return state, [_question(state, 0), event(f"profile_{profile}")]
+
+
 def _cv_answer(state, msg):
     q = state["q"]
-    state["answers"][CV_QUESTIONS[q][0]] = msg[:1500]
-    if q + 1 < len(CV_QUESTIONS):
+    questions = _questions(state)
+    state["answers"][questions[q][0]] = msg[:1500]
+    if q + 1 < len(questions):
         state["q"] = q + 1
-        return state, [_question(q + 1)]
+        return state, [_question(state, q + 1)]
     # Last answer: q stays put until the draft succeeds, so a retry works.
-    cv = llm.draft_cv(state["answers"])
+    cv = _with_order(llm.draft_cv(state["answers"], profile=_profile(state)), state)
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"
@@ -318,8 +371,8 @@ def _cv_review(state, msg):
     instruction = msg[:MAX_EDIT_CHARS]
     # Earlier requests count as user-given facts, so later edits keep them.
     edits = state.get("edits", [])
-    state["cv"] = llm.revise_cv(state["cv"], instruction, state.get("answers", {}),
-                                earlier_edits=edits)
+    state["cv"] = _with_order(llm.revise_cv(state["cv"], instruction, state.get("answers", {}),
+                                            earlier_edits=edits, profile=_profile(state)), state)
     state["edits"] = edits + [instruction]
     state["step"] = "cv_review"
     return state, [text(cv_to_text(state["cv"]), fold=True), text(REVIEW_PROMPT, REVIEW_BUTTONS),
@@ -462,7 +515,7 @@ def _letter(state, msg):
         return state, [text("Cole o texto completo do anúncio da vaga.", buttons)]
     else:
         ad = state["job_ad"] = msg[:MAX_AD_CHARS]
-    letter = llm.cover_letter(_cv_text_for_analysis(state), ad)
+    letter = llm.cover_letter(_cv_text_for_analysis(state), ad, profile=_profile(state))
     state["step"] = "menu"
     return state, [text(letter),
                    text("Reveja e ajuste antes de enviar. Escreva *menu* para voltar.",
@@ -477,7 +530,7 @@ B_STOP = btn("Parar treino", "menu")
 
 def _interview_start(state):
     context = state.get("job_ad") or _cv_text_for_analysis(state) or "Vaga de entrada, sem detalhes."
-    questions = llm.interview_questions(context)
+    questions = llm.interview_questions(context, profile=_profile(state))
     if not questions:
         raise llm.LLMError("no questions")
     state.update(step="interview", iq=0, questions=questions)

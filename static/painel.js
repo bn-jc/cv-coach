@@ -32,6 +32,7 @@
   };
   const CHANNELS = { web: "Website", whatsapp: "WhatsApp", test: "Teste (/chat)", unknown: "Sem canal" };
   const LAYOUTS = { classico: "Clássico", moderno: "Moderno", compacto: "Compacto" };
+  const PROFILES = { student: "Estudantes / recém-formados", worker: "Já trabalham" };
 
   function el(tag, attrs = {}, text) {
     const e = document.createElement(tag);
@@ -242,17 +243,22 @@
   }
 
   // Horizontal bars for a handful of named counts, labelled directly.
-  function hbarChart(container, items, cls) {
+  function hbarChart(container, items, cls, emptyText, labelW = 90) {
     container.replaceChildren();
     if (!items.length) {
-      container.append(el("p", { class: "empty" }, "Ainda ninguém escolheu um modelo."));
+      container.append(el("p", { class: "empty" }, emptyText));
       return;
     }
-    const rowH = 30, labelW = 90, valueW = 48;
+    const rowH = 30, valueW = 64;
     const f = frame(container, items.length * rowH + 4);
     const max = Math.max(...items.map((d) => d.value));
     const w = f.width - labelW - valueW;
     const total = items.reduce((a, d) => a + d.value, 0);
+    // Rounded shares that add up to 100 (largest remainder).
+    const raw = items.map((d) => (d.value / total) * 100);
+    const pct = raw.map(Math.floor);
+    raw.map((r, i) => [r - pct[i], i]).sort((x, y) => y[0] - x[0])
+      .slice(0, 100 - pct.reduce((a, v) => a + v, 0)).forEach(([, i]) => { pct[i] += 1; });
     items.forEach((d, i) => {
       const y = i * rowH + 4, bw = Math.max(2, (d.value / max) * w);
       f.svg.append(svgEl("text", { class: "label-strong", x: 0, y: y + 15 }, d.name));
@@ -262,9 +268,9 @@
         d: `M${labelW},${y}H${labelW + bw - r}Q${labelW + bw},${y} ${labelW + bw},${y + r}V${y + 20 - r}Q${labelW + bw},${y + 20} ${labelW + bw - r},${y + 20}H${labelW}Z`,
       }));
       f.svg.append(svgEl("text", { class: "label-strong", x: labelW + bw + 6, y: y + 15 },
-        `${int(d.value)} · ${Math.round((d.value / total) * 100)}%`));
+        `${int(d.value)} · ${pct[i]}%`));
     });
-    f.svg.setAttribute("aria-label", "Modelos de CV escolhidos");
+    f.svg.setAttribute("aria-label", container.closest("section").querySelector("h2").textContent);
     container.append(f.svg);
   }
 
@@ -333,7 +339,12 @@
     const layouts = Object.entries(data.layouts || {})
       .map(([k, v]) => ({ name: LAYOUTS[k] || k, value: v }))
       .sort((a, b) => b.value - a.value);
-    hbarChart($("c-layouts"), layouts, "s1");
+    hbarChart($("c-layouts"), layouts, "s1", "Ainda ninguém escolheu um modelo.");
+
+    const profiles = Object.entries(data.profiles || {})
+      .map(([k, v]) => ({ name: PROFILES[k] || k, value: v }))
+      .sort((a, b) => b.value - a.value);
+    hbarChart($("c-profiles"), profiles, "s1", "Ainda ninguém começou um CV.", 190);
 
     const errors = data.errors || {};
     const health = $("health");

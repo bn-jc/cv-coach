@@ -1,8 +1,8 @@
 # Lena (formerly "CV Coach") — project plan
 
-Coach for Mozambican students and recent graduates (only students): build a
-CV, compare it to a job or internship ad, and get course suggestions for
-missing skills. Default language:
+Coach for everyone looking for work in Mozambique, students and recent
+graduates first: build a CV, compare it to a job or internship ad, and get
+course suggestions for missing skills. Default language:
 Portuguese (Mozambique).
 
 ## MVP goal
@@ -29,8 +29,6 @@ courses + PDF CV, delivered on WhatsApp. Pilot with 20-30 students, free at firs
 Mock interview with voice notes, English translation, institution dashboard,
 30-day learning plan, M-Pesa/e-Mola payments.
 
-Support everyone, not only students: ask once at the start "É estudante/
-recém-formado ou já trabalha?", then use the student questions and
-education-first CV, or general questions with experience first. The AI
-instructions adapt to the profile; PDF, gap report, courses, letter and
-interview stay the same. Count both groups in /painel.
+(Done in October 2026: Lena supports everyone, students first. "Criar CV" asks
+"é estudante/recém-formado ou já trabalha?" and adapts the questions, CV order
+and AI instructions; /painel counts both groups.)

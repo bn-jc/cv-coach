@@ -40,7 +40,7 @@ def bodies(replies):
 
 
 def make_cv(c):
-    for m in ["oi", "1"] + ANSWERS + ["ok"]:
+    for m in ["oi", "1", "estudante"] + ANSWERS + ["ok"]:
         say(c, m)
     return say(c, "2")   # layout: Moderno
 
@@ -63,7 +63,8 @@ def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
     assert cookie.startswith(f"{web.COOKIE}=") and "HttpOnly" in cookie and "Secure" in cookie
     assert "samesite=lax" in cookie.lower()
     # same browser continues the conversation
-    assert bodies(say(c, "1"))[0].startswith("1/6")
+    assert bodies(say(c, "1"))[0] == flow.PROFILE_QUESTION
+    assert bodies(say(c, "estudante"))[0].startswith("1/6")
     assert bodies(say(c, "Ana"))[0].startswith("2/6")
 
 
@@ -84,6 +85,7 @@ def test_two_browsers_are_isolated(app_db):
     a, b = client(app), client(app)
     say(a, "oi")
     say(a, "1")
+    say(a, "estudante")
     assert bodies(say(b, "Ana"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
     assert bodies(say(a, "Ana"))[0].startswith("2/6")
 
@@ -115,9 +117,9 @@ def test_pdf_link_expires(app_db, monkeypatch):
 
 def test_rate_limit(app_db, monkeypatch):
     app, _ = app_db
-    monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 3)
+    monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 4)
     c = client(app)
-    for m in ["oi", "1", "Ana"]:
+    for m in ["oi", "1", "estudante", "Ana"]:
         say(c, m)
     r = c.post("/api/message", json={"text": "84 123"})
     assert r.status_code == 429

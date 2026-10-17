@@ -56,7 +56,7 @@ def events(replies):
 
 
 def build_cv(fake_llm):
-    return run(["oi", "1"] + ANSWERS)
+    return run(["oi", "1", "estudante"] + ANSWERS)
 
 
 # ---------- menu and global commands ----------
@@ -69,7 +69,7 @@ def test_new_user_gets_menu(fake_llm):
 
 @pytest.mark.parametrize("cmd", ["menu", "Oi", "  MENU  ", "olá"])
 def test_menu_from_any_step(fake_llm, cmd):
-    state, _ = run(["oi", "1", "Ana"])
+    state, _ = run(["oi", "1", "estudante", "Ana"])
     state, replies = flow.handle(state, cmd)
     assert state["step"] == "menu"
 
@@ -91,7 +91,7 @@ def test_blank_message_not_sent_to_llm(fake_llm):
 # ---------- 1. CV builder, edits, PDF ----------
 
 def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
-    state, replies = run(["oi", "1"])
+    state, replies = run(["oi", "1", "estudante"])
     asked = [texts(replies)[0]]
     for a in ANSWERS[:-1]:
         state, replies = flow.handle(state, a)
@@ -187,7 +187,7 @@ def test_modelo_without_cv_is_not_a_command(fake_llm):
 
 def test_layout_kept_after_editing(fake_llm, fake_word):
     state, _ = build_cv(fake_llm)
-    state, _ = run(["ok", "2", "menu", "1"] + ANSWERS, state)   # build a new CV
+    state, _ = run(["ok", "2", "menu", "1", "estudante"] + ANSWERS, state)   # build a new CV
     state, replies = flow.handle(state, "ok")
     assert any(r["type"] == "document" for r in replies)
     assert fake_word == ["moderno", "moderno"]
@@ -264,7 +264,7 @@ def test_mais_curto_from_layout_step_edits_the_cv(fake_llm, monkeypatch):
 
 
 def test_llm_failure_on_last_answer_can_be_retried(fake_llm):
-    state, _ = run(["oi", "1"] + ANSWERS[:-1])
+    state, _ = run(["oi", "1", "estudante"] + ANSWERS[:-1])
     fake_llm.fail = True
     state, replies = flow.handle(state, ANSWERS[-1])
     assert texts(replies) == [flow.ERROR_MSG]
@@ -283,7 +283,7 @@ def test_grounding_removes_invented_facts(fake_llm, monkeypatch):
         "education": [{"title": "Licenciatura", "org": "UEM", "dates": "2019-2024", "details": []}],
         "skills": ["Excel"], "languages": [], "extras": ["Certificado ACCA 2021"]}
     monkeypatch.setattr(llm, "_call", lambda *a, **k: copy.deepcopy(invented))
-    state, replies = run(["oi", "1"] + ANSWERS)
+    state, replies = run(["oi", "1", "estudante"] + ANSWERS)
     cv = state["cv"]
     assert [e["org"] for e in cv["experience"]] == ["KPMG Moçambique"]
     assert cv["education"][0]["dates"] == ""          # 2024 never given
@@ -405,7 +405,7 @@ def client(tmp_path, monkeypatch):
 def test_chat_endpoint_full_flow_and_stats(fake_llm, client):
     c, db = client
     say = lambda t: c.post("/chat", json={"user": "258840000000", "text": t}).json()  # noqa: E731
-    for m in ["oi", "1"] + ANSWERS:
+    for m in ["oi", "1", "estudante"] + ANSWERS:
         out = say(m)
     say("ok")
     out = say("2")

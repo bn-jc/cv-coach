@@ -30,8 +30,6 @@ TEAL = RGBColor(0x0F, 0x5C, 0x6E)
 BLACK = RGBColor(0x11, 0x11, 0x11)
 GREY = RGBColor(0x55, 0x55, 0x55)
 
-# Same sections and order as the PDF: students put education first.
-SECTIONS = [("Formação", "education"), ("Experiência", "experience")]
 LISTS = [("Competências", "skills"), ("Línguas", "languages")]
 
 
@@ -124,7 +122,7 @@ def render_docx(cv, layout=pdf.DEFAULT_LAYOUT):
         heading("Perfil")
         doc.add_paragraph(cv["summary"])
 
-    for title, key in SECTIONS:
+    for title, key in pdf.sections(cv):          # same order as the PDF
         entries = cv.get(key) or []
         if not entries:
             continue

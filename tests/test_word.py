@@ -61,7 +61,7 @@ def test_filename_and_type():
 
 def make_cv(fake_llm):
     state = None
-    for m in ["oi", "1"] + ANSWERS + ["ok", "moderno"]:
+    for m in ["oi", "1", "estudante"] + ANSWERS + ["ok", "moderno"]:
         state, replies = flow.handle(state, m)
     return state, replies
 
@@ -102,7 +102,7 @@ def test_word_without_a_cv_asks_for_one(fake_llm):
 
 def test_word_typed_as_a_cv_answer_is_an_answer(fake_llm):
     state = None
-    for m in ["oi", "1", "Ana", "84 1", "Lic", "nenhuma"]:
+    for m in ["oi", "1", "estudante", "Ana", "84 1", "Lic", "nenhuma"]:
         state, _ = flow.handle(state, m)
     state, replies = flow.handle(state, "Word")                # question 5: skills
     assert state["answers"]["competencias"] == "Word"
@@ -125,7 +125,7 @@ def site(tmp_path, monkeypatch, fake_llm):
 
 def test_website_download_is_a_word_file_and_is_counted(site):
     app, c = site
-    for m in ["oi", "1"] + ANSWERS + ["ok"]:
+    for m in ["oi", "1", "estudante"] + ANSWERS + ["ok"]:
         c.post("/api/message", json={"text": m})
     replies = c.post("/api/message", json={"text": "classico"}).json()["replies"]   # Word by default
     doc = next(r for r in replies if r["type"] == "document")
