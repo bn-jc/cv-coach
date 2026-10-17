@@ -169,6 +169,33 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 # http://localhost:8000  (local file adds the port and turns off Secure cookies)
 ```
 
+## Checking the live site
+
+After each deploy, run from your computer (in the repo folder, with
+`pip install -r requirements.txt` done once):
+
+```bash
+STATS_TOKEN=<your stats token> python scripts/live_check.py https://lena.vitana.rsvp
+```
+
+It plays one made-up student ("Ana Machava", who types "Lisensiatura" on
+purpose) through the whole website chat with the real AI, about 30 messages
+paced to respect the rate limit. That takes a few minutes and costs about
+US$0.10-0.20. It checks:
+- every reply arrives, without errors, within 30 seconds (it warns if
+  slower, and fails after 90);
+- the CV keeps the student's facts, fixes the spelling, is in Portuguese and
+  invents no e-mail, numbers or dates;
+- "mais curto" shortens it, and the PDF downloads and is one page;
+- the gap report's course links all come from `courses.json`, including a
+  Mozambican one;
+- the letter and interview feedback are in Portuguese;
+- "apagar os meus dados" leaves nothing behind.
+
+It prints PASS / WARN / FAIL per check and the AI cost of the run, and exits
+with 1 if anything failed. The test student deletes their data at the end;
+its anonymous counts remain in `/stats` like any user's.
+
 ## Typed commands and quick replies
 
 Each bot reply can carry its own buttons (`flow.py`: `"buttons"`, each with a
