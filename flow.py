@@ -71,13 +71,14 @@ YES = Vocab("sim", "s", "sm", "si", "yes", "ya", "yah", "claro", "confirmo", "si
             "sim confirmo", "sim pode apagar", "pode apagar", "sim pode", "claro que sim", "sim claro", "simsim")
 OK = Vocab("ok", "okay", "okey", "oki", "okei", "ta bom", "esta bom", "ta bem", "esta bem",
            "blz", "beleza", "certo", "perfeito", "pode ser", "sim", "s", "yes", "ya", "yah",
-           "pdf", "gerar pdf", "quero o pdf", "envia", "enviar", "manda", "manda o pdf", "manda pdf",
-           "envia o pdf", "envia pdf", "pode mandar", "pode enviar", "ok pode mandar", "ok pode enviar",
-           "ok manda", "ok envia", "ok envia o pdf", "ok manda o pdf", "otimo", "esta otimo",
-           "excelente", "show")
+           "envia", "enviar", "manda", "pode mandar", "pode enviar", "ok pode mandar", "ok pode enviar",
+           "ok manda", "ok envia", "otimo", "esta otimo", "excelente", "show")
 THANKS = Vocab("obrigado", "obrigada", "obg", "obgd", "brigado", "brigada", "muito obrigado",
                "muito obrigada", "mto obrigado", "mto obrigada", "muito obg", "mto obg", "valeu",
                "thanks", "thank you", "kanimambo", "khanimambo")
+PDF_CMDS = Vocab("pdf", "em pdf", "o pdf", "versao pdf", "versao em pdf", "ficheiro pdf", "gerar pdf",
+                 "quero o pdf", "quero pdf", "manda o pdf", "manda pdf", "envia o pdf", "envia pdf",
+                 "ok envia o pdf", "ok manda o pdf")
 WORD_CMDS = Vocab("word", "docx", "doc", "em word", "versao word", "versao em word", "ficheiro word",
                   "documento word", "word editavel", "versao editavel", "editavel", "editar no word",
                   "quero em word", "quero o word", "manda em word", "envia em word")
@@ -116,7 +117,7 @@ LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
 ) + "\nTodos funcionam em candidaturas online."
 LAYOUT_NAMES = {k: Vocab(k, v["name"]) for k, v in pdf.LAYOUTS.items()}
 
-REVIEW_PROMPT = ("Responda *OK* para receber o CV em PDF, ou peça uma mudança "
+REVIEW_PROMPT = ("Responda *OK* para receber o CV em Word (editável), ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
 
 
@@ -232,7 +233,9 @@ def handle(state, message):
         if msg in LAYOUT_CMDS and state.get("cv"):
             return _ask_layout(state)
         if msg in WORD_CMDS:
-            return _send_word(state)
+            return _request_cv(state, "docx")
+        if msg in PDF_CMDS:
+            return _request_cv(state, "pdf")
 
     if not msg:
         return state, [text("Escreva a sua resposta em texto, ou *menu*.")]
@@ -283,7 +286,7 @@ def _menu_choice(state, msg):
     if choice == "4":
         return _interview_start(state)
     if msg in OK and state.get("cv"):
-        return _request_pdf(state)
+        return _request_cv(state)
     return state, [_menu_reply("Não percebi. Responda 1, 2, 3 ou 4, ou escreva *menu*.",
                                "Não percebi. Escolha uma opção:")]
 
@@ -307,7 +310,7 @@ def _cv_answer(state, msg):
 
 def _cv_review(state, msg):
     if msg in OK:
-        return _request_pdf(state)
+        return _request_cv(state)
     if norm(msg) in {"1", "2", "3", "4"}:
         return _menu_choice(state, msg)
     if len(norm(msg)) < 4:
@@ -339,11 +342,21 @@ def _parse_layout(msg):
     return None
 
 
-def _request_pdf(state):
-    """The first PDF asks for a layout; later ones reuse the saved choice."""
+def _request_cv(state, fmt="docx"):
+    """Send the CV as Word (the default) or PDF. The first time, ask for a
+    layout and remember which format was asked for."""
+    if not state.get("cv"):
+        state["step"] = "menu"
+        return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
+                            [btn("Criar CV", "1"), B_MENU])]
     if state.get("layout") in pdf.LAYOUTS:
-        return _send_pdf(state)
+        return _send_cv(state, fmt)
+    state["want"] = fmt
     return _ask_layout(state)
+
+
+def _send_cv(state, fmt):
+    return _send_pdf(state) if fmt == "pdf" else _send_word(state)
 
 
 def _cv_layout(state, msg):
@@ -352,19 +365,43 @@ def _cv_layout(state, msg):
         choice = pdf.DEFAULT_LAYOUT
     if choice:
         state["layout"] = choice
-        new_state, replies = _send_pdf(state)
+        # The format asked for before the layout question; after "modelo",
+        # the one the student last received.
+        fmt = state.pop("want", None) or state.get("last_format", "docx")
+        new_state, replies = _send_cv(state, fmt)
         return new_state, replies + [event(f"layout_{choice}")]
     if len(norm(msg)) >= 4:  # e.g. "mais curto" after a too-long warning
         return _cv_review(state, msg)
     return state, [text(LAYOUT_PROMPT, LAYOUT_BUTTONS)]
 
 
+def _layout_of(state):
+    return state.get("layout") if state.get("layout") in pdf.LAYOUTS else pdf.DEFAULT_LAYOUT
+
+
+def _send_word(state):
+    """The default: the CV as an editable Word file, in the chosen layout's style."""
+    layout = _layout_of(state)
+    state["step"] = "menu"
+    state["last_format"] = "docx"
+    name = pdf.LAYOUTS[layout]["name"]
+    return state, [
+        {"type": "document", "bytes": word.render_docx(state["cv"], layout),
+         "filename": word.filename(state["cv"])},
+        text(f"Aqui está o seu CV em Word (modelo {name}). Pode editá-lo no Word, WPS Office ou "
+             "Google Docs. Para enviar a empresas, peça também o *PDF*.",
+             [btn("PDF", "pdf"), btn("Mudar modelo", "modelo"), btn("Comparar com vaga", "2"), B_MENU]),
+        event("docx_sent"),
+    ]
+
+
 def _send_pdf(state):
-    layout = state.get("layout") if state.get("layout") in pdf.LAYOUTS else pdf.DEFAULT_LAYOUT
+    layout = _layout_of(state)
     name = pdf.LAYOUTS[layout]["name"]
     try:
         data = pdf.render_pdf(state["cv"], layout)
     except pdf.TooLong:
+        state["want"] = "pdf"
         if layout != "compacto":
             state["step"] = "cv_layout"
             n = LAYOUT_IDS.index("compacto") + 1
@@ -375,31 +412,14 @@ def _send_pdf(state):
         return state, [text("O CV não cabe numa página. Escreva *mais curto* e eu encurto-o.",
                             [btn("Mais curto", "mais curto")])]
     state["step"] = "menu"
+    state["last_format"] = "pdf"
     return state, [
         {"type": "document", "bytes": data, "filename": pdf.filename(state["cv"])},
-        text(f"Aqui está o seu CV em PDF (modelo {name}). Escreva *word* para uma versão que pode "
-             "editar, *modelo* para mudar o modelo, *2* para o comparar com uma vaga, ou *menu*.",
+        text(f"Aqui está o seu CV em PDF (modelo {name}), pronto a enviar a empresas. "
+             "Escreva *word* para a versão editável, *modelo* para mudar o modelo, ou *menu*.",
              [btn("Word (editável)", "word"), btn("Mudar modelo", "modelo"),
               btn("Comparar com vaga", "2"), B_MENU]),
         event("pdf_sent"),
-    ]
-
-
-def _send_word(state):
-    """The same CV as an editable Word file, in the chosen layout's style."""
-    if not state.get("cv"):
-        state["step"] = "menu"
-        return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
-                            [btn("Criar CV", "1"), B_MENU])]
-    layout = state.get("layout") if state.get("layout") in pdf.LAYOUTS else pdf.DEFAULT_LAYOUT
-    state["step"] = "menu"
-    return state, [
-        {"type": "document", "bytes": word.render_docx(state["cv"], layout),
-         "filename": word.filename(state["cv"])},
-        text("Aqui está o seu CV em Word. Pode editá-lo no Word, WPS Office ou Google Docs. "
-             "Para enviar a empresas, o PDF é mais seguro.",
-             [btn("PDF", "pdf"), btn("Comparar com vaga", "2"), B_MENU]),
-        event("docx_sent"),
     ]
 
 

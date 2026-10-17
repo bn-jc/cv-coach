@@ -199,7 +199,7 @@ def test_buttons_through_the_whole_cv(fake_llm):
     state, replies = flow.handle(state, "ok")
     assert last_buttons(replies) == ["Clássico", "Moderno", "Compacto"]
     state, replies = flow.handle(state, "2")
-    assert last_buttons(replies) == ["Word (editável)", "Mudar modelo", "Comparar com vaga", "Menu"]
+    assert last_buttons(replies) == ["PDF", "Mudar modelo", "Comparar com vaga", "Menu"]
 
 
 def test_interview_has_a_stop_button(fake_llm):
@@ -342,7 +342,7 @@ def test_llm_is_told_to_correct_spelling():
     ("MENU_WORDS", "cansela"), ("MENU_WORDS", "menu por favor"), ("MENU_WORDS", "qero voltar ao menu"),
     ("DELETE_CMDS", "kero apagar os meus dados"), ("DELETE_CMDS", "apagar os meus dados por favor"),
     ("YES", "sin"), ("YES", "sm"), ("YES", "sim pf"), ("YES", "ya pode"),
-    ("OK", "ok obrigado"), ("OK", "pdf pf"), ("OK", "esta bom assim"), ("OK", "ta bom lena"), ("OK", "okei obrigado"),
+    ("OK", "ok obrigado"), ("PDF_CMDS", "pdf pf"), ("OK", "esta bom assim"), ("OK", "ta bom lena"), ("OK", "okei obrigado"),
     ("THANKS", "obrigado lena"), ("THANKS", "obg pela ajuda"), ("THANKS", "valeu mesmo"), ("THANKS", "muito obg"),
     ("SAME_AD", "mesma vaga pf"), ("SAME_AD", "a mesma vaga sim"), ("SAME_AD", "mesma lena"),
 ])

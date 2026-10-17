@@ -4,7 +4,7 @@
     STATS_TOKEN=... python scripts/live_check.py https://lena.vitana.rsvp   # also reports the cost
 
 Plays one student (a made-up "Ana Machava") through the website chat:
-CV questions, draft, "mais curto", layout, PDF, Word file, job comparison, cover
+CV questions, draft, "mais curto", layout, Word file (the default), PDF, job comparison, cover
 letter, interview practice, and finally "apagar os meus dados". Every reply
 is checked: no errors, no slow answers, Portuguese, no details the student
 never gave (numbers, e-mail), a one-page PDF, a Word file, course links only from
@@ -184,25 +184,25 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
            "not shorter", warn=True)
 
     chat.say("ok", "accept draft")
+    # Word is the default after choosing a layout; the PDF comes on request.
     done = chat.say("moderno", "choose layout")
     docs = [x for x in done if x["type"] == "document"]
-    if rep.ok(bool(docs), "PDF link sent"):
+    if rep.ok(bool(docs) and docs[0]["filename"].endswith(".docx"), "Word file sent by default"):
+        r = client.get(docs[0]["url"])
+        data = r.content
+        rep.ok(r.status_code == 200 and data[:2] == b"PK" and b"word/document.xml" in data,
+               "Word file downloads", f"HTTP {r.status_code}")
+        rep.ok(len(data) < 200_000, "Word file is small for mobile data", f"{len(data) // 1000} KB", warn=True)
+
+    replies = chat.say("pdf", "ask for PDF")
+    docs = [x for x in replies if x["type"] == "document"]
+    if rep.ok(bool(docs) and docs[0]["filename"].endswith(".pdf"), "PDF link sent"):
         r = client.get(docs[0]["url"])
         pdf = r.content
         rep.ok(r.status_code == 200 and pdf[:5] == b"%PDF-", "PDF downloads", f"HTTP {r.status_code}")
         pages = page_count(pdf)
         rep.ok(pages == 1, "PDF is one page", f"{pages} pages")
         rep.ok(len(pdf) < 500_000, "PDF is small for mobile data", f"{len(pdf) // 1000} KB", warn=True)
-
-    # --- the editable Word version ---
-    replies = chat.say("word", "ask for Word")
-    docs = [x for x in replies if x["type"] == "document"]
-    if rep.ok(bool(docs) and docs[0]["filename"].endswith(".docx"), "Word link sent"):
-        r = client.get(docs[0]["url"])
-        data = r.content
-        rep.ok(r.status_code == 200 and data[:2] == b"PK" and b"word/document.xml" in data,
-               "Word file downloads", f"HTTP {r.status_code}")
-        rep.ok(len(data) < 200_000, "Word file is small for mobile data", f"{len(data) // 1000} KB", warn=True)
 
     # --- compare with a job ---
     chat.say("menu", "back to menu")

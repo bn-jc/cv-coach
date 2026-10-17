@@ -295,9 +295,9 @@
       kpi("Estudantes", int(data.users_total), `${int(data.users_active_7d)} ativos nos últimos 7 dias`),
       kpi("Voltaram", int(data.returning_users), "usaram em 2 ou mais dias"),
       kpi("CVs feitos", int(t.cv_completed), `${int(data.users_with_cv)} estudantes com CV`),
-      kpi("PDFs enviados", int(t.pdf_sent)),
-      kpi("Word (editável)", int(t.docx_sent),
-          t.pdf_sent ? `${Math.round(100 * (t.docx_sent || 0) / t.pdf_sent)}% de quem recebeu o PDF` : ""),
+      kpi("Word enviados", int(t.docx_sent), "o formato padrão (editável)"),
+      kpi("PDFs pedidos", int(t.pdf_sent),
+          t.docx_sent ? `${Math.round(100 * (t.pdf_sent || 0) / t.docx_sent)}% de quem recebeu o Word` : ""),
       kpi("Comparações com vagas", int(t.gap_report)),
       kpi("Custo da IA", usd(llm.estimated_cost_usd), `≈ ${mzn(llm.estimated_cost_usd)} · ${int(llm.calls)} chamadas`),
       kpi("Custo por CV", usd(llm.cost_per_cv_usd), llm.cost_per_cv_usd != null ? `≈ ${mzn(llm.cost_per_cv_usd)}` : "ainda sem CVs"),
@@ -307,7 +307,8 @@
     const daily = data.daily || [];
     lineChart($("c-activity"), dates, [
       { name: "CVs", cls: "s1", values: byDate(daily, "cv_completed", dates) },
-      { name: "PDFs", cls: "s2", values: byDate(daily, "pdf_sent", dates) },
+      { name: "Ficheiros", cls: "s2",                     // Word (default) + PDF downloads
+        values: byDate(daily, "docx_sent", dates).map((v, i) => v + byDate(daily, "pdf_sent", dates)[i]) },
       { name: "Vagas", cls: "s3", values: byDate(daily, "gap_report", dates) },
     ], "CVs, PDFs e comparações com vagas por dia");
 
@@ -356,9 +357,9 @@
     // Events with no channel are system ones (expiry), not students.
     const ch = Object.entries(data.by_channel || {}).filter(([, r]) => r.messages || r.users);
     $("channels").replaceChildren(ch.length ? table(
-      ["Canal", "Estudantes", "Mensagens", "CVs", "PDFs", "Word", "Vagas"],
+      ["Canal", "Estudantes", "Mensagens", "CVs", "Word", "PDFs", "Vagas"],
       ch.map(([k, r]) => [CHANNELS[k] || k, int(r.users), int(r.messages), int(r.cv_completed),
-                          int(r.pdf_sent), int(r.docx_sent), int(r.gap_report)]),
+                          int(r.docx_sent), int(r.pdf_sent), int(r.gap_report)]),
     ) : el("p", { class: "empty" }, "Ainda sem mensagens."));
 
     $("updated").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });

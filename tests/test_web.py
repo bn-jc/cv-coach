@@ -91,7 +91,8 @@ def test_two_browsers_are_isolated(app_db):
 def test_pdf_link_only_for_its_session(app_db):
     app, _ = app_db
     a, b = client(app), client(app)
-    docs = [r for r in make_cv(a) if r["type"] == "document"]
+    make_cv(a)                                   # sends the Word file
+    docs = [r for r in say(a, "pdf") if r["type"] == "document"]
     assert docs[0]["filename"] == "CV_Ana_Machava.pdf"
     url = docs[0]["url"]
     r = a.get(url)
@@ -155,7 +156,7 @@ def test_stats_split_by_channel(app_db):
     s = c.get("/stats", headers={"Authorization": "Bearer secret"}).json()
     assert s["by_channel"]["web"]["users"] == 1
     assert s["by_channel"]["web"]["cv_completed"] == 1
-    assert s["by_channel"]["web"]["pdf_sent"] == 1
+    assert s["by_channel"]["web"]["docx_sent"] == 1
     assert s["by_channel"]["whatsapp"]["users"] == 1
     assert s["layouts"] == {"moderno": 1}
 

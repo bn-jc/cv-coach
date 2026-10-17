@@ -230,7 +230,7 @@ def download_pdf(token: str, request: Request):
     with _pdfs_lock:
         item = _pdfs.get(token)
     if not item or item[0] != sid or item[3] < time.time():
-        raise HTTPException(404, "Link expirado. Escreva *pdf* no chat para um novo.")
+        raise HTTPException(404, "Link expirado. Escreva *word* ou *pdf* no chat para um novo.")
     _, filename, data, _ = item
     return Response(data, media_type=word.mime_for(filename),
                     headers={"Content-Disposition": f'attachment; filename="{filename}"',
