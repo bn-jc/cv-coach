@@ -170,7 +170,10 @@ def format_report(report, catalogue, job_title=""):
         for cid in shown[:5]:
             c = by_id[cid]
             lang = "PT" if c["language"] == "pt" else "EN"
-            lines.append(f"• {c['title']} — {c['provider']}, {COST.get(c['cost'], c['cost'])}, {lang}\n  {c['url']}")
+            where = f", {c['where']}" if c.get("where") else ""
+            check = " (link por confirmar)" if not c.get("verified", True) else ""
+            lines.append(f"• {c['title']} — {c['provider']}, {COST.get(c['cost'], c['cost'])}, {lang}{where}\n"
+                         f"  {c['url']}{check}")
     if no_course:
         lines.append("\nSem curso no nosso catálogo para: " + "; ".join(no_course) + ".")
     if not gaps:

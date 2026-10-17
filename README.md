@@ -78,10 +78,21 @@ The bot only ever suggests courses from this file. Fields:
 - `language`: `pt` or `en`. `cost`: `free`, `paid_aid` (paid, financial aid
   available, e.g. Coursera), `paid`, or `unknown` (price not on the site).
 - `verified`: `true` means the URL was opened and showed this course when the
-  catalogue was built; `false` means it could not be checked. Re-check links
-  before the pilot and periodically.
-- `local`: provider in Mozambique. `note`: access caveats (e.g. Fundação
-  Bradesco may ask for a Brazilian CPF).
+  catalogue was built; `false` means it could not be checked, and the report
+  adds "(link por confirmar)" after the link. Unchecked courses must have a
+  `note` saying what to confirm. Re-check links before the pilot and
+  periodically.
+- `local`: provider in Mozambique. `where`: city for in-person courses, shown
+  in the report (e.g. "Maputo"). `note`: access caveats and prices (e.g.
+  Fundação Bradesco may ask for a Brazilian CPF).
+
+83 courses (October 2026), 41 of them from Mozambican providers: Above
+Academy, CIUEM (UEM), ESEG, ITEC, Extin, Unitec, PRIMAVERA Academy, ITGest,
+ISET One World, SheCodes Foundation (online, for women in Mozambique), plus
+Instituto de Línguas, British Council and IFPELAC (unchecked: their sites did
+not respond or were in maintenance). Local courses cover what free online
+courses don't: Primavera, safety at work (HST), logistics and stock, MEAL,
+trades (electricity, plumbing, carpentry), IT support.
 
 Tag matching (used when the LLM judge is unavailable) prefers free, then
 Portuguese, then local courses, with at most 2 courses per gap. Degrees and
