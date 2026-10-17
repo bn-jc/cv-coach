@@ -127,6 +127,31 @@ def test_report_only_suggests_catalogue_urls():
     assert set(urls) <= {c["url"] for c in CATALOGUE}
 
 
+def test_report_shows_city_and_flags_unchecked_links():
+    cat = [
+        {"id": "loc", "title": "HST", "provider": "Escola X", "url": "https://x.mz/hst", "language": "pt",
+         "cost": "unknown", "skills": ["hst"], "verified": True, "local": True, "where": "Maputo"},
+        {"id": "unv", "title": "Canalização", "provider": "Instituto Y", "url": "https://y.mz/", "language": "pt",
+         "cost": "unknown", "skills": ["canalização"], "verified": False, "local": True},
+    ]
+    out = gap.format_report(gap.analyse(["HST", "Canalização"], CV, cat), cat)
+    assert "Escola X, preço a confirmar, PT, Maputo\n  https://x.mz/hst\n" in out + "\n"
+    assert "https://y.mz/ (link por confirmar)" in out
+    assert "https://x.mz/hst (link" not in out
+
+
+@pytest.mark.parametrize("requirement,expected", [
+    ("Conhecimentos de Primavera", "above-primavera"),
+    ("Higiene e segurança no trabalho", "above-hst"),
+    ("Experiência em logística", "above-logistica"),
+    ("Canalização", "ifpelac-profissional"),
+    ("Electricidade", "itec-eletricidade"),
+    ("Monitoria e avaliação", "above-meal"),
+])
+def test_real_catalogue_has_local_courses_for_common_job_skills(requirement, expected):
+    assert expected in gap.courses_for(requirement, gap.load_courses())
+
+
 def test_real_catalogue_is_valid():
     courses = gap.load_courses()
     ids = [c["id"] for c in courses]
@@ -138,4 +163,6 @@ def test_real_catalogue_is_valid():
         assert c["cost"] in gap.COST
         assert c["skills"] and all(isinstance(t, str) and t for t in c["skills"])
         assert isinstance(c["verified"], bool)
+        if not c["verified"]:
+            assert c.get("note"), f"{c['id']}: unchecked links need a note saying what to confirm"
     json.dumps(courses)

@@ -769,5 +769,671 @@
     ],
     "verified": true,
     "note": "Teste grátis; pode pedir apoio financeiro (financial aid) para não pagar."
+  },
+  {
+    "id": "above-excel-basico",
+    "title": "Microsoft Excel – Básico",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/microsoft-excel-basico/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "excel",
+      "microsoft excel",
+      "folha de cálculo",
+      "folhas de cálculo",
+      "spreadsheet"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-excel-avancado",
+    "title": "Excel Avançado",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/microsoft-excel-avancado-2/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "excel avançado",
+      "excel avancado",
+      "tabelas dinâmicas",
+      "advanced excel"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-power-bi",
+    "title": "Microsoft Power BI – Básico",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/microsoft-power-bi-basico/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "power bi",
+      "dashboards",
+      "relatórios de dados",
+      "análise de dados"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-office",
+    "title": "Microsoft Office",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/microsoft-office/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "microsoft office",
+      "ms office",
+      "informática na óptica do utilizador",
+      "informática básica",
+      "microsoft word"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-ingles-basico",
+    "title": "Inglês Básico",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/ingles-nivel-basico/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "inglês",
+      "ingles",
+      "língua inglesa",
+      "english"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-ingles-negocios",
+    "title": "Inglês para Negócios",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/ingles-para-negocio/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "inglês para negócios",
+      "business english",
+      "inglês fluente",
+      "inglês técnico"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-atendimento",
+    "title": "Atendimento ao Cliente",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/atendimento-ao-cliente/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "atendimento ao cliente",
+      "atendimento ao público",
+      "customer service",
+      "call center",
+      "apoio ao cliente"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-gestao-projectos",
+    "title": "Gestão de Projectos",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/gestao-de-projectos/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "gestão de projectos",
+      "gestão de projetos",
+      "gestao de projectos",
+      "project management"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-meal",
+    "title": "Monitoria e Avaliação de Projectos Sociais (MEAL)",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/monitoria-e-avaliacao-de-projectos-sociais-meal/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "monitoria e avaliação",
+      "monitoria e avaliacao",
+      "meal",
+      "monitoring and evaluation"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-logistica",
+    "title": "Logística e Cadeia de Suprimentos",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/logistica-e-cadeia-de-suprimentos/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "logística",
+      "logistica",
+      "cadeia de suprimentos",
+      "cadeia de abastecimento",
+      "supply chain"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-stock",
+    "title": "Gestão de Stock e Armazém",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/gestao-de-stock/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "gestão de stock",
+      "gestão de stocks",
+      "armazém",
+      "armazem",
+      "inventário",
+      "fiel de armazém",
+      "warehouse"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-procurement",
+    "title": "Procurement",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/procurement-e-cadeia-de-suprimentos/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "procurement",
+      "compras",
+      "aprovisionamento",
+      "aquisições",
+      "purchasing"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-primavera",
+    "title": "Contabilidade com Primavera",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/contabilidade-com-primavera/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "primavera",
+      "software primavera",
+      "erp primavera",
+      "primavera bss"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto. Pede noções de contabilidade."
+  },
+  {
+    "id": "above-hst",
+    "title": "Higiene e Segurança no Trabalho",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/higiene-e-seguranca-no-trabalho/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "higiene e segurança no trabalho",
+      "segurança no trabalho",
+      "hst",
+      "hse",
+      "sso",
+      "saúde e segurança ocupacional"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-primeiros-socorros",
+    "title": "Primeiros Socorros",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/primeiros-socorros/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "primeiros socorros",
+      "first aid"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-secretariado",
+    "title": "Secretariado Executivo",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/secretariado-de-direcao/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "secretariado executivo",
+      "secretária executiva",
+      "secretariado de direcção",
+      "assistente executiva",
+      "executive assistant"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-marketing-digital",
+    "title": "Marketing Digital",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/marketing-digital/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "marketing digital",
+      "redes sociais",
+      "social media",
+      "digital marketing",
+      "gestão de redes sociais"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "above-legislacao-laboral",
+    "title": "Legislação Laboral",
+    "provider": "Above Academy",
+    "url": "https://above.co.mz/cursos/legislacao-laboral/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "legislação laboral",
+      "lei do trabalho",
+      "direito do trabalho",
+      "labour law"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Formação presencial em Maputo (Av. do Trabalho 1128). Preço e datas por contacto."
+  },
+  {
+    "id": "ciuem-excel-avancado",
+    "title": "MS Excel Avançado (10 horas)",
+    "provider": "Centro de Informática da UEM (CIUEM)",
+    "url": "https://www.ciuem.mz/cursos-e-treinamento/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "excel avançado",
+      "excel avancado",
+      "excel",
+      "advanced excel"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Campus da UEM, Maputo. 15.000 MT (tabela de preços 2022–2025, horário laboral, individual; confirmar)."
+  },
+  {
+    "id": "ciuem-python",
+    "title": "Programação em Python (30 horas)",
+    "provider": "Centro de Informática da UEM (CIUEM)",
+    "url": "https://www.ciuem.mz/cursos-e-treinamento/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "python",
+      "programação",
+      "programacao",
+      "programming"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Campus da UEM, Maputo. 15.000 MT (tabela de preços 2022–2025, horário laboral, individual; confirmar)."
+  },
+  {
+    "id": "ciuem-ccna1",
+    "title": "CCNA 1 – Introduction to Networks (Academia Cisco, 60 horas)",
+    "provider": "Centro de Informática da UEM (CIUEM)",
+    "url": "https://www.ciuem.mz/cursos-e-treinamento/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "ccna",
+      "redes de computadores",
+      "redes informáticas",
+      "networking",
+      "cisco"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Campus da UEM, Maputo. 9.500 MT (tabela de preços 2022–2025, horário laboral, individual; confirmar)."
+  },
+  {
+    "id": "ciuem-ciberseguranca",
+    "title": "Introduction to Cybersecurity (Academia Cisco, 60 horas)",
+    "provider": "Centro de Informática da UEM (CIUEM)",
+    "url": "https://www.ciuem.mz/cursos-e-treinamento/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "cibersegurança",
+      "ciberseguranca",
+      "segurança informática",
+      "cybersecurity"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Campus da UEM, Maputo. 7.000 MT (tabela de preços 2022–2025, horário laboral, individual; confirmar)."
+  },
+  {
+    "id": "eseg-primavera",
+    "title": "Contabilidade Geral e Primavera",
+    "provider": "ESEG – Escola Superior de Economia e Gestão",
+    "url": "https://eseg.ac.mz/?page_id=2149",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "primavera",
+      "software primavera",
+      "erp primavera",
+      "contabilidade geral"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Curso de curta duração; delegações em Maputo e Chimoio. Pede noções de contabilidade. Preço por contacto."
+  },
+  {
+    "id": "eseg-hst",
+    "title": "Higiene e Segurança no Trabalho",
+    "provider": "ESEG – Escola Superior de Economia e Gestão",
+    "url": "https://eseg.ac.mz/?page_id=2151",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "higiene e segurança no trabalho",
+      "segurança no trabalho",
+      "hst",
+      "hse"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Curso de curta duração; delegações em Maputo e Chimoio. Preço por contacto."
+  },
+  {
+    "id": "primavera-cert-contabilidade",
+    "title": "Certificação PRIMAVERA – Contabilidade e Fiscalidade",
+    "provider": "PRIMAVERA Academy Moçambique",
+    "url": "https://mz.primaverabss.com/pt/certificacao-primavera-accounting-and-fiscal/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "primavera",
+      "erp primavera",
+      "primavera bss",
+      "certificação primavera",
+      "contabilidade e fiscalidade"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Certificação oficial do Primavera: e-learning, presencial e exame. Preços em USD no site (exame a partir de 70 USD), pagos em meticais."
+  },
+  {
+    "id": "unitec-ingles-online",
+    "title": "Inglês 100% Online (5 níveis)",
+    "provider": "Unitec Academy",
+    "url": "https://unitec.ac.mz/language",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "inglês",
+      "ingles",
+      "língua inglesa",
+      "english",
+      "inglês fluente"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Online, 60 horas por nível, teste de diagnóstico. 594 MZN por nível no site (preço normal 990 MZN)."
+  },
+  {
+    "id": "extin-hst",
+    "title": "Curso Intensivo de HST, Primeiros Socorros e Combate a Incêndios",
+    "provider": "Centro de Formação Profissional Extin",
+    "url": "https://www.formacao.extin.co.mz/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "higiene e segurança no trabalho",
+      "hst",
+      "primeiros socorros",
+      "combate a incêndios",
+      "combate a incendios",
+      "evacuação de emergência"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Av. Mao Tse Tung 362, Maputo. Preço por contacto."
+  },
+  {
+    "id": "itec-eletricidade",
+    "title": "Eletricidade Industrial",
+    "provider": "ITEC – Instituto de Tecnologia",
+    "url": "https://www.itec.ac.mz/courses/eletricidade-industrial/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "eletricidade",
+      "electricidade",
+      "eletricista",
+      "electricista",
+      "instalações eléctricas",
+      "instalações elétricas"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Curso técnico-profissional de 3 anos, certificado ANEP. Mensalidade 4.250 MZN, inscrição 2.500 MZN. Pede 10ª classe."
+  },
+  {
+    "id": "itec-logistica",
+    "title": "Gestão de Logística",
+    "provider": "ITEC – Instituto de Tecnologia",
+    "url": "https://www.itec.ac.mz/courses/gestao-de-logistica/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "logística",
+      "logistica",
+      "armazém",
+      "importação e exportação",
+      "aprovisionamento"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Curso técnico-profissional de 3 anos, certificado ANEP. Mensalidade 3.950 MZN, inscrição 2.500 MZN. Pede 10ª ou 12ª classe."
+  },
+  {
+    "id": "itec-programacao-web",
+    "title": "Programação Web",
+    "provider": "ITEC – Instituto de Tecnologia",
+    "url": "https://www.itec.ac.mz/courses/programacao-web/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "programação web",
+      "desenvolvimento web",
+      "web development",
+      "html",
+      "javascript",
+      "php"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Curso técnico-profissional de 3 anos, certificado ANEP. Mensalidade 4.250 MZN, inscrição 2.500 MZN. Pede 10ª classe."
+  },
+  {
+    "id": "itec-suporte-informatico",
+    "title": "Suporte Informático e Redes de Computadores",
+    "provider": "ITEC – Instituto de Tecnologia",
+    "url": "https://www.itec.ac.mz/courses/suporte-informatico-e-redes-de-computadores/",
+    "language": "pt",
+    "cost": "paid",
+    "skills": [
+      "suporte informático",
+      "suporte informatico",
+      "técnico de informática",
+      "helpdesk",
+      "redes de computadores",
+      "it support"
+    ],
+    "verified": true,
+    "local": true,
+    "where": "Maputo",
+    "note": "Curso técnico-profissional de 3 anos, certificado ANEP. Mensalidade 4.250 MZN, inscrição 2.500 MZN. Pede 9ª e 10ª classe."
+  },
+  {
+    "id": "shecodes-mz",
+    "title": "SheCodes Workshops (programação para mulheres em Moçambique)",
+    "provider": "SheCodes Foundation",
+    "url": "https://www.shecodesfoundation.org/mozambique",
+    "language": "en",
+    "cost": "free",
+    "skills": [
+      "programação",
+      "programacao",
+      "coding",
+      "html",
+      "css",
+      "javascript",
+      "desenvolvimento web",
+      "web development"
+    ],
+    "verified": true,
+    "local": true,
+    "note": "Grátis, só para mulheres a viver em Moçambique. Candidatura online; aulas online em inglês."
+  },
+  {
+    "id": "il-linguas",
+    "title": "Inglês e Francês, do principiante ao avançado",
+    "provider": "Instituto de Línguas",
+    "url": "https://il.ac.mz/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "inglês",
+      "ingles",
+      "english",
+      "francês",
+      "frances",
+      "french",
+      "língua francesa"
+    ],
+    "verified": false,
+    "local": true,
+    "where": "Maputo",
+    "note": "Instituição pública de línguas. O site não respondeu na verificação: confirmar o link e o preço."
+  },
+  {
+    "id": "britishcouncil-ingles",
+    "title": "Inglês Geral (níveis principiante a avançado)",
+    "provider": "British Council Moçambique",
+    "url": "https://www.britishcouncil.org.mz/ingles/cursos-iniciantes/geral",
+    "language": "en",
+    "cost": "paid",
+    "skills": [
+      "inglês",
+      "ingles",
+      "english",
+      "inglês fluente",
+      "ielts"
+    ],
+    "verified": false,
+    "local": true,
+    "where": "Maputo",
+    "note": "Pede teste de nível antes da inscrição. O site não respondeu na verificação: confirmar o link."
+  },
+  {
+    "id": "ifpelac-profissional",
+    "title": "Formação profissional: canalização, electricidade, serralharia, carpintaria, cozinha, informática básica",
+    "provider": "IFPELAC (Instituto de Formação Profissional e Estudos Laborais Alberto Cassimo)",
+    "url": "https://ifpelac.gov.mz/",
+    "language": "pt",
+    "cost": "unknown",
+    "skills": [
+      "canalização",
+      "canalizacao",
+      "canalizador",
+      "serralharia",
+      "serralheiro",
+      "carpintaria",
+      "carpinteiro",
+      "cozinha",
+      "cozinheiro",
+      "confeitaria",
+      "pastelaria",
+      "electricidade instaladora",
+      "costura",
+      "mecânica auto"
+    ],
+    "verified": false,
+    "local": true,
+    "note": "Instituto público com centros em todas as províncias (cursos de cerca de 3 meses). O site estava em manutenção: contactar a delegação provincial."
   }
 ]

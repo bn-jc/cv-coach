@@ -15,7 +15,7 @@ courses + PDF CV, delivered on WhatsApp. Pilot with 20-30 students, free at firs
 4. Usage tracking in SQLite (CVs completed, gap reports, returning users, timestamps) + /stats endpoint protected by a secret token.
 5. gap.py: use the LLM to judge matched/partial/missing; courses still only from the catalogue.
 6. Unit tests for gap.py and the conversation flow, LLM mocked.
-7. Expand courses.json to 30-50 courses (free options, Portuguese-language, local providers). No invented courses or URLs; unverified links are marked.
+7. Expand courses.json to 30-50 courses (free options, Portuguese-language, local providers). No invented courses or URLs; unverified links are marked. (Done: 48; then 83 with 35 more Mozambican courses, October 2026.)
 
 ## Rules
 - Short messages (limited mobile data).
