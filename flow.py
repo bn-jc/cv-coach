@@ -15,20 +15,21 @@ deleted. Replies:
 import copy
 import re
 
+import brand
 import gap
 import llm
 import pdf
 from textmatch import Vocab, norm
 
 MENU = (
-    "Olá! Sou o *CV Coach*. Responda com um número:\n"
+    f"Olá! Sou o *{brand.NAME}*. Responda com um número:\n"
     "1 Criar CV\n"
     "2 Comparar CV com uma vaga\n"
     "3 Carta de apresentação\n"
     "4 Simular entrevista\n"
     "Escreva *menu* para voltar aqui. Para apagar tudo: *apagar os meus dados*."
 )
-MENU_WEB = "Olá! Sou o *CV Coach*. O que quer fazer?"
+MENU_WEB = f"Olá! Sou o *{brand.NAME}*. O que quer fazer?"
 
 CV_QUESTIONS = [
     ("nome", "1/6 Qual é o seu nome completo?"),

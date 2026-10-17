@@ -1,4 +1,4 @@
-"""Anthropic API wrapper for CV Coach.
+"""Anthropic API wrapper for the CV assistant (brand name in brand.py).
 
 Every function returns plain Python data. All model calls go through `_call`,
 so tests can replace that one function.
@@ -15,6 +15,7 @@ from contextlib import contextmanager
 
 import anthropic
 
+import brand
 from gap import normalize
 from textmatch import allowed_typos, norm, osa
 
@@ -23,7 +24,7 @@ MODEL = os.getenv("CV_COACH_MODEL", "claude-opus-5-5")
 _client = None
 
 BASE_RULES = (
-    "És o CV Coach, um assistente que ajuda jovens em Moçambique a procurar emprego. "
+    f"És o {brand.NAME}, um assistente que ajuda jovens em Moçambique a procurar emprego. "
     "Escreve em português de Moçambique, claro e simples. "
     "REGRA ABSOLUTA: nunca inventes experiência, datas, empregadores, escolas, "
     "cursos, certificados ou números. Usa só o que o utilizador escreveu. "

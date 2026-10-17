@@ -1,4 +1,6 @@
-# CV Coach
+# Mbora
+
+*O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 
 WhatsApp bot (FastAPI + Anthropic API) that helps job seekers in Mozambique
 build a CV, compare it to a job ad and find courses. See `PLAN.md`.
@@ -37,6 +39,8 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   shrinks its font a little to fit one page; if it still doesn't fit, the user
   is offered Compacto or "mais curto". `/stats` counts choices under `layouts`.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
+- `brand.py` — product name and tagline (`BRAND_NAME`, `BRAND_TAGLINE`; default
+  "Mbora"). The link-preview image `static/og.png` has the name drawn in it.
 - `textmatch.py` — forgiving matching for typed commands (see below).
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
 

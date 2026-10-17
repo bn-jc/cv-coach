@@ -1,4 +1,4 @@
-# CV Coach — project plan
+# Mbora (formerly "CV Coach") — project plan
 
 WhatsApp bot that helps Mozambican job seekers build a CV, compare it to a job
 ad, and get course suggestions for missing skills. Default language:

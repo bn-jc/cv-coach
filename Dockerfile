@@ -1,4 +1,4 @@
-# CV Coach: one container for the WhatsApp webhook, website chat and /stats.
+# Mbora (repo: cv-coach): one container for the WhatsApp webhook, website chat and /stats.
 FROM python:3.13-slim
 
 # Pango + HarfBuzz for WeasyPrint (PDF CVs); Liberation Sans is the CV font.
