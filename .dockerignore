@@ -3,6 +3,7 @@
 *.db
 *.db-journal
 *.sqlite3
+backups/
 out/
 
 # Not needed at runtime
