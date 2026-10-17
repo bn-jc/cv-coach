@@ -2,8 +2,14 @@
 
 *O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 
-WhatsApp bot (FastAPI + Anthropic API) that helps job seekers in Mozambique
-build a CV, compare it to a job ad and find courses. See `PLAN.md`.
+Website and WhatsApp coach (FastAPI + Anthropic API) for **students and recent
+graduates in Mozambique**: build a CV, compare it to a job or internship ad,
+and find courses for what is missing. See `PLAN.md`.
+
+Lena is only for students: the CV questions ask about the course, year,
+internships, course projects and student activities; the CV puts education
+first; the letter and interview practice are written for a first job or
+internship.
 
 ## Run locally
 
@@ -39,6 +45,13 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   shrinks its font a little to fit one page; if it still doesn't fit, the user
   is offered Compacto or "mais curto". `/stats` counts choices under `layouts`.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
+- `word.py` — the same CV as an editable Word file (`.docx`, python-docx), for
+  students who want to change it in Word, WPS Office or Google Docs. After the
+  PDF, Lena offers a *Word (editável)* button (or type *word*). Same content,
+  order and look as the chosen layout (Clássico black and white, Moderno teal,
+  Compacto smaller); one column, Word heading styles, no tables, so it stays
+  ATS-friendly. About 37 KB. The PDF stays the version to send to employers.
+  Counted as `docx_sent` in `/stats` and on `/painel`.
 - `brand.py` — coach name and tagline (`AGENT_NAME` "Lena", `AGENT_ARTICLE`
   "a", `BRAND_TAGLINE`). The product has the same name, so the greeting is
   "Olá! Sou a *Lena*." Set `BRAND_NAME` only for a separate site name
@@ -49,7 +62,15 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 
 ## Usage stats
 
-Set `STATS_TOKEN` in `.env`, then:
+**Dashboard:** open `https://<your-domain>/painel` and paste the
+`STATS_TOKEN`. It shows students, CVs, PDFs and job comparisons per day,
+active students, the AI cost per day (US$ and meticais), cost per CV and per
+task, chosen layouts, errors and channels. Every chart has hover details and a
+"Ver tabela" view. The page holds no data itself: its script reads `/stats`
+with the token, which is kept only in that browser tab (sessionStorage) until
+*Sair*. It is not indexed by search engines.
+
+**Raw numbers:** set `STATS_TOKEN` in `.env`, then:
 
 ```bash
 curl -s -H "Authorization: Bearer $STATS_TOKEN" localhost:8000/stats
@@ -186,7 +207,8 @@ US$0.10-0.20. It checks:
   slower, and fails after 90);
 - the CV keeps the student's facts, fixes the spelling, is in Portuguese and
   invents no e-mail, numbers or dates;
-- "mais curto" shortens it, and the PDF downloads and is one page;
+- "mais curto" shortens it, the PDF downloads and is one page, and the Word
+  file downloads;
 - the gap report's course links all come from `courses.json`, including a
   Mozambican one;
 - the letter and interview feedback are in Portuguese;

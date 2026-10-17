@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-MZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>__BRAND__ · Painel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/painel.css">
+<script src="/static/painel.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">__INITIAL__</span>
+    <div>
+      <h1>Painel de uso</h1>
+      <p>__BRAND__ · números sem dados pessoais</p>
+    </div>
+  </div>
+  <div class="actions" id="actions" hidden>
+    <span class="updated" id="updated"></span>
+    <button type="button" class="ghost" id="refresh">Atualizar</button>
+    <button type="button" class="ghost" id="logout">Sair</button>
+  </div>
+</header>
+
+<main>
+  <form id="login" class="login">
+    <h2>Entrar</h2>
+    <p>Cole o <b>STATS_TOKEN</b> definido no Coolify. Fica guardado só neste separador.</p>
+    <label for="token">Token</label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false" required>
+    <button type="submit">Ver números</button>
+    <p class="error" id="login-error" role="alert"></p>
+  </form>
+
+  <div id="dash" hidden>
+    <p class="since" id="since"></p>
+    <section class="kpis" id="kpis" aria-label="Resumo"></section>
+
+    <section class="card" aria-labelledby="t-activity">
+      <h2 id="t-activity">O que os estudantes fizeram, por dia</h2>
+      <p class="sub">Últimos 30 dias</p>
+      <div class="chart" id="c-activity"></div>
+    </section>
+
+    <div class="grid2">
+      <section class="card" aria-labelledby="t-users">
+        <h2 id="t-users">Estudantes ativos por dia</h2>
+        <p class="sub">Últimos 30 dias</p>
+        <div class="chart" id="c-users"></div>
+      </section>
+      <section class="card" aria-labelledby="t-cost">
+        <h2 id="t-cost">Custo da IA por dia</h2>
+        <p class="sub">US$, estimado · últimos 30 dias</p>
+        <div class="chart" id="c-cost"></div>
+      </section>
+    </div>
+
+    <div class="grid2">
+      <section class="card" aria-labelledby="t-layouts">
+        <h2 id="t-layouts">Modelos de CV escolhidos</h2>
+        <div class="chart" id="c-layouts"></div>
+      </section>
+      <section class="card" aria-labelledby="t-health">
+        <h2 id="t-health">Erros e privacidade</h2>
+        <div id="health"></div>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="t-kinds">
+      <h2 id="t-kinds">Custo da IA por tarefa</h2>
+      <p class="sub">Desde o início</p>
+      <div class="table-wrap" id="kinds"></div>
+    </section>
+
+    <section class="card" aria-labelledby="t-channels">
+      <h2 id="t-channels">Por canal</h2>
+      <div class="table-wrap" id="channels"></div>
+    </section>
+  </div>
+</main>
+<div class="tooltip" id="tooltip" role="status" hidden></div>
+</body>
+</html>

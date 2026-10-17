@@ -171,6 +171,6 @@ def test_old_database_gets_channel_column(tmp_path):
     conn = db.connect(str(path))
     db.log_event(conn, "k", "message", channel="web")
     assert db.stats(conn)["by_channel"] == {
-        "unknown": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "gap_report": 0},
-        "web": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "gap_report": 0},
+        "unknown": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "docx_sent": 0, "gap_report": 0},
+        "web": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "docx_sent": 0, "gap_report": 0},
     }

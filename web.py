@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 import brand
 import flow
+import word
 
 log = logging.getLogger("cv_coach.web")
 
@@ -111,7 +112,7 @@ def _client_ip(request):
 
 # ---------- PDF links ----------
 
-_pdfs = {}  # token -> (session id, filename, bytes, expires)
+_pdfs = {}  # token -> (session id, filename, bytes, expires); PDF or Word files
 _pdfs_lock = threading.Lock()
 
 
@@ -164,6 +165,18 @@ def page(request: Request):
             .replace("__TAGLINE__", html.escape(brand.TAGLINE.rstrip(".")))
             .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
     return HTMLResponse(page)
+
+
+_PANEL = (STATIC / "painel.html").read_text(encoding="utf-8")
+
+
+@router.get("/painel", include_in_schema=False)
+def panel():
+    """Usage dashboard. The page itself holds no data: its script asks for the
+    STATS_TOKEN and reads /stats with it."""
+    page = (_PANEL.replace("__BRAND__", html.escape(brand.NAME))
+            .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/api/message")
@@ -219,6 +232,6 @@ def download_pdf(token: str, request: Request):
     if not item or item[0] != sid or item[3] < time.time():
         raise HTTPException(404, "Link expirado. Escreva *pdf* no chat para um novo.")
     _, filename, data, _ = item
-    return Response(data, media_type="application/pdf",
+    return Response(data, media_type=word.mime_for(filename),
                     headers={"Content-Disposition": f'attachment; filename="{filename}"',
                              "Cache-Control": "no-store"})

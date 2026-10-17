@@ -414,3 +414,34 @@ def test_webhook_verify_and_dedupe(fake_llm, client, monkeypatch):
     c.post("/webhook", json=payload)   # Meta retry: same id
     assert len(sent) == 1
     assert "1 Criar CV" in sent[0][1][0]["body"]
+
+
+# ---------- Lena is only for students ----------
+
+def test_questions_are_for_students():
+    qs = dict(flow.CV_QUESTIONS)
+    assert "estuda" in qs["formacao"] and "ano" in qs["formacao"]
+    assert "Estágios" in qs["experiencia"] and "projectos do curso" in qs["experiencia"]
+    assert "associação de estudantes" in qs["linguas_extras"]
+    assert all(len(q) <= 200 for q in qs.values())           # short: mobile data
+
+
+def test_ai_is_told_it_helps_students(fake_llm):
+    import llm
+    assert "estudantes e recém-formados" in llm.BASE_RULES
+    llm.draft_cv({"nome": "Ana"})
+    llm.cover_letter("CV", "Vaga")
+    llm.interview_questions("Vaga")
+    system = {c["kind"]: c["system"] for c in fake_llm.calls}
+    assert "trabalho final" in system["draft_cv"] and "Actividades estudantis" in system["draft_cv"]
+    assert "estudante ou recém-formado" in system["cover_letter"]
+    assert "estudante ou recém-formado" in system["interview_questions"]
+
+
+def test_education_comes_before_experience():
+    from conftest import FAKE_CV
+    import pdf
+    text = flow.cv_to_text(FAKE_CV)
+    assert text.index("*Formação*") < text.index("*Experiência*")
+    html = pdf.render_html(FAKE_CV)
+    assert html.index(">Formação<") < html.index(">Experiência<")
