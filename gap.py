@@ -79,13 +79,19 @@ NO_COURSE_WORDS = {"licenciatura", "licenciado", "licenciada", "bacharelato", "b
 
 
 def courses_for(requirement, catalogue, limit=MAX_COURSES_PER_GAP):
-    """Courses whose skill tags appear in the requirement text, best first."""
+    """Courses whose skill tags appear in the requirement text, best first.
+    Among equally preferred courses, the one with the longest matching tag wins
+    ("Excel avançado" picks an advanced Excel course over a basic one)."""
     req_norm = normalize(requirement)
     if NO_COURSE_WORDS & set(req_norm.split()):
         return []
-    hits = [c for c in catalogue
-            if any(_has_phrase(req_norm, normalize(tag)) for tag in c["skills"])]
-    return [c["id"] for c in sorted(hits, key=_preference)[:limit]]
+    hits = []
+    for c in catalogue:
+        matched = [len(t) for t in map(normalize, c["skills"]) if _has_phrase(req_norm, t)]
+        if matched:
+            hits.append((_preference(c), -max(matched), c["id"]))
+    hits.sort(key=lambda h: h[:2])
+    return [cid for _, _, cid in hits[:limit]]
 
 
 def _keyword_report(requirements, cv_text, catalogue):
@@ -144,6 +150,32 @@ COST = {"free": "grátis", "paid_aid": "pago, há apoio financeiro", "paid": "pa
         "unknown": "preço a confirmar"}
 
 
+MAX_COURSES_SHOWN = 5
+
+
+def _local_course_for(gaps, catalogue):
+    """The best Mozambican course for any of the gaps, checked links first."""
+    local = [c for c in catalogue if c.get("local")]
+    for pool in ([c for c in local if c.get("verified")], [c for c in local if not c.get("verified")]):
+        for r in gaps:
+            hit = courses_for(r["requirement"], pool, limit=1)
+            if hit:
+                return hit[0]
+    return None
+
+
+def _with_local(shown, gaps, by_id, catalogue):
+    """Keep at most MAX_COURSES_SHOWN courses, at least one of them local when
+    any local course fits a gap."""
+    top = shown[:MAX_COURSES_SHOWN]
+    if any(by_id[cid].get("local") for cid in top):
+        return top
+    pick = next((cid for cid in shown if by_id[cid].get("local")), None) or _local_course_for(gaps, catalogue)
+    if not pick:
+        return top
+    return (top[:MAX_COURSES_SHOWN - 1] if len(top) == MAX_COURSES_SHOWN else top) + [pick]
+
+
 def format_report(report, catalogue, job_title=""):
     by_id = {c["id"]: c for c in catalogue}
     n_ok = sum(r["status"] == MATCHED for r in report)
@@ -165,9 +197,10 @@ def format_report(report, catalogue, job_title=""):
         else:
             no_course.append(r["requirement"])
 
+    shown = _with_local(shown, gaps, by_id, catalogue)
     if shown:
         lines.append("\n*Cursos sugeridos*")
-        for cid in shown[:5]:
+        for cid in shown:
             c = by_id[cid]
             lang = "PT" if c["language"] == "pt" else "EN"
             where = f", {c['where']}" if c.get("where") else ""
