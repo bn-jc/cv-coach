@@ -294,3 +294,76 @@ def test_link_preview_tags_use_the_public_address(client):
     img = client.get("/static/og.png")
     assert img.status_code == 200 and img.headers["content-type"] == "image/png"
     assert len(img.content) < 300_000   # WhatsApp skips large preview images
+
+
+# ---------- misspelled words in CVs and job ads ----------
+
+@pytest.mark.parametrize("right,typed", [
+    ("licenciatura", "lisensiatura"), ("Licenciatura", "lisenciatura"), ("excel", "ezel"),
+    ("contabilidade", "contabelidade"), ("experiência", "esperiencia"), ("formação", "formasao"),
+    ("avançado", "avansado"), ("chefe", "xefe"), ("python", "piton"), ("vendas", "venda"),
+    ("logística", "logistica"), ("marketing", "marketin"),
+])
+def test_same_word_accepts_common_misspellings(right, typed):
+    from textmatch import same_word
+    assert same_word(right, typed)
+
+
+@pytest.mark.parametrize("a,b", [
+    ("carta", "carga"), ("dados", "dedos"), ("gestão", "questão"), ("word", "world"), ("sql", "sq"),
+])
+def test_same_word_keeps_different_words_apart(a, b):
+    from textmatch import same_word
+    assert not same_word(a, b)
+
+
+def test_keyword_judge_reads_past_misspellings():
+    import gap
+    cv = "Lisensiatura em Contabelidade na UEM. Ezel avansado, ingles, esperiencia em vendas."
+    for req in ["Licenciatura em Contabilidade", "Excel avançado", "Inglês", "Experiência em vendas"]:
+        assert gap.judge_by_keywords(req, cv)[0] == gap.MATCHED, req
+    assert gap.judge_by_keywords("Carta de condução", "Carga e descarga")[0] == gap.MISSING
+
+
+def test_misspelled_degree_still_gets_no_course():
+    import gap
+    assert gap.courses_for("Lisenciatura em Gestão", gap.load_courses()) == []
+
+
+def test_llm_is_told_to_correct_spelling():
+    import llm
+    assert "lisensiatura" in llm.BASE_RULES and "forma correcta" in llm.BASE_RULES
+
+
+# ---------- messages with several slips, fillers and SMS shorthand ----------
+
+@pytest.mark.parametrize("vocab,message", [
+    ("GREETINGS", "olá lena"), ("GREETINGS", "ola tudo bem"), ("GREETINGS", "boa tardi lena"), ("GREETINGS", "oi oi"),
+    ("MENU_WORDS", "cansela"), ("MENU_WORDS", "menu por favor"), ("MENU_WORDS", "qero voltar ao menu"),
+    ("DELETE_CMDS", "kero apagar os meus dados"), ("DELETE_CMDS", "apagar os meus dados por favor"),
+    ("YES", "sin"), ("YES", "sm"), ("YES", "sim pf"), ("YES", "ya pode"),
+    ("OK", "ok obrigado"), ("OK", "pdf pf"), ("OK", "esta bom assim"), ("OK", "ta bom lena"), ("OK", "okei obrigado"),
+    ("THANKS", "obrigado lena"), ("THANKS", "obg pela ajuda"), ("THANKS", "valeu mesmo"), ("THANKS", "muito obg"),
+    ("SAME_AD", "mesma vaga pf"), ("SAME_AD", "a mesma vaga sim"), ("SAME_AD", "mesma lena"),
+])
+def test_commands_survive_fillers_and_slips(vocab, message):
+    assert message in getattr(flow, vocab)
+
+
+@pytest.mark.parametrize("message", [
+    "nao obrigado", "nao quero", "ok mas mais curto", "pode ser mais curto", "mais formal pf", "oque",
+    "obrigado mas falta o telefone", "apagar a linha do email", "ola, o meu nome é joao", "sim trabalhei",
+    "Ana Machava", "Licenciatura em Contabilidade, UEM",
+])
+def test_answers_and_edit_requests_are_not_commands(message):
+    for name in ["GREETINGS", "MENU_WORDS", "DELETE_CMDS", "YES", "OK", "THANKS", "SAME_AD", "LAYOUT_CMDS"]:
+        assert message not in getattr(flow, name), name
+
+
+@pytest.mark.parametrize("message,option", [
+    ("kero uma carta", "3"), ("quero treinar", "4"), ("kero comparar com uma vaga", "2"),
+    ("comparar o meu cv", "2"), ("fazer curriculum vitae", "1"), ("entrevista pf lena", "4"),
+    ("carta apresentacao", "3"), ("nao quero carta", None), ("bom dia", None),
+])
+def test_menu_understands_keywords(message, option):
+    assert flow._menu_option(message) == option
