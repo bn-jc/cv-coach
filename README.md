@@ -171,6 +171,12 @@ punctuation and doubled letters are ignored ("Sim!", "siim", "OK!!"), common
 variants are accepted ("tá bom", "está bem", "blz", "ya", "1.", "um",
 "criar cv"), and words of 4+ letters may have one typo ("mneu"). The delete
 command only tolerates typos in the long phrase and still asks for SIM.
+Commands also survive filler words ("kero apagar os meus dados", "pdf pf",
+"obrigado lena", "ola tudo bem"), courtesy at the end ("ok obrigado", "a
+mesma vaga sim"), repeated words ("oi oi"), SMS shorthand ("sm", "obg") and
+sound-alike spellings ("sin", "cansela"). A message with "não" is never
+stretched to fit a command, so "nao obrigado" is not thanks. On the main
+menu a keyword is enough: "kero uma carta" is option 3, "quero treinar" is 4.
 Inside free-text steps (CV answers, pasted ads, interview answers) words
 like "obrigado" or "sim" are kept as the student's answer.
 

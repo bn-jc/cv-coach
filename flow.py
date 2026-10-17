@@ -19,7 +19,7 @@ import brand
 import gap
 import llm
 import pdf
-from textmatch import Vocab, norm
+from textmatch import NEGATIONS, Vocab, norm, same_word
 
 MENU = (
     f"{brand.HELLO} Responda com um número:\n"
@@ -53,30 +53,51 @@ MAX_EDIT_CHARS = 500
 # Matching ignores case, accents, punctuation and doubled letters, and allows
 # a typo in longer words (see textmatch.py).
 GREETINGS = Vocab("oi", "ola", "bom dia", "boa tarde", "boa noite", "boas", "hi", "hello",
-                  "hey", "e ai", "start", "comecar")
-MENU_WORDS = Vocab("menu", "menu principal", "voltar", "voltar ao menu", "inicio", "0", "cancelar")
+                  "hey", "e ai", "start", "comecar", "ola bom dia", "ola boa tarde", "oi bom dia",
+                  "boas tardes", "boas noites", "bons dias")
+MENU_WORDS = Vocab("menu", "menu principal", "voltar", "voltar ao menu", "voltar pra menu",
+                   "voltar para o menu", "voltar menu", "ver o menu", "voltar ao inicio", "ir ao menu", "ver menu", "inicio", "0",
+                   "cancelar", "cancela")
 DELETE_CMDS = Vocab("apagar", "apagar os meus dados", "apagar meus dados", "apagar dados",
                     "apaga os meus dados", "apaga meus dados", "apagar tudo", "apaga tudo",
                     "eliminar os meus dados", "eliminar dados", "remover os meus dados",
-                    "remover dados", "apagar a minha conta", "apagar conta", fuzzy_min=10)
-YES = Vocab("sim", "s", "yes", "ya", "yah", "claro", "confirmo", "sim apagar", "sim apaga")
+                    "remover dados", "eliminar meus dados", "apagar a minha conta", "apagar conta", "apagar todos os meus dados",
+                    "apagar todos os dados", fuzzy_min=10)
+YES = Vocab("sim", "s", "sm", "si", "yes", "ya", "yah", "claro", "confirmo", "sim apagar", "sim apaga",
+            "sim confirmo", "sim pode apagar", "pode apagar", "sim pode", "claro que sim", "sim claro", "simsim")
 OK = Vocab("ok", "okay", "okey", "oki", "okei", "ta bom", "esta bom", "ta bem", "esta bem",
            "blz", "beleza", "certo", "perfeito", "pode ser", "sim", "s", "yes", "ya", "yah",
-           "pdf", "gerar pdf", "quero o pdf", "envia", "enviar", "manda")
+           "pdf", "gerar pdf", "quero o pdf", "envia", "enviar", "manda", "manda o pdf", "manda pdf",
+           "envia o pdf", "envia pdf", "pode mandar", "pode enviar", "ok pode mandar", "ok pode enviar",
+           "ok manda", "ok envia", "ok envia o pdf", "ok manda o pdf", "otimo", "esta otimo",
+           "excelente", "show")
 THANKS = Vocab("obrigado", "obrigada", "obg", "obgd", "brigado", "brigada", "muito obrigado",
-               "muito obrigada", "valeu", "thanks", "thank you", "kanimambo", "khanimambo")
+               "muito obrigada", "mto obrigado", "mto obrigada", "muito obg", "mto obg", "valeu",
+               "thanks", "thank you", "kanimambo", "khanimambo")
 LAYOUT_CMDS = Vocab("modelo", "modelos", "mudar modelo", "mudar o modelo", "outro modelo",
                     "trocar modelo", "layout")
-SAME_AD = Vocab("mesma", "a mesma", "mesma vaga", "a mesma vaga", "essa", "essa vaga", "sim", "s")
+SAME_AD = Vocab("mesma", "a mesma", "mesma vaga", "a mesma vaga", "essa", "essa vaga", "essa mesma",
+                "sim a mesma", "sim essa", "sim", "s")
 MENU_OPTIONS = {
     "1": Vocab("1", "um", "uma", "opcao 1", "numero 1", "criar cv", "criar o cv", "criar curriculo",
-               "fazer cv", "fazer o cv", "fazer curriculo", "cv", "curriculo"),
+               "fazer cv", "fazer o cv", "fazer curriculo", "cv", "curriculo", "criar o meu cv",
+               "criar meu cv", "fazer o meu cv", "fazer meu cv", "fazer um cv"),
     "2": Vocab("2", "dois", "duas", "opcao 2", "numero 2", "comparar", "comparar cv",
-               "comparar com vaga", "comparar cv com uma vaga", "comparar com uma vaga", "vaga"),
+               "comparar com vaga", "comparar cv com uma vaga", "comparar com uma vaga", "vaga",
+               "comparar o meu cv", "comparar meu cv"),
     "3": Vocab("3", "tres", "opcao 3", "numero 3", "carta", "carta de apresentacao", "fazer carta"),
     "4": Vocab("4", "quatro", "opcao 4", "numero 4", "entrevista", "simular entrevista",
-               "treinar entrevista", "treino"),
+               "treinar entrevista", "treino", "treino de entrevista", "treinar para entrevista",
+               "simular uma entrevista"),
 }
+# Checked in this order, so "comparar o meu cv" is option 2, not 1.
+MENU_KEYWORDS = [
+    ("2", ("comparar", "compara", "comparacao")),
+    ("3", ("carta",)),
+    ("4", ("entrevista", "treinar", "treino", "simular")),
+    ("2", ("vaga",)),
+    ("1", ("cv", "curriculo", "curriculum", "criar")),
+]
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
@@ -164,6 +185,13 @@ def _menu_option(msg):
         return m.group(1)
     for key, vocab in MENU_OPTIONS.items():
         if msg in vocab:
+            return key
+    # Only four choices here, so a keyword is enough: "kero uma carta", "quero treinar".
+    words = n.split()
+    if NEGATIONS & set(words):
+        return None
+    for key, keywords in MENU_KEYWORDS:
+        if any(same_word(k, w) for k in keywords for w in words):
             return key
     return None
 
