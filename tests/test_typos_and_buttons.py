@@ -294,3 +294,42 @@ def test_link_preview_tags_use_the_public_address(client):
     img = client.get("/static/og.png")
     assert img.status_code == 200 and img.headers["content-type"] == "image/png"
     assert len(img.content) < 300_000   # WhatsApp skips large preview images
+
+
+# ---------- misspelled words in CVs and job ads ----------
+
+@pytest.mark.parametrize("right,typed", [
+    ("licenciatura", "lisensiatura"), ("Licenciatura", "lisenciatura"), ("excel", "ezel"),
+    ("contabilidade", "contabelidade"), ("experiência", "esperiencia"), ("formação", "formasao"),
+    ("avançado", "avansado"), ("chefe", "xefe"), ("python", "piton"), ("vendas", "venda"),
+    ("logística", "logistica"), ("marketing", "marketin"),
+])
+def test_same_word_accepts_common_misspellings(right, typed):
+    from textmatch import same_word
+    assert same_word(right, typed)
+
+
+@pytest.mark.parametrize("a,b", [
+    ("carta", "carga"), ("dados", "dedos"), ("gestão", "questão"), ("word", "world"), ("sql", "sq"),
+])
+def test_same_word_keeps_different_words_apart(a, b):
+    from textmatch import same_word
+    assert not same_word(a, b)
+
+
+def test_keyword_judge_reads_past_misspellings():
+    import gap
+    cv = "Lisensiatura em Contabelidade na UEM. Ezel avansado, ingles, esperiencia em vendas."
+    for req in ["Licenciatura em Contabilidade", "Excel avançado", "Inglês", "Experiência em vendas"]:
+        assert gap.judge_by_keywords(req, cv)[0] == gap.MATCHED, req
+    assert gap.judge_by_keywords("Carta de condução", "Carga e descarga")[0] == gap.MISSING
+
+
+def test_misspelled_degree_still_gets_no_course():
+    import gap
+    assert gap.courses_for("Lisenciatura em Gestão", gap.load_courses()) == []
+
+
+def test_llm_is_told_to_correct_spelling():
+    import llm
+    assert "lisensiatura" in llm.BASE_RULES and "forma correcta" in llm.BASE_RULES

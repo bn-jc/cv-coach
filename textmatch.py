@@ -1,13 +1,21 @@
-"""Forgiving matching for short typed commands ("ok", "menu", "sim", ...).
+"""Forgiving matching for what students type.
 
 Students type on phones: accents get dropped, punctuation added, letters
-doubled ("siim", "okk") or swapped ("mneu"). Free-text answers go to the LLM,
-which copes with that; this module only decides whether a whole message is
-one of the bot's commands.
+doubled ("siim", "okk") or swapped ("mneu"), and words spelled the way they
+sound ("lisensiatura" for "licenciatura", "ezel" for "excel"). Free-text
+answers go to the LLM, which copes with that. This module decides whether a
+whole message is one of the bot's commands (Vocab), and whether two words are
+the same word misspelled (same_word), for the keyword judge in gap.py.
 """
 import re
+import unicodedata
 
-from gap import normalize
+
+def normalize(text):
+    """Lowercase, no accents, punctuation turned into spaces (keeps + and #)."""
+    text = unicodedata.normalize("NFKD", text.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9+#]+", " ", text).strip()
 
 
 def norm(text):
@@ -62,3 +70,43 @@ class Vocab:
             if abs(len(n) - len(p)) <= k and osa(n, p) <= k:
                 return True
         return False
+
+
+# Portuguese spellings that sound the same, in the order they are applied.
+_SOUNDS = [
+    (r"ch", "x"), (r"lh", "li"), (r"nh", "ni"),
+    (r"qu(?=[ei])", "k"), (r"gu(?=[ei])", "g"),
+    (r"sc(?=[ei])", "s"), (r"c(?=[ei])", "s"), (r"c", "k"), (r"q", "k"),
+    (r"g(?=[ei])", "j"), (r"z", "s"), (r"x", "s"), (r"h", ""),
+    (r"y", "i"), (r"w", "u"), (r"m(?=[^aeiou]|$)", "n"),
+]
+
+
+def sound_key(word):
+    """How a Portuguese word sounds: 'licenciatura' and 'lisensiatura' both give
+    'lisensiatura'; 'excel' and 'ezel' both give 'esel'."""
+    w = (word or "").lower().replace("ç", "s")      # ç is always /s/; keep it apart from c
+    w = normalize(w).replace(" ", "")
+    for pattern, sound in _SOUNDS:
+        w = re.sub(pattern, sound, w)
+    return re.sub(r"([a-z])\1+", r"\1", w)          # "ss" -> "s"
+
+
+def _singular(key):
+    return key[:-1] if len(key) > 4 and key.endswith("s") else key
+
+
+def same_word(a, b):
+    """True when b is a (mis)spelling of a: the same sound (plural or not), or
+    a slip on a long word. Stricter than commands: 'carta' is not 'carga'.
+    Words under 4 letters must match exactly."""
+    a, b = normalize(a), normalize(b)
+    if a == b:
+        return True
+    if len(a) < 4 or len(b) < 4:
+        return False
+    ka, kb = _singular(sound_key(a)), _singular(sound_key(b))
+    if ka == kb:
+        return True
+    k = 0 if len(ka) < 7 else 1 if len(ka) < 12 else 2
+    return k > 0 and abs(len(ka) - len(kb)) <= k and osa(ka, kb) <= k

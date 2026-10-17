@@ -6,8 +6,9 @@ the report says so instead of suggesting something else.
 import json
 import logging
 import re
-import unicodedata
 from pathlib import Path
+
+from textmatch import normalize, same_word  # noqa: F401 (normalize is used by llm.py too)
 
 log = logging.getLogger("cv_coach.gap")
 
@@ -26,10 +27,6 @@ the and or of in on with for to at least years year experience knowledge skills
 skill good ability level working preferred required plus
 """.split())
 
-def normalize(text):
-    text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9+#]+", " ", text).strip()
 
 
 def keywords(text):
@@ -51,13 +48,20 @@ def load_courses(path=COURSES_PATH):
         return json.load(f)
 
 
+def _in_text(word_norm, text_norm, text_words):
+    """The word is in the text, exactly or misspelled ('lisensiatura')."""
+    return _has_phrase(text_norm, word_norm) or any(same_word(word_norm, w) for w in text_words)
+
+
 def judge_by_keywords(requirement, cv_text):
-    """Rule-based judge: share of the requirement's keywords found in the CV."""
+    """Rule-based judge: share of the requirement's keywords found in the CV.
+    Misspelled words count ('Lisensiatura' in the CV matches 'Licenciatura')."""
     cv_norm = normalize(cv_text)
+    cv_words = set(cv_norm.split())
     words = keywords(requirement)
     if not words:
         return MISSING, ""
-    missing = [orig for norm, orig in words if not _has_phrase(cv_norm, norm)]
+    missing = [orig for norm, orig in words if not _in_text(norm, cv_norm, cv_words)]
     if not missing:
         return MATCHED, ""
     if len(missing) < len(words):
@@ -78,12 +82,17 @@ NO_COURSE_WORDS = {"licenciatura", "licenciado", "licenciada", "bacharelato", "b
                    "mestrado", "doutoramento", "grau", "carta", "degree", "bachelor", "master"}
 
 
+def _needs_no_course(req_norm):
+    """A degree or licence, even misspelled ('lisenciatura')."""
+    return any(same_word(n, w) for w in req_norm.split() for n in NO_COURSE_WORDS)
+
+
 def courses_for(requirement, catalogue, limit=MAX_COURSES_PER_GAP):
     """Courses whose skill tags appear in the requirement text, best first.
     Among equally preferred courses, the one with the longest matching tag wins
     ("Excel avançado" picks an advanced Excel course over a basic one)."""
     req_norm = normalize(requirement)
-    if NO_COURSE_WORDS & set(req_norm.split()):
+    if _needs_no_course(req_norm):
         return []
     hits = []
     for c in catalogue:
@@ -136,7 +145,7 @@ def analyse(requirements, cv_text, catalogue, judge=None):
             # Catalogue-only rule: drop any id the model made up.
             courses = [cid for cid in res.get("course_ids", []) if cid in known_ids]
             courses = courses[:MAX_COURSES_PER_GAP]
-            if NO_COURSE_WORDS & set(normalize(req).split()):
+            if _needs_no_course(normalize(req)):
                 courses = []
             if not courses:
                 courses = courses_for(req, catalogue)

@@ -44,7 +44,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   "Olá! Sou a *Lena*." Set `BRAND_NAME` only for a separate site name
   ("MeuCV" gives "…Sou a *Lena*, do MeuCV."). Lena is short for Madalena. The
   link-preview image `static/og.png` has the name drawn in it.
-- `textmatch.py` — forgiving matching for typed commands (see below).
+- `textmatch.py` — forgiving matching for typed commands and misspelled words (see below).
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
 
 ## Usage stats
@@ -177,6 +177,15 @@ like "obrigado" or "sim" are kept as the student's answer.
 The CV safeguard against invented employers accepts a close spelling, so a
 student's "vodacon" corrected to "Vodacom" by the model is kept, while an
 employer the student never mentioned is still removed.
+
+Misspelled words: the LLM is told that students may write "lisensiatura",
+"contabelidade" or "ezel", to understand them and always write the correct
+form without changing facts. The keyword judge (used when the LLM is
+unavailable) compares words by how they sound in Portuguese
+(`textmatch.sound_key`: s/c/ç/ss/z/x, ch/x, qu/k, silent h, plurals), plus
+one slip on words of 7+ letters and two on 12+. Short words must sound the
+same, so "carta" never matches "carga". A misspelled degree
+("lisenciatura") still gets no course.
 
 ## Sharing the link
 

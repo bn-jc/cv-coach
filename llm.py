@@ -28,7 +28,11 @@ BASE_RULES = (
     "Escreve em português de Moçambique, claro e simples. "
     "REGRA ABSOLUTA: nunca inventes experiência, datas, empregadores, escolas, "
     "cursos, certificados ou números. Usa só o que o utilizador escreveu. "
-    "Se faltar informação, omite-a em vez de a inventar."
+    "Se faltar informação, omite-a em vez de a inventar. "
+    "O utilizador pode escrever com erros de ortografia ou sem acentos "
+    "(ex.: 'lisensiatura', 'contabelidade', 'ezel', 'ingles'): percebe o que quis dizer "
+    "e escreve sempre a forma correcta, sem mudar os factos. Nomes de empresas e "
+    "escolas: corrige só erros evidentes (ex.: 'vodacon' -> 'Vodacom')."
 )
 
 
