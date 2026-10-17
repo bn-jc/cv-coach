@@ -1,0 +1,296 @@
+"""Forgiving command matching, quick-reply buttons, and the website's extras
+(short menu, folded draft, retry, link preview). The LLM is always mocked."""
+import pytest
+from fastapi.testclient import TestClient
+
+import flow
+import llm
+import pdf
+import web
+from textmatch import Vocab, norm, osa
+
+ANSWERS = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade, UEM, 2019-2023",
+           "Estágio de auditoria na KPMG Moçambique, 2023", "Excel, Primavera", "Português"]
+AD = ("Procuramos Contabilista Júnior em Maputo. Requisitos: Licenciatura em "
+      "Contabilidade, Excel avançado, Python e SQL.")
+
+
+@pytest.fixture(autouse=True)
+def fake_pdf(monkeypatch):
+    monkeypatch.setattr(pdf, "render_pdf", lambda cv, layout=pdf.DEFAULT_LAYOUT: b"%PDF-fake")
+
+
+def run(messages, state=None):
+    replies = []
+    for m in messages:
+        state, replies = flow.handle(state, m)
+    return state, replies
+
+
+def texts(replies):
+    return [r for r in replies if r["type"] == "text"]
+
+
+def last_buttons(replies):
+    return [b["label"] for b in texts(replies)[-1].get("buttons", [])]
+
+
+@pytest.fixture
+def review(fake_llm):
+    state, _ = run(["oi", "1"] + ANSWERS)
+    assert state["step"] == "cv_review"
+    return state
+
+
+# ---------- textmatch ----------
+
+@pytest.mark.parametrize("raw,expected", [
+    ("Olá!", "ola"), ("OK!!", "ok"), ("siim", "sim"), ("1.", "1"), ("1)", "1"),
+    ("Opção 1", "opcao 1"), ("Tá bom", "ta bom"), ("  MENU  ", "menu"),
+])
+def test_norm(raw, expected):
+    assert norm(raw) == expected
+
+
+def test_osa_counts_a_swap_as_one():
+    assert osa("mneu", "menu") == 1
+    assert osa("vodacon", "vodacom") == 1
+    assert osa("abc", "abc") == 0
+
+
+def test_vocab_typos_only_on_long_enough_words():
+    v = Vocab("ok", "menu")
+    assert "mneu" in v and "Menu!" in v
+    assert "ko" not in v              # 2-letter words must match exactly
+    d = Vocab("apagar", "apagar os meus dados", fuzzy_min=10)
+    assert "pagar" not in d           # short phrase: exact only
+    assert "apagar os meus dado" in d
+
+
+# ---------- menu ----------
+
+@pytest.mark.parametrize("msg", ["1", "1.", "1)", "um", "Criar CV", "criar curriculo", "1 Criar CV", "opção 1"])
+def test_menu_option_one_variants(fake_llm, msg):
+    state, replies = run(["oi", msg])
+    assert state["step"] == "cv_q"
+
+
+@pytest.mark.parametrize("msg", ["menu", "Menu!", "mneu", "MENU", "voltar", "Olá!", "ola", "bom dia!", "Boa tarde"])
+def test_menu_and_greeting_variants(fake_llm, msg):
+    state, _ = run(["oi", "1", "Ana"])
+    state, replies = flow.handle(state, msg)
+    assert state["step"] == "menu"
+    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Carta", "Entrevista"]
+
+
+@pytest.mark.parametrize("msg", ["obrigado", "Obrigada!", "obg", "valeu", "Kanimambo"])
+def test_thanks_gets_a_friendly_reply(fake_llm, msg):
+    state, replies = run(["oi", msg])
+    assert "De nada" in texts(replies)[0]["body"]
+    assert state["step"] == "menu"
+
+
+def test_unknown_menu_choice_still_says_so(fake_llm):
+    state, replies = run(["oi", "xyz"])
+    assert "Não percebi" in texts(replies)[0]["body"]
+
+
+# ---------- reviewing the draft ----------
+
+@pytest.mark.parametrize("msg", ["ok", "OK!", "okay", "okey", "okk", "tá bom", "Está bem", "blz",
+                                 "beleza", "Sim", "ss", "ya", "certo"])
+def test_ok_variants_never_trigger_an_edit(fake_llm, review, msg):
+    calls = fake_llm.count(llm.CV_SCHEMA)
+    state, replies = flow.handle(review, msg)
+    assert state["step"] == "cv_layout"          # asked for the layout, i.e. treated as OK
+    assert fake_llm.count(llm.CV_SCHEMA) == calls
+
+
+def test_thanks_during_review_is_not_an_edit(fake_llm, review):
+    calls = fake_llm.count(llm.CV_SCHEMA)
+    state, _ = flow.handle(review, "obrigado")
+    assert fake_llm.count(llm.CV_SCHEMA) == calls
+    assert state["cv"] == review["cv"]
+
+
+def test_real_edit_requests_still_work(fake_llm, review):
+    state, replies = flow.handle(review, "mais curto")
+    assert "Revisto: mais curto" in texts(replies)[0]["body"]
+
+
+@pytest.mark.parametrize("msg,layout", [
+    ("clasico", "classico"), ("Moderno!", "moderno"), ("compato", "compacto"),
+    ("dois", "moderno"), ("2.", "moderno"), ("três", "compacto"),
+])
+def test_layout_variants(fake_llm, review, msg, layout):
+    state, _ = run(["ok", msg], review)
+    assert state["layout"] == layout
+
+
+# ---------- deleting data ----------
+
+@pytest.mark.parametrize("msg", ["apagar os meus dados", "Apagar os meus dados.", "apaga os meus dados",
+                                 "apagar os meus dado", "apagar tudo", "eliminar os meus dados"])
+def test_delete_command_variants(fake_llm, msg):
+    state, _ = run(["oi", msg])
+    assert state["step"] == "confirm_delete"
+
+
+def test_short_lookalike_is_not_delete(fake_llm):
+    state, _ = run(["oi", "pagar"])
+    assert state["step"] == "menu"
+
+
+@pytest.mark.parametrize("msg", ["SIM", "Sim!", "siim", "s", "ya"])
+def test_delete_confirmation_variants(fake_llm, msg):
+    state, _ = run(["oi", "apagar os meus dados", msg])
+    assert state is None
+
+
+@pytest.mark.parametrize("msg", ["não", "nao", "menu", "Cancelar"])
+def test_anything_else_cancels_delete(fake_llm, msg):
+    state, _ = run(["oi", "apagar os meus dados", msg])
+    assert state is not None and state["step"] == "menu"
+
+
+# ---------- free-text steps keep the student's words ----------
+
+def test_command_words_are_answers_inside_the_cv_questions(fake_llm):
+    state, _ = run(["oi", "1", "Ana", "84 1", "obrigado"])
+    assert state["answers"]["formacao"] == "obrigado"
+    assert state["step"] == "cv_q"
+
+
+def test_sim_is_an_interview_answer(fake_llm):
+    state, _ = run(["oi", "4"])
+    calls = len(fake_llm.calls)
+    state, replies = flow.handle(state, "Sim")
+    assert len(fake_llm.calls) == calls + 1     # sent for feedback
+    assert state["iq"] == 1
+
+
+@pytest.mark.parametrize("msg", ["mesma", "Mesma!", "a mesma", "mesma vaga"])
+def test_same_ad_variants(fake_llm, review, msg):
+    fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "course_ids": []}
+                                   for r in ["a", "b", "c", "d"]]
+    state, _ = run(["menu", "2", AD, "3"], review)
+    state, replies = flow.handle(state, msg)
+    assert texts(replies)[0]["body"] == "Texto gerado."
+
+
+# ---------- buttons ----------
+
+def test_menu_buttons_send_the_option_numbers(fake_llm):
+    state, replies = run(["oi"])
+    menu = texts(replies)[0]
+    assert menu["body"] == flow.MENU and menu["web_body"] == flow.MENU_WEB
+    assert [flow._menu_option(b["send"]) for b in menu["buttons"]] == ["1", "2", "3", "4"]
+
+
+def test_buttons_through_the_whole_cv(fake_llm):
+    state, replies = run(["oi", "1", "Ana", "84 1", "Lic"])
+    assert last_buttons(replies) == ["Nenhuma"]                        # question 4
+    state, replies = run(["nenhuma", "Excel"], state)
+    assert last_buttons(replies) == ["Nenhum"]                         # question 6
+    state, replies = flow.handle(state, "nenhum")
+    draft, prompt = texts(replies)[0], texts(replies)[1]
+    assert draft.get("fold") is True and "fold" not in prompt
+    assert last_buttons(replies) == ["OK", "Mais curto", "Mais formal"]
+    state, replies = flow.handle(state, "ok")
+    assert last_buttons(replies) == ["Clássico", "Moderno", "Compacto"]
+    state, replies = flow.handle(state, "2")
+    assert last_buttons(replies) == ["Mudar modelo", "Comparar com vaga", "Menu"]
+
+
+def test_interview_has_a_stop_button(fake_llm):
+    state, replies = run(["oi", "4"])
+    stop = texts(replies)[0]["buttons"][0]
+    assert stop["label"] == "Parar treino"
+    state, _ = flow.handle(state, stop["send"])
+    assert state["step"] == "menu"
+
+
+def test_delete_buttons(fake_llm):
+    state, replies = run(["oi", "apagar os meus dados"])
+    assert last_buttons(replies) == ["Sim, apagar", "Cancelar"]
+    state, replies = flow.handle(state, "sim")
+    assert last_buttons(replies) == ["Começar"]
+
+
+def test_llm_error_offers_retry_and_menu(fake_llm):
+    state, _ = run(["oi", "1"] + ANSWERS[:-1])
+    fake_llm.fail = True
+    state, replies = flow.handle(state, ANSWERS[-1])
+    err = texts(replies)[0]
+    assert err["body"] == flow.ERROR_MSG and err["retry"] is True
+    assert last_buttons(replies) == ["Menu"]
+
+
+# ---------- employer spelling ----------
+
+def _cv_with(org):
+    return {"name": "J", "contact": "", "summary": "", "skills": [], "languages": [], "extras": [],
+            "education": [], "experience": [{"title": "Vendedor", "org": org, "dates": "", "details": []}]}
+
+
+@pytest.mark.parametrize("source,org,kept", [
+    ("trabalhei na vodacon", "Vodacom", True),       # model fixed the student's typo
+    ("estagio no bcii", "BCI", True),
+    ("trabalhei na kpmg", "KPMG Moçambique", True),
+    ("trabalhei na vodacom", "Deloitte", False),     # invented employer still removed
+    ("trabalhei na movitel", "Mcel", False),
+])
+def test_grounding_tolerates_spelling_fixes_only(source, org, kept):
+    assert bool(llm.ground_cv(_cv_with(org), source)["experience"]) is kept
+
+
+# ---------- website ----------
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, fake_llm):
+    import db
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    monkeypatch.setattr(web, "limiter", web.RateLimiter())
+    import app
+    return TestClient(app.app, base_url="https://cv.example.org")
+
+
+def test_web_gets_short_menu_and_buttons(client):
+    replies = client.post("/api/message", json={"text": "oi"}).json()["replies"]
+    assert replies[0]["body"] == flow.MENU_WEB
+    assert [b["send"] for b in replies[0]["buttons"]] == ["1", "2", "3", "4"]
+
+
+def test_web_marks_the_draft_as_foldable(client):
+    for m in ["oi", "1"] + ANSWERS[:-1]:
+        client.post("/api/message", json={"text": m})
+    replies = client.post("/api/message", json={"text": ANSWERS[-1]}).json()["replies"]
+    assert replies[0]["fold"] is True and "fold" not in replies[1]
+
+
+def test_web_error_offers_retry(client, fake_llm):
+    for m in ["oi", "1"] + ANSWERS[:-1]:
+        client.post("/api/message", json={"text": m})
+    fake_llm.fail = True
+    replies = client.post("/api/message", json={"text": ANSWERS[-1]}).json()["replies"]
+    assert replies[0]["retry"] is True
+    fake_llm.fail = False   # the same message works on retry: the answer wasn't lost
+    replies = client.post("/api/message", json={"text": ANSWERS[-1]}).json()["replies"]
+    assert replies[0].get("fold") is True
+
+
+def test_rate_limited_first_visit_keeps_its_session(client, monkeypatch):
+    monkeypatch.setattr(web, "RATE_IP_PER_MIN", 0)
+    r = client.post("/api/message", json={"text": "oi"})
+    assert r.status_code == 429 and r.json()["replies"][0]["retry"] is True
+    assert web.COOKIE in r.headers.get("set-cookie", "")
+
+
+def test_link_preview_tags_use_the_public_address(client):
+    html = client.get("/").text
+    assert '<meta property="og:image" content="https://cv.example.org/static/og.png">' in html
+    assert '<meta property="og:url" content="https://cv.example.org/">' in html
+    assert "__BASE_URL__" not in html
+    img = client.get("/static/og.png")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+    assert len(img.content) < 300_000   # WhatsApp skips large preview images

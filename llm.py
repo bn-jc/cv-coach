@@ -13,6 +13,7 @@ import re
 import anthropic
 
 from gap import normalize
+from textmatch import allowed_typos, norm, osa
 
 MODEL = os.getenv("CV_COACH_MODEL", "claude-opus-5-5")
 
@@ -107,11 +108,22 @@ def ground_cv(cv, source):
     """Remove what the model may have invented: employers or schools the user
     never mentioned, and dates or numbers that are not in the user's text."""
     src_norm = normalize(source)
+    src_words = set(norm(source).split())  # doubled letters collapsed: "bcii" -> "bci"
     src_nums = _numbers(source)
+
+    def seen(word):
+        # Exact, or a close spelling the model corrected ("vodacon" -> "vodacom").
+        if re.search(rf"\b{re.escape(word)}\b", src_norm):
+            return True
+        word = norm(word)
+        if word in src_words:
+            return True
+        k = allowed_typos(word)
+        return k > 0 and any(abs(len(w) - len(word)) <= k and osa(w, word) <= k for w in src_words)
 
     def known(org):
         words = [w for w in normalize(org).split() if len(w) > 2]
-        return not words or any(re.search(rf"\b{re.escape(w)}\b", src_norm) for w in words)
+        return not words or any(seen(w) for w in words)
 
     def clean(line):
         return line if _numbers(line) <= src_nums else ""

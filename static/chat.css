@@ -120,3 +120,15 @@ textarea {
   .app { border: 0; }
   .msg { max-width: 92%; }
 }
+
+/* Long messages (the CV draft) start folded */
+.folded .fold-body {
+  max-height: 15em; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+.fold-toggle {
+  margin-top: 6px; padding: 4px 0; border: 0; background: none;
+  color: var(--brand); font-weight: 600; font-size: 14px;
+}
+.chip-retry { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
