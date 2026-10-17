@@ -29,8 +29,8 @@ class FakeLLM:
         self.judge = None   # optional: function(user_prompt) -> results list
         self.fail = False
 
-    def __call__(self, system, user, schema=None, max_tokens=4000):
-        self.calls.append({"system": system, "user": user, "schema": schema})
+    def __call__(self, system, user, schema=None, max_tokens=4000, kind="other"):
+        self.calls.append({"system": system, "user": user, "schema": schema, "kind": kind})
         if self.fail:
             raise llm.LLMError("boom")
         if schema is llm.CV_SCHEMA:

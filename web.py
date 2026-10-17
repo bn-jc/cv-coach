@@ -152,7 +152,10 @@ def page(request: Request):
     # Link previews (WhatsApp, Facebook) need absolute URLs. Behind Coolify's
     # proxy, uvicorn's --proxy-headers makes base_url the public https address.
     base = str(request.base_url).rstrip("/")
-    return HTMLResponse(_PAGE.replace("__BASE_URL__", base))
+    import app  # late import: app imports this module
+    days = app.RETENTION_DAYS
+    note = f" e apagamo-lo após {days} dias sem uso" if days > 0 else ""
+    return HTMLResponse(_PAGE.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note))
 
 
 @router.post("/api/message")

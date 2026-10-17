@@ -1,10 +1,12 @@
 """SQLite storage. Users are stored under a pseudonymous key, never the phone number."""
+import glob
 import hashlib
 import hmac
 import json
 import os
 import sqlite3
 import time
+from datetime import datetime, timedelta, timezone
 
 DB_PATH = os.getenv("DB_PATH", "state.db")
 _SALT = os.getenv("USER_KEY_SALT", "dev-salt-change-me").encode()
@@ -31,6 +33,18 @@ def connect(path=None):
     if "channel" not in cols:  # databases created before the web chat
         conn.execute("ALTER TABLE events ADD COLUMN channel TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS events_ts ON events(ts)")
+    # One row per LLM call. No user key: only totals are needed.
+    conn.execute("""CREATE TABLE IF NOT EXISTS llm_usage (
+        id INTEGER PRIMARY KEY,
+        ts REAL NOT NULL,
+        kind TEXT NOT NULL,
+        model TEXT,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL,
+        error TEXT,
+        ms INTEGER,
+        channel TEXT)""")
     conn.execute("""CREATE TABLE IF NOT EXISTS seen_messages (
         msg_id TEXT PRIMARY KEY,
         ts REAL NOT NULL)""")
@@ -65,8 +79,98 @@ def log_event(conn, key, event, ts=None, channel=None):
     conn.commit()
 
 
+def log_usage(conn, records, channel=None, ts=None):
+    """Store llm.track_usage() records."""
+    now = ts or time.time()
+    conn.executemany(
+        "INSERT INTO llm_usage(ts, kind, model, input_tokens, output_tokens, cost_usd, error, ms, channel) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        [(now, r["kind"], r.get("model"), r.get("input_tokens", 0), r.get("output_tokens", 0),
+          r.get("cost_usd"), r.get("error"), r.get("ms"), channel) for r in records])
+    conn.commit()
+
+
+# ---------- housekeeping ----------
+
+def purge_inactive(conn, days, now=None):
+    """Delete users with no activity for `days` days, the same way as
+    'apagar os meus dados'. Returns how many were deleted."""
+    if days <= 0:
+        return 0
+    cutoff = (now or time.time()) - days * 86400
+    keys = [r["user_key"] for r in conn.execute("SELECT user_key FROM users WHERE updated_at < ?", (cutoff,))]
+    for key in keys:
+        delete_user(conn, key)
+        log_event(conn, None, "data_expired")
+    return len(keys)
+
+
+MAPUTO = timezone(timedelta(hours=2))
+
+
+def backup(conn, directory, keep=7, now=None):
+    """Write today's copy of the database (once per Maputo day) and keep the
+    newest `keep` copies. Returns the new file's path, or None."""
+    if keep <= 0:
+        return None
+    os.makedirs(directory, exist_ok=True)
+    day = datetime.fromtimestamp(now or time.time(), MAPUTO).strftime("%Y-%m-%d")
+    path = os.path.join(directory, f"state-{day}.db")
+    created = None
+    if not os.path.exists(path):
+        tmp = path + ".tmp"
+        dest = sqlite3.connect(tmp)
+        try:
+            conn.backup(dest)
+        finally:
+            dest.close()
+        os.replace(tmp, path)  # never leave a half-written backup behind
+        created = path
+    for old in sorted(glob.glob(os.path.join(directory, "state-*.db")))[:-keep]:
+        os.remove(old)
+    return created
+
+
 # Dates are counted in Maputo time (UTC+2, no daylight saving).
 _DAY = "date(ts, 'unixepoch', '+2 hours')"
+
+
+def _llm_stats(conn, days, now, cvs_completed, gap_reports):
+    one = lambda sql, *a: conn.execute(sql, a).fetchone()  # noqa: E731
+    t = one("""SELECT COUNT(*) AS calls, SUM(error IS NOT NULL) AS errors,
+                      COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                      COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                      COALESCE(SUM(cost_usd), 0) AS cost_usd, AVG(ms) AS avg_ms
+               FROM llm_usage""")
+    by_kind = {r["kind"]: {"calls": r["calls"], "errors": r["errors"],
+                           "avg_input_tokens": round(r["avg_in"] or 0),
+                           "avg_output_tokens": round(r["avg_out"] or 0),
+                           "avg_seconds": round((r["avg_ms"] or 0) / 1000, 1),
+                           "cost_usd": round(r["cost"] or 0, 4)}
+               for r in conn.execute("""
+                   SELECT kind, COUNT(*) AS calls, SUM(error IS NOT NULL) AS errors,
+                          AVG(input_tokens) AS avg_in, AVG(output_tokens) AS avg_out,
+                          AVG(ms) AS avg_ms, SUM(cost_usd) AS cost
+                   FROM llm_usage GROUP BY kind ORDER BY kind""")}
+    by_model = {r["model"]: r["calls"] for r in conn.execute(
+        "SELECT COALESCE(model, 'unknown') AS model, COUNT(*) AS calls FROM llm_usage GROUP BY model")}
+    daily = [{"date": r["date"], "calls": r["calls"], "errors": r["errors"],
+              "tokens": r["tokens"], "cost_usd": round(r["cost"] or 0, 4)}
+             for r in conn.execute(f"""
+                 SELECT {_DAY} AS date, COUNT(*) AS calls, SUM(error IS NOT NULL) AS errors,
+                        SUM(input_tokens + output_tokens) AS tokens, SUM(cost_usd) AS cost
+                 FROM llm_usage WHERE ts >= ? GROUP BY date ORDER BY date""", (now - days * 86400,))]
+    cost = t["cost_usd"]
+    return {
+        "calls": t["calls"], "errors": t["errors"] or 0,
+        "input_tokens": t["input_tokens"], "output_tokens": t["output_tokens"],
+        "estimated_cost_usd": round(cost, 4),
+        "avg_seconds_per_call": round((t["avg_ms"] or 0) / 1000, 1),
+        # Rough unit costs: all LLM spend divided by CVs (or gap reports) produced.
+        "cost_per_cv_usd": round(cost / cvs_completed, 4) if cvs_completed else None,
+        "cost_per_gap_report_usd": round(cost / gap_reports, 4) if gap_reports else None,
+        "by_kind": by_kind, "by_model": by_model, "daily": daily,
+    }
 
 
 def stats(conn, days=30):
@@ -106,6 +210,9 @@ def stats(conn, days=30):
         "by_channel": by_channel,
         # Which CV layout people pick (event names look like 'layout_moderno').
         "layouts": {k[len("layout_"):]: v for k, v in totals.items() if k.startswith("layout_")},
+        "llm": _llm_stats(conn, days, now, totals.get("cv_completed", 0), totals.get("gap_report", 0)),
+        "errors": {"llm": totals.get("llm_error", 0), "server": totals.get("server_error", 0)},
+        "data_expired": totals.get("data_expired", 0),
     }
 
 

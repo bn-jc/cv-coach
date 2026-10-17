@@ -6,9 +6,12 @@ so tests can replace that one function.
 Rule for every prompt: never invent experience, dates, employers, schools or
 certificates. If the user did not give it, leave it out.
 """
+import contextvars
 import json
 import os
 import re
+import time
+from contextlib import contextmanager
 
 import anthropic
 
@@ -39,11 +42,62 @@ def _get_client():
     return _client
 
 
-def _call(system, user, schema=None, max_tokens=4000):
-    """One model call. Returns parsed JSON if `schema` is given, else text."""
+# US$ per million tokens (input, output), from Anthropic's price list. Used
+# only for the cost estimate in /stats; check current prices when you change
+# CV_COACH_MODEL. Thinking tokens are billed as output and are included.
+PRICES = {
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-opus-4-8": (5.00, 25.00),  # possible server-side fallback model
+    "claude-sonnet-5": (2.00, 10.00),
+}
+
+# Usage records for the current request. app.process() collects them with
+# track_usage() and stores them; outside that, nothing is recorded.
+_usage = contextvars.ContextVar("llm_usage", default=None)
+
+
+@contextmanager
+def track_usage():
+    records = []
+    token = _usage.set(records)
+    try:
+        yield records
+    finally:
+        _usage.reset(token)
+
+
+def estimate_cost(model, input_tokens, output_tokens):
+    price = PRICES.get(model)
+    if not price:
+        return None
+    return (input_tokens * price[0] + output_tokens * price[1]) / 1_000_000
+
+
+def _record(kind, started, resp=None, error=None):
+    records = _usage.get()
+    if records is None:
+        return
+    usage = getattr(resp, "usage", None)
+    model = getattr(resp, "model", None) or MODEL
+    tokens_in = (getattr(usage, "input_tokens", 0) or 0) if usage else 0
+    tokens_out = (getattr(usage, "output_tokens", 0) or 0) if usage else 0
+    records.append({
+        "kind": kind, "model": model, "error": error,
+        "input_tokens": tokens_in, "output_tokens": tokens_out,
+        "cost_usd": estimate_cost(model, tokens_in, tokens_out) if usage else None,
+        "ms": int((time.monotonic() - started) * 1000),
+    })
+
+
+def _call(system, user, schema=None, max_tokens=4000, kind="other"):
+    """One model call. Returns parsed JSON if `schema` is given, else text.
+    `kind` names the step (e.g. 'draft_cv') for the usage numbers in /stats."""
     output_config = {"effort": "low"}
     if schema:
         output_config["format"] = {"type": "json_schema", "schema": schema}
+    started = time.monotonic()
     try:
         resp = _get_client().beta.messages.create(
             model=MODEL,
@@ -56,16 +110,22 @@ def _call(system, user, schema=None, max_tokens=4000):
             fallbacks="default",
         )
     except anthropic.APIError as e:
+        _record(kind, started, error=type(e).__name__)
         raise LLMError(str(e)) from e
     if resp.stop_reason == "refusal":
+        _record(kind, started, resp, error="refusal")
         raise LLMError("refusal")
     text = "".join(b.text for b in resp.content if b.type == "text").strip()
     if not schema:
+        _record(kind, started, resp)
         return text
     try:
-        return json.loads(text)
+        parsed = json.loads(text)
     except json.JSONDecodeError as e:
+        _record(kind, started, resp, error="invalid_json")
         raise LLMError("invalid JSON from model") from e
+    _record(kind, started, resp)
+    return parsed
 
 
 # ---------- CV ----------
@@ -157,7 +217,7 @@ def draft_cv(answers):
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio."
     )
-    return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA), facts)
+    return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=()):
@@ -173,7 +233,7 @@ def revise_cv(cv, instruction, answers, earlier_edits=()):
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
-    return ground_cv(_call(system, user, CV_SCHEMA), facts + "\n" + instruction)
+    return ground_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
 
 
 # ---------- Job ad ----------
@@ -195,7 +255,7 @@ def extract_requirements(job_ad):
         "experiência, línguas, carta de condução, etc.). Cada requisito curto "
         "(máx. 8 palavras), em português. No máximo 12 requisitos."
     )
-    return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000)
+    return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000, kind="extract_requirements")
 
 
 JUDGE_SCHEMA = {
@@ -238,7 +298,7 @@ def judge_requirements(requirements, cv_text, catalogue):
         "Devolve os resultados pela mesma ordem dos requisitos."
     )
     user = f"Requisitos:\n{reqs}\n\nCV:\n{cv_text}\n\nCursos disponíveis:\n{courses}"
-    return _call(system, user, JUDGE_SCHEMA, max_tokens=3000)["results"]
+    return _call(system, user, JUDGE_SCHEMA, max_tokens=3000, kind="judge_requirements")["results"]
 
 
 # ---------- Cover letter ----------
@@ -248,7 +308,7 @@ def cover_letter(cv_text, job_ad):
         " Escreve uma carta de apresentação curta (máx. 180 palavras) para a vaga, "
         "baseada só no CV. Sem cabeçalho de morada. Termina com o nome do candidato."
     )
-    return _call(system, f"CV:\n{cv_text}\n\nVaga:\n{job_ad}", max_tokens=2000)
+    return _call(system, f"CV:\n{cv_text}\n\nVaga:\n{job_ad}", max_tokens=2000, kind="cover_letter")
 
 
 # ---------- Mock interview ----------
@@ -266,7 +326,7 @@ def interview_questions(context):
         " Cria 3 perguntas de entrevista de emprego, curtas, típicas em Moçambique, "
         "adequadas ao contexto dado."
     )
-    out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000)
+    out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000, kind="interview_questions")
     return out["questions"][:3]
 
 
@@ -275,4 +335,4 @@ def interview_feedback(question, answer):
         " Dá feedback a uma resposta de entrevista em no máximo 3 frases: "
         "um ponto forte, uma melhoria e um exemplo de frase melhor."
     )
-    return _call(system, f"Pergunta: {question}\nResposta: {answer}", max_tokens=800)
+    return _call(system, f"Pergunta: {question}\nResposta: {answer}", max_tokens=800, kind="interview_feedback")
