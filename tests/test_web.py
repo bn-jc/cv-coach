@@ -48,7 +48,7 @@ def test_page_is_served_with_strict_csp(app_db):
     app, _ = app_db
     r = client(app).get("/")
     assert r.status_code == 200
-    assert "<h1>MeuCV</h1>" in r.text and "CV Coach" not in r.text
+    assert "<h1>Lena</h1>" in r.text and "CV Coach" not in r.text
     csp = r.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
     assert client(app).get("/static/chat.js").status_code == 200

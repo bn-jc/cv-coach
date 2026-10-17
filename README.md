@@ -1,4 +1,4 @@
-# MeuCV (coach: Lena)
+# Lena — CV coach (lena.co.mz)
 
 *O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 
@@ -39,10 +39,11 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   shrinks its font a little to fit one page; if it still doesn't fit, the user
   is offered Compacto or "mais curto". `/stats` counts choices under `layouts`.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
-- `brand.py` — site name, coach name and tagline (`BRAND_NAME` "MeuCV",
-  `AGENT_NAME` "Lena", `AGENT_ARTICLE` "a", `BRAND_TAGLINE`). The greeting is
-  "Olá! Sou a *Lena*, do MeuCV." Lena is short for Madalena. The
-  link-preview image `static/og.png` has the names drawn in it.
+- `brand.py` — coach name and tagline (`AGENT_NAME` "Lena", `AGENT_ARTICLE`
+  "a", `BRAND_TAGLINE`). The product has the same name, so the greeting is
+  "Olá! Sou a *Lena*." Set `BRAND_NAME` only for a separate site name
+  ("MeuCV" gives "…Sou a *Lena*, do MeuCV."). Lena is short for Madalena. The
+  link-preview image `static/og.png` has the name drawn in it.
 - `textmatch.py` — forgiving matching for typed commands (see below).
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
 
