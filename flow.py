@@ -29,7 +29,8 @@ MENU = (
     "4 Simular entrevista\n"
     "Escreva *menu* para voltar aqui. Para apagar tudo: *apagar os meus dados*."
 )
-MENU_WEB = f"{brand.HELLO} O que quer fazer?"
+# The web page already says hello (static/chat.js), so its menu does not repeat it.
+MENU_WEB = "O que quer fazer?"
 
 CV_QUESTIONS = [
     ("nome", "1/6 Qual é o seu nome completo?"),

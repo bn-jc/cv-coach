@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
+import flow
 import pdf
 import web
 
@@ -48,7 +49,7 @@ def test_page_is_served_with_strict_csp(app_db):
     app, _ = app_db
     r = client(app).get("/")
     assert r.status_code == 200
-    assert "<h1>MeuCV</h1>" in r.text and "CV Coach" not in r.text
+    assert "<h1>Lena</h1>" in r.text and "CV Coach" not in r.text
     csp = r.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
     assert client(app).get("/static/chat.js").status_code == 200
@@ -83,7 +84,7 @@ def test_two_browsers_are_isolated(app_db):
     a, b = client(app), client(app)
     say(a, "oi")
     say(a, "1")
-    assert bodies(say(b, "Ana"))[0].startswith("Olá")   # b is not inside a's CV builder
+    assert bodies(say(b, "Ana"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
     assert bodies(say(a, "Ana"))[0].startswith("2/6")
 
 
