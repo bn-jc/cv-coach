@@ -1,4 +1,4 @@
-# Lena — CV coach (lena.co.mz)
+# Lena — CV coach
 
 *O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 

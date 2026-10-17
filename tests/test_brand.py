@@ -18,7 +18,7 @@ def client(tmp_path, monkeypatch, fake_llm):
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setattr(web, "limiter", web.RateLimiter())
     import app
-    return TestClient(app.app, base_url="https://lena.co.mz")
+    return TestClient(app.app, base_url="https://lena.vitana.rsvp")
 
 
 def test_default_name_and_tagline():
@@ -34,6 +34,9 @@ def test_page_shows_the_brand(client):
     assert '<span class="logo" aria-hidden="true">L</span>' in html
     assert '<meta property="og:title" content="Lena: O seu CV pronto e a vaga certa">' in html
     assert 'data-hello="Olá! Sou a *Lena*."' in html
+    # Link previews point at the address the page was served from.
+    assert '<meta property="og:url" content="https://lena.vitana.rsvp/">' in html
+    assert '<meta property="og:image" content="https://lena.vitana.rsvp/static/og.png">' in html
     assert "__" not in re.sub(r"<script.*?</script>", "", html, flags=re.S)   # every placeholder filled
 
 
