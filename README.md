@@ -133,6 +133,34 @@ The repo has a `Dockerfile`: Python 3.13 slim, plus the Pango and HarfBuzz
 libraries and Liberation fonts that the PDF needs. It runs as a non-root user
 and has a health check on `/health`.
 
+There are two ways to deploy; both use the same `Dockerfile`.
+
+**Option A: Docker Compose (simplest).** `docker-compose.yml` already has the
+volume, one replica, production settings and the list of variables.
+
+1. **New resource → Public/Private repository → Build pack: Docker Compose.**
+2. **Domain:** on the `lena` service, set e.g. `https://lena.vitana.rsvp:8000`
+   (the `:8000` tells Coolify the container port; visitors use plain https).
+3. **Environment Variables:** Coolify lists the variables from the file.
+   Fill `ANTHROPIC_API_KEY`, `WEB_SESSION_SECRET` and `USER_KEY_SALT` (the
+   deploy stops with a clear message if one is missing) and, if you want
+   usage numbers, `STATS_TOKEN`. Everything else has a sensible default.
+4. **Deploy**, then open `https://<your-domain>/health`.
+
+The volume `lena-data` holds `/data/state.db` and `/data/backups`, and
+survives redeploys. Don't delete it in Coolify unless you mean to erase all
+data.
+
+**Run it locally** with the same file:
+
+```bash
+cp .env.example .env    # fill in ANTHROPIC_API_KEY, WEB_SESSION_SECRET, USER_KEY_SALT
+docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+# http://localhost:8000  (local file adds the port and turns off Secure cookies)
+```
+
+**Option B: Dockerfile build pack**, setting each part by hand:
+
 1. **New resource → Public/Private repository → Build pack: Dockerfile.** Port `8000`.
 2. **Storage:** add a *Volume Mount* (named volume) at `/data`. The SQLite
    database lives at `/data/state.db`; without the volume every redeploy wipes

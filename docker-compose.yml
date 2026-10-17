@@ -1,0 +1,59 @@
+# Lena: one container (website chat, WhatsApp webhook, /stats) plus a volume
+# for the SQLite database and its daily backups.
+#
+# Coolify: New resource -> repository -> Build pack "Docker Compose". Set the
+# domain on the "lena" service (port 8000) and fill the variables below in the
+# Environment Variables tab. Variables marked ":?" are required.
+#
+# Local: cp .env.example .env, fill it in, then
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+# and open http://localhost:8000
+
+services:
+  lena:
+    build: .
+    restart: unless-stopped
+    # No published port: the reverse proxy (Coolify's Traefik) reaches it on
+    # the internal network. The app trusts the proxy's forwarded client IPs, so
+    # port 8000 must not be open to the internet. Local runs add a port in
+    # docker-compose.local.yml.
+    expose:
+      - "8000"
+    volumes:
+      - lena-data:/data
+    environment:
+      # Required secrets. Generate with: openssl rand -hex 32
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}
+      WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:?set WEB_SESSION_SECRET (keep it stable)}
+      USER_KEY_SALT: ${USER_KEY_SALT:?set USER_KEY_SALT (never change it after launch)}
+      # Optional: empty STATS_TOKEN turns /stats off
+      STATS_TOKEN: ${STATS_TOKEN:-}
+
+      # Names shown to students. BRAND_NAME only if the site has its own name.
+      AGENT_NAME: ${AGENT_NAME:-Lena}
+      AGENT_ARTICLE: ${AGENT_ARTICLE:-a}
+      BRAND_NAME: ${BRAND_NAME:-}
+      BRAND_TAGLINE: ${BRAND_TAGLINE:-O seu CV pronto e a vaga certa.}
+      CV_COACH_MODEL: ${CV_COACH_MODEL:-claude-opus-5-5}
+
+      # WhatsApp Cloud API (leave empty for a website-only pilot)
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+
+      # Production settings
+      DB_PATH: /data/state.db
+      BACKUP_DIR: /data/backups
+      ENABLE_CHAT: ${ENABLE_CHAT:-0}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      WEB_RATE_SESSION_PER_MIN: ${WEB_RATE_SESSION_PER_MIN:-20}
+      WEB_RATE_SESSION_PER_DAY: ${WEB_RATE_SESSION_PER_DAY:-200}
+      WEB_RATE_IP_PER_MIN: ${WEB_RATE_IP_PER_MIN:-60}
+      DATA_RETENTION_DAYS: ${DATA_RETENTION_DAYS:-60}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+
+volumes:
+  # Named volume, not a host folder: the app runs as uid 1000 and can't write
+  # to a root-owned host directory. Holds state.db and backups/.
+  lena-data:

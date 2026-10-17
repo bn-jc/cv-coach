@@ -1,0 +1,10 @@
+# Local testing only, on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+# Opens the app on http://localhost:8000 (this computer only). Plain http, so
+# the session cookie can't be Secure.
+services:
+  lena:
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      COOKIE_SECURE: "0"
