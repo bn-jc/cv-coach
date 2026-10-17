@@ -1,7 +1,8 @@
 # Lena (formerly "CV Coach") — project plan
 
-WhatsApp bot that helps Mozambican job seekers build a CV, compare it to a job
-ad, and get course suggestions for missing skills. Default language:
+Coach for Mozambican students and recent graduates (only students): build a
+CV, compare it to a job or internship ad, and get course suggestions for
+missing skills. Default language:
 Portuguese (Mozambique).
 
 ## MVP goal

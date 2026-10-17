@@ -35,10 +35,13 @@ MENU_WEB = "O que quer fazer?"
 CV_QUESTIONS = [
     ("nome", "1/6 Qual é o seu nome completo?"),
     ("contacto", "2/6 Contacto para o CV: telefone e/ou email, e cidade.\nEx.: 84 123 4567, ana@gmail.com, Maputo"),
-    ("formacao", "3/6 Formação: curso, escola/universidade e anos.\nEx.: Licenciatura em Contabilidade, UEM, 2019-2023"),
-    ("experiencia", "4/6 Experiência: empregos, estágios ou voluntariado (função, empresa, datas). Se não tiver, escreva *nenhuma*."),
-    ("competencias", "5/6 O que sabe fazer? Ex.: Excel, atendimento ao cliente, Python"),
-    ("linguas_extras", "6/6 Línguas e extras (carta de condução, certificados). Se nada, escreva *nenhum*."),
+    ("formacao", "3/6 O que estuda ou estudou? Curso, universidade/escola e ano ou anos.\n"
+                 "Ex.: Licenciatura em Contabilidade, UEM, 3º ano"),
+    ("experiencia", "4/6 Estágios, trabalhos, projectos do curso ou voluntariado (o quê, onde, quando).\n"
+                    "Ex.: Estágio na KPMG, 2023; trabalho final sobre auditoria. Se ainda não tem, escreva *nenhuma*."),
+    ("competencias", "5/6 O que sabe fazer? Ex.: Excel, apresentações, Python, atendimento"),
+    ("linguas_extras", "6/6 Línguas e extras: certificados, carta de condução, actividades "
+                       "(ex.: associação de estudantes, desporto). Se nada, escreva *nenhum*."),
 ]
 # One-tap answers for questions where "nothing" is a common answer.
 CV_QUESTION_BUTTONS = {"experiencia": "nenhuma", "linguas_extras": "nenhum"}
@@ -143,7 +146,7 @@ def cv_to_text(cv):
     out = [f"*{cv['name']}*"] + ([cv["contact"]] if cv.get("contact") else [])
     if cv.get("summary"):
         out += ["", cv["summary"]]
-    for title, key in (("Experiência", "experience"), ("Formação", "education")):
+    for title, key in (("Formação", "education"), ("Experiência", "experience")):  # students: education first
         if cv.get(key):
             out += ["", f"*{title}*"]
             for e in cv[key]:

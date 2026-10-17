@@ -2,8 +2,14 @@
 
 *O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 
-WhatsApp bot (FastAPI + Anthropic API) that helps job seekers in Mozambique
-build a CV, compare it to a job ad and find courses. See `PLAN.md`.
+Website and WhatsApp coach (FastAPI + Anthropic API) for **students and recent
+graduates in Mozambique**: build a CV, compare it to a job or internship ad,
+and find courses for what is missing. See `PLAN.md`.
+
+Lena is only for students: the CV questions ask about the course, year,
+internships, course projects and student activities; the CV puts education
+first; the letter and interview practice are written for a first job or
+internship.
 
 ## Run locally
 

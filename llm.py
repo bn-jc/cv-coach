@@ -24,7 +24,8 @@ MODEL = os.getenv("CV_COACH_MODEL", "claude-opus-5-5")
 _client = None
 
 BASE_RULES = (
-    f"És {brand.ROLE}. Ajudas jovens em Moçambique a procurar emprego. "
+    f"És {brand.ROLE}. Ajudas estudantes e recém-formados em Moçambique a conseguir "
+    "o primeiro emprego ou estágio. "
     "Escreve em português de Moçambique, claro e simples. "
     "REGRA ABSOLUTA: nunca inventes experiência, datas, empregadores, escolas, "
     "cursos, certificados ou números. Usa só o que o utilizador escreveu. "
@@ -219,6 +220,10 @@ def draft_cv(answers):
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
         "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
+        "O utilizador é estudante ou recém-formado: valoriza o curso, o ano ou a conclusão, "
+        "o trabalho final e os projectos do curso (em 'details' da formação), e os estágios, "
+        "trabalhos e voluntariado (em 'experience'). Actividades estudantis vão em 'extras'. "
+        "Se ainda está a estudar, mostra-o (ex.: 'em curso', '3º ano') só se o utilizador o disse. "
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio."
     )
@@ -311,7 +316,9 @@ def judge_requirements(requirements, cv_text, catalogue):
 def cover_letter(cv_text, job_ad):
     system = BASE_RULES + (
         " Escreve uma carta de apresentação curta (máx. 180 palavras) para a vaga, "
-        "baseada só no CV. Sem cabeçalho de morada. Termina com o nome do candidato."
+        "baseada só no CV. O candidato é estudante ou recém-formado: apoia-te na formação, "
+        "projectos, estágios e vontade de aprender, sem pedir desculpa pela pouca experiência. "
+        "Sem cabeçalho de morada. Termina com o nome do candidato."
     )
     return _call(system, f"CV:\n{cv_text}\n\nVaga:\n{job_ad}", max_tokens=2000, kind="cover_letter")
 
@@ -328,8 +335,8 @@ Q_SCHEMA = {
 
 def interview_questions(context):
     system = BASE_RULES + (
-        " Cria 3 perguntas de entrevista de emprego, curtas, típicas em Moçambique, "
-        "adequadas ao contexto dado."
+        " Cria 3 perguntas de entrevista de emprego ou estágio, curtas, típicas em Moçambique, "
+        "para um estudante ou recém-formado, adequadas ao contexto dado."
     )
     out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000, kind="interview_questions")
     return out["questions"][:3]
@@ -337,7 +344,7 @@ def interview_questions(context):
 
 def interview_feedback(question, answer):
     system = BASE_RULES + (
-        " Dá feedback a uma resposta de entrevista em no máximo 3 frases: "
+        " Dá feedback a um estudante sobre uma resposta de entrevista em no máximo 3 frases: "
         "um ponto forte, uma melhoria e um exemplo de frase melhor."
     )
     return _call(system, f"Pergunta: {question}\nResposta: {answer}", max_tokens=800, kind="interview_feedback")
