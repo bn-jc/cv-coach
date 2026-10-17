@@ -95,8 +95,14 @@ courses don't: Primavera, safety at work (HST), logistics and stock, MEAL,
 trades (electricity, plumbing, carpentry), IT support.
 
 Tag matching (used when the LLM judge is unavailable) prefers free, then
-Portuguese, then local courses, with at most 2 courses per gap. Degrees and
-driving licences never get a course.
+Portuguese, then local courses, with at most 2 courses per gap; among equals,
+the course with the longest matching tag wins. Degrees and driving licences
+never get a course.
+
+The report shows at most 5 courses, and always at least one Mozambican
+(`local`) course when one fits any gap: if none made the list, the best local
+match (checked links first) is added, taking the last slot when the list is
+full.
 
 ## Website chat
 

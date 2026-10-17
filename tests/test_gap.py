@@ -152,6 +152,49 @@ def test_real_catalogue_has_local_courses_for_common_job_skills(requirement, exp
     assert expected in gap.courses_for(requirement, gap.load_courses())
 
 
+def _course(cid, skills, cost="free", local=False, verified=True):
+    return {"id": cid, "title": cid, "provider": "P", "url": f"https://x.mz/{cid}", "language": "pt",
+            "cost": cost, "skills": skills, "verified": verified, "local": local}
+
+
+def _suggested(reqs, cat, judge=None):
+    out = gap.format_report(gap.analyse(reqs, CV, cat, judge=judge), cat)
+    return [w.rsplit("/", 1)[-1] for w in out.split() if w.startswith("https://x.mz/")]
+
+
+def test_report_adds_a_local_course_when_free_ones_win():
+    cat = [_course("free1", ["powerpoint"]), _course("free2", ["powerpoint"]),
+           _course("loc", ["powerpoint"], cost="unknown", local=True)]
+    assert _suggested(["PowerPoint"], cat) == ["free1", "free2", "loc"]
+
+
+def test_local_course_takes_the_last_slot_when_the_list_is_full():
+    cat = [_course(f"f{i}", ["excel", "ingles", "sql"][i // 2:i // 2 + 1]) for i in range(6)]
+    cat.append(_course("loc", ["sql"], cost="paid", local=True))
+    shown = _suggested(["Excel", "Inglês", "SQL"], cat)
+    assert len(shown) == gap.MAX_COURSES_SHOWN and shown[-1] == "loc"
+
+
+def test_no_extra_local_course_when_one_is_already_shown_or_none_fits():
+    cat = [_course("loc", ["powerpoint"], local=True), _course("free", ["powerpoint"]),
+           _course("loc-sql", ["sql"], cost="paid", local=True)]
+    assert _suggested(["PowerPoint"], cat) == ["loc", "free"]
+    assert _suggested(["Python"], cat + [_course("py", ["python"])]) == ["py"]
+
+
+def test_local_pick_prefers_checked_links_and_works_with_the_llm_judge():
+    cat = [_course("free", ["excel"]), _course("unchecked", ["excel"], local=True, cost="unknown", verified=False),
+           _course("checked", ["excel"], local=True, cost="unknown")]
+    judge = lambda reqs, cv, c: [{"status": "missing", "reason": "", "course_ids": ["free"]}]
+    assert _suggested(["Excel"], cat, judge=judge) == ["free", "checked"]
+
+
+def test_more_specific_tag_wins_a_tie():
+    cat = [_course("basic", ["excel"]), _course("advanced", ["excel avançado", "excel"])]
+    assert gap.courses_for("Excel avançado", cat) == ["advanced", "basic"]
+    assert gap.courses_for("Excel", cat) == ["basic", "advanced"]
+
+
 def test_real_catalogue_is_valid():
     courses = gap.load_courses()
     ids = [c["id"] for c in courses]
