@@ -182,7 +182,8 @@
     const last = [...history].reverse().find((h) => h.who !== "me");
     showButtons(last && last.buttons);
   } else {
-    render({ type: "text", body: "Olá! Sou o *CV Coach*. Ajudo a criar o seu CV, compará-lo com uma vaga e encontrar cursos para o que falta.\n\nToque em *Começar*." });
+    const hello = document.body.dataset.hello || "Olá!";
+    render({ type: "text", body: `${hello} Ajudo a criar o seu CV, compará-lo com uma vaga e encontrar cursos para o que falta.\n\nToque em *Começar*.` });
     showButtons(START);
   }
 })();

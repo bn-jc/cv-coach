@@ -1,4 +1,4 @@
-"""CV Coach: WhatsApp Cloud API webhook, website chat (web.py), /chat for local testing."""
+"""MeuCV, with Lena as the coach (repo: cv-coach): WhatsApp Cloud API webhook, website chat (web.py), /chat for local testing."""
 import hashlib
 import hmac
 import logging
@@ -17,6 +17,7 @@ from fastapi.responses import PlainTextResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
+import brand  # noqa: E402
 import db  # noqa: E402
 import flow  # noqa: E402
 import llm  # noqa: E402
@@ -37,7 +38,7 @@ STATS_TOKEN = os.getenv("STATS_TOKEN", "")
 CHAT_OUT = Path("out")  # /chat only; gitignored
 WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
 
-app = FastAPI(title="CV Coach")
+app = FastAPI(title=brand.NAME)
 app.include_router(web.router)
 app.mount("/static", StaticFiles(directory=web.STATIC), name="static")
 

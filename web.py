@@ -9,6 +9,7 @@ same session can open, and are never written to disk.
 """
 import hashlib
 import hmac
+import html
 import logging
 import os
 import secrets
@@ -21,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+import brand
 import flow
 
 log = logging.getLogger("cv_coach.web")
@@ -155,7 +157,14 @@ def page(request: Request):
     import app  # late import: app imports this module
     days = app.RETENTION_DAYS
     note = f" e apagamo-lo após {days} dias sem uso" if days > 0 else ""
-    return HTMLResponse(_PAGE.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note))
+    page = (_PAGE.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note)
+            .replace("__BRAND__", html.escape(brand.NAME))
+            .replace("__AGENT__", html.escape(brand.AGENT))
+            .replace("__ARTICLE__", brand.ARTICLE)
+            .replace("__HELLO__", html.escape(brand.HELLO))
+            .replace("__TAGLINE__", html.escape(brand.TAGLINE.rstrip(".")))
+            .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
+    return HTMLResponse(page)
 
 
 @router.post("/api/message")
