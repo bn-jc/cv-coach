@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
+import flow
 import pdf
 import web
 
@@ -83,7 +84,7 @@ def test_two_browsers_are_isolated(app_db):
     a, b = client(app), client(app)
     say(a, "oi")
     say(a, "1")
-    assert bodies(say(b, "Ana"))[0].startswith("Olá")   # b is not inside a's CV builder
+    assert bodies(say(b, "Ana"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
     assert bodies(say(a, "Ana"))[0].startswith("2/6")
 
 
