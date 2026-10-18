@@ -2,14 +2,16 @@
 
 *O seu CV pronto e a vaga certa.* (Repository and internal names still say `cv-coach`.)
 
-Website and WhatsApp coach (FastAPI + Anthropic API) for **students and recent
-graduates in Mozambique**: build a CV, compare it to a job or internship ad,
-and find courses for what is missing. See `PLAN.md`.
+Website and WhatsApp coach (FastAPI + Anthropic API) for **everyone looking for
+work in Mozambique, students first**: build a CV, compare it to a job or
+internship ad, and find courses for what is missing. See `PLAN.md`.
 
-Lena is only for students: the CV questions ask about the course, year,
-internships, course projects and student activities; the CV puts education
-first; the letter and interview practice are written for a first job or
-internship.
+"Criar CV" first asks one question: *estudante / recém-formado* or *já
+trabalho*. Students (the default) get questions about the course, year,
+internships, course projects and student activities, and a CV with education
+first. People who already work get questions about their jobs first and a CV
+with experience first. The AI's CV, cover letter and interview questions follow
+the profile; `/stats` and `/painel` count both groups (`profiles`).
 
 ## Run locally
 
@@ -45,13 +47,16 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
   shrinks its font a little to fit one page; if it still doesn't fit, the user
   is offered Compacto or "mais curto". `/stats` counts choices under `layouts`.
   `/chat` saves PDFs to `out/` (gitignored); WhatsApp gets them as a document.
-- `word.py` — the same CV as an editable Word file (`.docx`, python-docx), for
-  students who want to change it in Word, WPS Office or Google Docs. After the
-  PDF, Lena offers a *Word (editável)* button (or type *word*). Same content,
-  order and look as the chosen layout (Clássico black and white, Moderno teal,
-  Compacto smaller); one column, Word heading styles, no tables, so it stays
-  ATS-friendly. About 37 KB. The PDF stays the version to send to employers.
-  Counted as `docx_sent` in `/stats` and on `/painel`.
+- `word.py` — the CV as an editable Word file (`.docx`, python-docx). **Word is
+  the default:** after OK and the layout choice, Lena sends the Word file, with
+  a *PDF* button (or type *pdf*) for a one-page PDF to send to employers; the
+  PDF offers *Word (editável)* back. A format asked for before the layout
+  question is remembered, and *modelo* resends the last format in the new
+  layout. Same content, order and look as the chosen layout (Clássico black
+  and white, Moderno teal, Compacto smaller); one column, Word heading styles,
+  no tables, so it stays ATS-friendly. About 37 KB. Word has no one-page check;
+  the PDF does. Counted as `docx_sent` (Word) and `pdf_sent` (PDF) in `/stats`
+  and on `/painel`.
 - `brand.py` — coach name and tagline (`AGENT_NAME` "Lena", `AGENT_ARTICLE`
   "a", `BRAND_TAGLINE`). The product has the same name, so the greeting is
   "Olá! Sou a *Lena*." Set `BRAND_NAME` only for a separate site name
@@ -63,7 +68,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 ## Usage stats
 
 **Dashboard:** open `https://<your-domain>/painel` and paste the
-`STATS_TOKEN`. It shows students, CVs, PDFs and job comparisons per day,
+`STATS_TOKEN`. It shows students, CVs, files (Word + PDF) and job comparisons per day,
 active students, the AI cost per day (US$ and meticais), cost per CV and per
 task, chosen layouts, errors and channels. Every chart has hover details and a
 "Ver tabela" view. The page holds no data itself: its script reads `/stats`
@@ -78,7 +83,7 @@ curl -s -H "Authorization: Bearer $STATS_TOKEN" localhost:8000/stats
 
 Returns total users, active in last 7 days, returning users (active on 2+
 different days), counts per event (`message`, `cv_completed`, `cv_edited`,
-`pdf_sent`, `gap_report`, `cover_letter`, `interview_started`,
+`docx_sent`, `pdf_sent`, `gap_report`, `cover_letter`, `interview_started`,
 `interview_completed`, `data_deleted`) and a daily series for the last 30 days
 (dates in Maputo time). When a user deletes their data, their state is deleted
 and their events are unlinked from them (kept only as anonymous counts).
@@ -134,7 +139,7 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   HttpOnly, Secure, SameSite=Lax cookie (`WEB_SESSION_SECRET` signs it; keep it
   stable or everyone's session resets). A forged or edited cookie just starts a
   new session. Clearing the browser or changing phone loses the CV.
-- **PDFs** are kept in memory for 15 minutes behind a random link that only the
+- **Word and PDF files** are kept in memory for 15 minutes behind a random link that only the
   same browser session can open; never written to disk. Type *pdf* for a new link.
 - **Rate limits** (each message can cost an LLM call), in memory per process:
   20 messages/min and 200/day per session, 60/min per IP. Behind a reverse

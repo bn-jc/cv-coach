@@ -30,10 +30,18 @@ def _layout(layout):
     return layout if layout in LAYOUTS else DEFAULT_LAYOUT
 
 
+def sections(cv):
+    """Education first for students (the default), experience first for people
+    who already work. Flow sets cv["education_first"] from the profile."""
+    order = [("Formação", "education"), ("Experiência", "experience")]
+    return order if cv.get("education_first", True) else order[::-1]
+
+
 def render_html(cv, font_pt=None, layout=DEFAULT_LAYOUT):
     layout = _layout(layout)
     font_pt = font_pt or LAYOUTS[layout]["sizes"][0]
-    return _env.get_template("cv.html").render(cv=cv, font_pt=font_pt, layout=layout)
+    return _env.get_template("cv.html").render(cv=cv, font_pt=font_pt, layout=layout,
+                                               sections=sections(cv))
 
 
 def render_pdf(cv, layout=DEFAULT_LAYOUT):

@@ -6,6 +6,7 @@ import pytest
 import flow
 import llm
 import pdf
+import word
 
 AD = ("Procuramos Contabilista Júnior em Maputo. Requisitos: Licenciatura em "
       "Contabilidade, Excel avançado, Python e SQL.")
@@ -26,6 +27,18 @@ def fake_pdf(monkeypatch):
     return rendered
 
 
+@pytest.fixture(autouse=True)
+def fake_word(monkeypatch):
+    """Records the layout each Word file was made with."""
+    made = []
+
+    def render(cv, layout=pdf.DEFAULT_LAYOUT):
+        made.append(layout)
+        return b"PK-fake-docx"
+    monkeypatch.setattr(word, "render_docx", render)
+    return made
+
+
 def run(messages, state=None):
     """Send messages in order; return final state and the replies to the last one."""
     replies = []
@@ -43,7 +56,7 @@ def events(replies):
 
 
 def build_cv(fake_llm):
-    return run(["oi", "1"] + ANSWERS)
+    return run(["oi", "1", "estudante"] + ANSWERS)
 
 
 # ---------- menu and global commands ----------
@@ -56,7 +69,7 @@ def test_new_user_gets_menu(fake_llm):
 
 @pytest.mark.parametrize("cmd", ["menu", "Oi", "  MENU  ", "olá"])
 def test_menu_from_any_step(fake_llm, cmd):
-    state, _ = run(["oi", "1", "Ana"])
+    state, _ = run(["oi", "1", "estudante", "Ana"])
     state, replies = flow.handle(state, cmd)
     assert state["step"] == "menu"
 
@@ -78,7 +91,7 @@ def test_blank_message_not_sent_to_llm(fake_llm):
 # ---------- 1. CV builder, edits, PDF ----------
 
 def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
-    state, replies = run(["oi", "1"])
+    state, replies = run(["oi", "1", "estudante"])
     asked = [texts(replies)[0]]
     for a in ANSWERS[:-1]:
         state, replies = flow.handle(state, a)
@@ -94,7 +107,7 @@ def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
     assert state["answers"]["nome"] == "Ana Machava"
 
 
-def test_ok_asks_for_layout_then_sends_pdf(fake_llm, fake_pdf):
+def test_ok_asks_for_layout_then_sends_word(fake_llm, fake_pdf, fake_word):
     state, _ = build_cv(fake_llm)
     state, replies = flow.handle(state, "OK")
     assert state["step"] == "cv_layout"
@@ -104,46 +117,66 @@ def test_ok_asks_for_layout_then_sends_pdf(fake_llm, fake_pdf):
 
     state, replies = flow.handle(state, "2")
     docs = [r for r in replies if r["type"] == "document"]
+    assert docs == [{"type": "document", "bytes": b"PK-fake-docx", "filename": "CV_Ana_Machava.docx"}]
+    assert fake_word == ["moderno"] and fake_pdf == []           # Word is the default
+    assert "Word (modelo Moderno)" in texts(replies)[0] and "*PDF*" in texts(replies)[0]
+    assert state["step"] == "menu" and state["layout"] == "moderno"
+    assert events(replies) == ["docx_sent", "layout_moderno"]
+
+    state, replies = flow.handle(state, "pdf")                    # PDF on request, same layout
+    docs = [r for r in replies if r["type"] == "document"]
     assert docs == [{"type": "document", "bytes": b"%PDF-fake", "filename": "CV_Ana_Machava.pdf"}]
     assert fake_pdf == ["moderno"]
-    assert "modelo Moderno" in texts(replies)[0]
-    assert state["step"] == "menu" and state["layout"] == "moderno"
-    assert events(replies) == ["pdf_sent", "layout_moderno"]
+    assert events(replies) == ["pdf_sent"]
+
+
+def test_pdf_asked_before_the_layout_comes_after_it(fake_llm, fake_pdf, fake_word):
+    state, _ = build_cv(fake_llm)
+    state, replies = flow.handle(state, "pdf")                    # at review: wants the PDF
+    assert state["step"] == "cv_layout"
+    state, replies = flow.handle(state, "3")
+    assert fake_pdf == ["compacto"] and fake_word == []
 
 
 @pytest.mark.parametrize("answer,layout", [
     ("1", "classico"), ("3", "compacto"), ("Clássico", "classico"), ("COMPACTO", "compacto"),
     ("ok", "classico"),   # OK keeps the default
 ])
-def test_layout_choice_by_number_or_name(fake_llm, fake_pdf, answer, layout):
+def test_layout_choice_by_number_or_name(fake_llm, fake_word, answer, layout):
     state, _ = build_cv(fake_llm)
     state, _ = run(["ok", answer], state)
-    assert fake_pdf == [layout]
+    assert fake_word == [layout]
 
 
-def test_invalid_layout_choice_asks_again(fake_llm, fake_pdf):
+def test_invalid_layout_choice_asks_again(fake_llm, fake_pdf, fake_word):
     state, _ = build_cv(fake_llm)
     state, _ = run(["ok", "7"], state)
-    assert state["step"] == "cv_layout" and fake_pdf == []
+    assert state["step"] == "cv_layout" and fake_pdf == [] and fake_word == []
 
 
-def test_pdf_command_from_menu_reuses_layout(fake_llm, fake_pdf):
+def test_pdf_command_from_menu_reuses_layout(fake_llm, fake_pdf, fake_word):
     state, _ = build_cv(fake_llm)
     state, _ = run(["ok", "3", "menu"], state)
     state, replies = flow.handle(state, "pdf")
     assert any(r["type"] == "document" for r in replies)
-    assert fake_pdf == ["compacto", "compacto"]
+    assert fake_word == ["compacto"] and fake_pdf == ["compacto"]
 
 
-def test_modelo_command_switches_layout(fake_llm, fake_pdf):
+def test_modelo_command_switches_layout(fake_llm, fake_word):
     state, _ = build_cv(fake_llm)
     state, _ = run(["ok", "1"], state)
     calls_before = len(fake_llm.calls)
     state, replies = flow.handle(state, "modelo")
     assert state["step"] == "cv_layout"
     state, replies = flow.handle(state, "2")
-    assert fake_pdf == ["classico", "moderno"]
+    assert fake_word == ["classico", "moderno"]
     assert len(fake_llm.calls) == calls_before   # switching layouts never calls the LLM
+
+
+def test_modelo_after_pdf_resends_a_pdf(fake_llm, fake_pdf, fake_word):
+    state, _ = build_cv(fake_llm)
+    state, _ = run(["ok", "1", "pdf", "modelo", "2"], state)
+    assert fake_word == ["classico"] and fake_pdf == ["classico", "moderno"]
 
 
 def test_modelo_without_cv_is_not_a_command(fake_llm):
@@ -152,12 +185,12 @@ def test_modelo_without_cv_is_not_a_command(fake_llm):
     assert "Não percebi" in texts(replies)[0]
 
 
-def test_layout_kept_after_editing(fake_llm, fake_pdf):
+def test_layout_kept_after_editing(fake_llm, fake_word):
     state, _ = build_cv(fake_llm)
-    state, _ = run(["ok", "2", "menu", "1"] + ANSWERS, state)   # build a new CV
+    state, _ = run(["ok", "2", "menu", "1", "estudante"] + ANSWERS, state)   # build a new CV
     state, replies = flow.handle(state, "ok")
     assert any(r["type"] == "document" for r in replies)
-    assert fake_pdf == ["moderno", "moderno"]
+    assert fake_word == ["moderno", "moderno"]
 
 
 def test_edit_request_regenerates_before_pdf(fake_llm):
@@ -212,7 +245,9 @@ def test_too_long_suggests_compacto_then_mais_curto(fake_llm, monkeypatch):
     def too_long(cv, layout=pdf.DEFAULT_LAYOUT):
         raise pdf.TooLong()
     monkeypatch.setattr(pdf, "render_pdf", too_long)
-    state, replies = run(["ok", "1"], state)
+    state, replies = run(["ok", "1"], state)                 # Word has no one-page limit
+    assert any(r["type"] == "document" for r in replies)
+    state, replies = flow.handle(state, "pdf")
     assert state["step"] == "cv_layout"
     assert "*3*" in texts(replies)[0] and "mais curto" in texts(replies)[0]
     state, replies = flow.handle(state, "3")                 # Compacto doesn't fit either
@@ -229,7 +264,7 @@ def test_mais_curto_from_layout_step_edits_the_cv(fake_llm, monkeypatch):
 
 
 def test_llm_failure_on_last_answer_can_be_retried(fake_llm):
-    state, _ = run(["oi", "1"] + ANSWERS[:-1])
+    state, _ = run(["oi", "1", "estudante"] + ANSWERS[:-1])
     fake_llm.fail = True
     state, replies = flow.handle(state, ANSWERS[-1])
     assert texts(replies) == [flow.ERROR_MSG]
@@ -248,7 +283,7 @@ def test_grounding_removes_invented_facts(fake_llm, monkeypatch):
         "education": [{"title": "Licenciatura", "org": "UEM", "dates": "2019-2024", "details": []}],
         "skills": ["Excel"], "languages": [], "extras": ["Certificado ACCA 2021"]}
     monkeypatch.setattr(llm, "_call", lambda *a, **k: copy.deepcopy(invented))
-    state, replies = run(["oi", "1"] + ANSWERS)
+    state, replies = run(["oi", "1", "estudante"] + ANSWERS)
     cv = state["cv"]
     assert [e["org"] for e in cv["experience"]] == ["KPMG Moçambique"]
     assert cv["education"][0]["dates"] == ""          # 2024 never given
@@ -370,10 +405,12 @@ def client(tmp_path, monkeypatch):
 def test_chat_endpoint_full_flow_and_stats(fake_llm, client):
     c, db = client
     say = lambda t: c.post("/chat", json={"user": "258840000000", "text": t}).json()  # noqa: E731
-    for m in ["oi", "1"] + ANSWERS:
+    for m in ["oi", "1", "estudante"] + ANSWERS:
         out = say(m)
     say("ok")
     out = say("2")
+    assert out["documents"] and out["documents"][0].endswith("CV_Ana_Machava.docx")
+    out = say("pdf")
     assert out["documents"] and out["documents"][0].endswith("CV_Ana_Machava.pdf")
 
     conn = db.connect()
@@ -386,7 +423,7 @@ def test_chat_endpoint_full_flow_and_stats(fake_llm, client):
     s = c.get("/stats", headers={"Authorization": "Bearer secret"}).json()
     assert s["users_total"] == 1
     assert s["totals"]["cv_completed"] == 1
-    assert s["totals"]["pdf_sent"] == 1
+    assert s["totals"]["pdf_sent"] == 1 and s["totals"]["docx_sent"] == 1
 
     say("apagar os meus dados")
     say("sim")

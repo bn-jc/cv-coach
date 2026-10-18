@@ -183,7 +183,7 @@
     showButtons(last && last.buttons);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
-    render({ type: "text", body: `${hello} Ajudo estudantes e recém-formados a criar o CV, compará-lo com vagas e estágios, e encontrar cursos para o que falta.\n\nToque em *Começar*.` });
+    render({ type: "text", body: `${hello} Ajudo estudantes, recém-formados e quem já trabalha a criar o CV, compará-lo com vagas e estágios, e encontrar cursos para o que falta.\n\nToque em *Começar*.` });
     showButtons(START);
   }
 })();

@@ -32,6 +32,7 @@
   };
   const CHANNELS = { web: "Website", whatsapp: "WhatsApp", test: "Teste (/chat)", unknown: "Sem canal" };
   const LAYOUTS = { classico: "Clássico", moderno: "Moderno", compacto: "Compacto" };
+  const PROFILES = { student: "Estudantes / recém-formados", worker: "Já trabalham" };
 
   function el(tag, attrs = {}, text) {
     const e = document.createElement(tag);
@@ -242,17 +243,22 @@
   }
 
   // Horizontal bars for a handful of named counts, labelled directly.
-  function hbarChart(container, items, cls) {
+  function hbarChart(container, items, cls, emptyText, labelW = 90) {
     container.replaceChildren();
     if (!items.length) {
-      container.append(el("p", { class: "empty" }, "Ainda ninguém escolheu um modelo."));
+      container.append(el("p", { class: "empty" }, emptyText));
       return;
     }
-    const rowH = 30, labelW = 90, valueW = 48;
+    const rowH = 30, valueW = 64;
     const f = frame(container, items.length * rowH + 4);
     const max = Math.max(...items.map((d) => d.value));
     const w = f.width - labelW - valueW;
     const total = items.reduce((a, d) => a + d.value, 0);
+    // Rounded shares that add up to 100 (largest remainder).
+    const raw = items.map((d) => (d.value / total) * 100);
+    const pct = raw.map(Math.floor);
+    raw.map((r, i) => [r - pct[i], i]).sort((x, y) => y[0] - x[0])
+      .slice(0, 100 - pct.reduce((a, v) => a + v, 0)).forEach(([, i]) => { pct[i] += 1; });
     items.forEach((d, i) => {
       const y = i * rowH + 4, bw = Math.max(2, (d.value / max) * w);
       f.svg.append(svgEl("text", { class: "label-strong", x: 0, y: y + 15 }, d.name));
@@ -262,9 +268,9 @@
         d: `M${labelW},${y}H${labelW + bw - r}Q${labelW + bw},${y} ${labelW + bw},${y + r}V${y + 20 - r}Q${labelW + bw},${y + 20} ${labelW + bw - r},${y + 20}H${labelW}Z`,
       }));
       f.svg.append(svgEl("text", { class: "label-strong", x: labelW + bw + 6, y: y + 15 },
-        `${int(d.value)} · ${Math.round((d.value / total) * 100)}%`));
+        `${int(d.value)} · ${pct[i]}%`));
     });
-    f.svg.setAttribute("aria-label", "Modelos de CV escolhidos");
+    f.svg.setAttribute("aria-label", container.closest("section").querySelector("h2").textContent);
     container.append(f.svg);
   }
 
@@ -295,9 +301,9 @@
       kpi("Estudantes", int(data.users_total), `${int(data.users_active_7d)} ativos nos últimos 7 dias`),
       kpi("Voltaram", int(data.returning_users), "usaram em 2 ou mais dias"),
       kpi("CVs feitos", int(t.cv_completed), `${int(data.users_with_cv)} estudantes com CV`),
-      kpi("PDFs enviados", int(t.pdf_sent)),
-      kpi("Word (editável)", int(t.docx_sent),
-          t.pdf_sent ? `${Math.round(100 * (t.docx_sent || 0) / t.pdf_sent)}% de quem recebeu o PDF` : ""),
+      kpi("Word enviados", int(t.docx_sent), "o formato padrão (editável)"),
+      kpi("PDFs pedidos", int(t.pdf_sent),
+          t.docx_sent ? `${Math.round(100 * (t.pdf_sent || 0) / t.docx_sent)}% de quem recebeu o Word` : ""),
       kpi("Comparações com vagas", int(t.gap_report)),
       kpi("Custo da IA", usd(llm.estimated_cost_usd), `≈ ${mzn(llm.estimated_cost_usd)} · ${int(llm.calls)} chamadas`),
       kpi("Custo por CV", usd(llm.cost_per_cv_usd), llm.cost_per_cv_usd != null ? `≈ ${mzn(llm.cost_per_cv_usd)}` : "ainda sem CVs"),
@@ -307,7 +313,8 @@
     const daily = data.daily || [];
     lineChart($("c-activity"), dates, [
       { name: "CVs", cls: "s1", values: byDate(daily, "cv_completed", dates) },
-      { name: "PDFs", cls: "s2", values: byDate(daily, "pdf_sent", dates) },
+      { name: "Ficheiros", cls: "s2",                     // Word (default) + PDF downloads
+        values: byDate(daily, "docx_sent", dates).map((v, i) => v + byDate(daily, "pdf_sent", dates)[i]) },
       { name: "Vagas", cls: "s3", values: byDate(daily, "gap_report", dates) },
     ], "CVs, PDFs e comparações com vagas por dia");
 
@@ -332,7 +339,12 @@
     const layouts = Object.entries(data.layouts || {})
       .map(([k, v]) => ({ name: LAYOUTS[k] || k, value: v }))
       .sort((a, b) => b.value - a.value);
-    hbarChart($("c-layouts"), layouts, "s1");
+    hbarChart($("c-layouts"), layouts, "s1", "Ainda ninguém escolheu um modelo.");
+
+    const profiles = Object.entries(data.profiles || {})
+      .map(([k, v]) => ({ name: PROFILES[k] || k, value: v }))
+      .sort((a, b) => b.value - a.value);
+    hbarChart($("c-profiles"), profiles, "s1", "Ainda ninguém começou um CV.", 190);
 
     const errors = data.errors || {};
     const health = $("health");
@@ -356,9 +368,9 @@
     // Events with no channel are system ones (expiry), not students.
     const ch = Object.entries(data.by_channel || {}).filter(([, r]) => r.messages || r.users);
     $("channels").replaceChildren(ch.length ? table(
-      ["Canal", "Estudantes", "Mensagens", "CVs", "PDFs", "Word", "Vagas"],
+      ["Canal", "Estudantes", "Mensagens", "CVs", "Word", "PDFs", "Vagas"],
       ch.map(([k, r]) => [CHANNELS[k] || k, int(r.users), int(r.messages), int(r.cv_completed),
-                          int(r.pdf_sent), int(r.docx_sent), int(r.gap_report)]),
+                          int(r.docx_sent), int(r.pdf_sent), int(r.gap_report)]),
     ) : el("p", { class: "empty" }, "Ainda sem mensagens."));
 
     $("updated").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });

@@ -24,8 +24,8 @@ MODEL = os.getenv("CV_COACH_MODEL", "claude-opus-5-5")
 _client = None
 
 BASE_RULES = (
-    f"És {brand.ROLE}. Ajudas estudantes e recém-formados em Moçambique a conseguir "
-    "o primeiro emprego ou estágio. "
+    f"És {brand.ROLE}. Ajudas pessoas em Moçambique a conseguir emprego ou estágio: "
+    "sobretudo estudantes e recém-formados, mas também quem já trabalha. "
     "Escreve em português de Moçambique, claro e simples. "
     "REGRA ABSOLUTA: nunca inventes experiência, datas, empregadores, escolas, "
     "cursos, certificados ou números. Usa só o que o utilizador escreveu. "
@@ -214,32 +214,57 @@ def _facts(answers):
     return "\n".join(f"{k}: {v}" for k, v in answers.items())
 
 
-def draft_cv(answers):
+# Who the student is: "student" (students and recent graduates, the default)
+# or "worker" (already works). Each changes what the CV makes the most of.
+PROFILE_CV = {
+    "student": ("O utilizador é estudante ou recém-formado: valoriza o curso, o ano ou a conclusão, "
+                "o trabalho final e os projectos do curso (em 'details' da formação), e os estágios, "
+                "trabalhos e voluntariado (em 'experience'). Actividades estudantis vão em 'extras'. "
+                "Se ainda está a estudar, mostra-o (ex.: 'em curso', '3º ano') só se o utilizador o disse. "),
+    "worker": ("O utilizador já trabalha: valoriza a experiência profissional (funções, empresas e "
+               "resultados que ele deu), do emprego mais recente para o mais antigo; a formação "
+               "vem depois, curta. "),
+}
+PROFILE_LETTER = {
+    "student": ("O candidato é estudante ou recém-formado: apoia-te na formação, projectos, estágios "
+                "e vontade de aprender, sem pedir desculpa pela pouca experiência. "),
+    "worker": ("O candidato já tem experiência profissional: apoia-te nas funções e resultados que "
+               "estão no CV e liga-os aos requisitos da vaga. "),
+}
+PROFILE_INTERVIEW = {
+    "student": "para um estudante ou recém-formado",
+    "worker": "para alguém com experiência profissional",
+}
+
+
+def _profile(p):
+    return p if p in PROFILE_CV else "student"
+
+
+def draft_cv(answers, profile="student"):
     """answers: dict of question key -> user's text. Returns a CV dict."""
     facts = _facts(answers)
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
         "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
-        "O utilizador é estudante ou recém-formado: valoriza o curso, o ano ou a conclusão, "
-        "o trabalho final e os projectos do curso (em 'details' da formação), e os estágios, "
-        "trabalhos e voluntariado (em 'experience'). Actividades estudantis vão em 'extras'. "
-        "Se ainda está a estudar, mostra-o (ex.: 'em curso', '3º ano') só se o utilizador o disse. "
+        + PROFILE_CV[_profile(profile)] +
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio."
     )
     return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 
 
-def revise_cv(cv, instruction, answers, earlier_edits=()):
+def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
     """Apply a user's edit request ('mais curto', 'mais formal', ...)."""
     facts = _facts(answers)
+    cv = {k: v for k, v in cv.items() if k in CV_SCHEMA["properties"]}   # only CV content
     if earlier_edits:
         facts += "\nPedidos anteriores do utilizador: " + " | ".join(earlier_edits)
     system = BASE_RULES + (
         " Revê o CV segundo o pedido do utilizador. Mantém os factos; "
         "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
         "que não estejam nos dados originais. Se o pedido trouxer factos novos "
-        "escritos pelo utilizador, podes usá-los."
+        "escritos pelo utilizador, podes usá-los. " + PROFILE_CV[_profile(profile)]
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
@@ -313,11 +338,10 @@ def judge_requirements(requirements, cv_text, catalogue):
 
 # ---------- Cover letter ----------
 
-def cover_letter(cv_text, job_ad):
+def cover_letter(cv_text, job_ad, profile="student"):
     system = BASE_RULES + (
         " Escreve uma carta de apresentação curta (máx. 180 palavras) para a vaga, "
-        "baseada só no CV. O candidato é estudante ou recém-formado: apoia-te na formação, "
-        "projectos, estágios e vontade de aprender, sem pedir desculpa pela pouca experiência. "
+        "baseada só no CV. " + PROFILE_LETTER[_profile(profile)] +
         "Sem cabeçalho de morada. Termina com o nome do candidato."
     )
     return _call(system, f"CV:\n{cv_text}\n\nVaga:\n{job_ad}", max_tokens=2000, kind="cover_letter")
@@ -333,10 +357,10 @@ Q_SCHEMA = {
 }
 
 
-def interview_questions(context):
+def interview_questions(context, profile="student"):
     system = BASE_RULES + (
         " Cria 3 perguntas de entrevista de emprego ou estágio, curtas, típicas em Moçambique, "
-        "para um estudante ou recém-formado, adequadas ao contexto dado."
+        f"{PROFILE_INTERVIEW[_profile(profile)]}, adequadas ao contexto dado."
     )
     out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000, kind="interview_questions")
     return out["questions"][:3]

@@ -40,7 +40,7 @@ def bodies(replies):
 
 
 def make_cv(c):
-    for m in ["oi", "1"] + ANSWERS + ["ok"]:
+    for m in ["oi", "1", "estudante"] + ANSWERS + ["ok"]:
         say(c, m)
     return say(c, "2")   # layout: Moderno
 
@@ -63,7 +63,8 @@ def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
     assert cookie.startswith(f"{web.COOKIE}=") and "HttpOnly" in cookie and "Secure" in cookie
     assert "samesite=lax" in cookie.lower()
     # same browser continues the conversation
-    assert bodies(say(c, "1"))[0].startswith("1/6")
+    assert bodies(say(c, "1"))[0] == flow.PROFILE_QUESTION
+    assert bodies(say(c, "estudante"))[0].startswith("1/6")
     assert bodies(say(c, "Ana"))[0].startswith("2/6")
 
 
@@ -84,6 +85,7 @@ def test_two_browsers_are_isolated(app_db):
     a, b = client(app), client(app)
     say(a, "oi")
     say(a, "1")
+    say(a, "estudante")
     assert bodies(say(b, "Ana"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
     assert bodies(say(a, "Ana"))[0].startswith("2/6")
 
@@ -91,7 +93,8 @@ def test_two_browsers_are_isolated(app_db):
 def test_pdf_link_only_for_its_session(app_db):
     app, _ = app_db
     a, b = client(app), client(app)
-    docs = [r for r in make_cv(a) if r["type"] == "document"]
+    make_cv(a)                                   # sends the Word file
+    docs = [r for r in say(a, "pdf") if r["type"] == "document"]
     assert docs[0]["filename"] == "CV_Ana_Machava.pdf"
     url = docs[0]["url"]
     r = a.get(url)
@@ -114,9 +117,9 @@ def test_pdf_link_expires(app_db, monkeypatch):
 
 def test_rate_limit(app_db, monkeypatch):
     app, _ = app_db
-    monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 3)
+    monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 4)
     c = client(app)
-    for m in ["oi", "1", "Ana"]:
+    for m in ["oi", "1", "estudante", "Ana"]:
         say(c, m)
     r = c.post("/api/message", json={"text": "84 123"})
     assert r.status_code == 429
@@ -155,7 +158,7 @@ def test_stats_split_by_channel(app_db):
     s = c.get("/stats", headers={"Authorization": "Bearer secret"}).json()
     assert s["by_channel"]["web"]["users"] == 1
     assert s["by_channel"]["web"]["cv_completed"] == 1
-    assert s["by_channel"]["web"]["pdf_sent"] == 1
+    assert s["by_channel"]["web"]["docx_sent"] == 1
     assert s["by_channel"]["whatsapp"]["users"] == 1
     assert s["layouts"] == {"moderno": 1}
 

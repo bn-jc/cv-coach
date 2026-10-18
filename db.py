@@ -212,6 +212,8 @@ def stats(conn, days=30):
         "by_channel": by_channel,
         # Which CV layout people pick (event names look like 'layout_moderno').
         "layouts": {k[len("layout_"):]: v for k, v in totals.items() if k.startswith("layout_")},
+        # Who builds CVs: 'student' (students and recent graduates) or 'worker'.
+        "profiles": {k[len("profile_"):]: v for k, v in totals.items() if k.startswith("profile_")},
         "llm": _llm_stats(conn, days, now, totals.get("cv_completed", 0), totals.get("gap_report", 0)),
         "errors": {"llm": totals.get("llm_error", 0), "server": totals.get("server_error", 0)},
         "data_expired": totals.get("data_expired", 0),
