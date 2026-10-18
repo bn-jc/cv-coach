@@ -37,17 +37,24 @@
 
   <div id="dash" hidden>
     <p class="since" id="since"></p>
+
+    <section class="card pay" id="pay-card" aria-labelledby="t-pay" hidden>
+      <h2 id="t-pay">Pagamentos por confirmar</h2>
+      <p class="sub">Compare a referência e o código com o SMS do M-Pesa ou e-Mola no seu telemóvel. Só confirme o que recebeu.</p>
+      <div class="table-wrap" id="pay-list"></div>
+    </section>
+
     <section class="kpis" id="kpis" aria-label="Resumo"></section>
 
     <section class="card" aria-labelledby="t-activity">
-      <h2 id="t-activity">O que os estudantes fizeram, por dia</h2>
+      <h2 id="t-activity">O que as pessoas fizeram, por dia</h2>
       <p class="sub">Últimos 30 dias</p>
       <div class="chart" id="c-activity"></div>
     </section>
 
     <div class="grid2">
       <section class="card" aria-labelledby="t-users">
-        <h2 id="t-users">Estudantes ativos por dia</h2>
+        <h2 id="t-users">Pessoas ativas por dia</h2>
         <p class="sub">Últimos 30 dias</p>
         <div class="chart" id="c-users"></div>
       </section>

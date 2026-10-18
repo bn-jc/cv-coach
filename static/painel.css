@@ -136,6 +136,13 @@ th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--bo
 th:first-child, td:first-child { text-align: left; }
 th { color: var(--text-2); font-weight: 600; }
 
+.pay { border-color: var(--brand); }
+.pay td.actions { display: flex; gap: 6px; justify-content: flex-end; }
+.pay button { padding: 6px 12px; font-size: .85rem; }
+.pay button.reject { background: transparent; color: var(--critical); border: 1px solid var(--border); }
+.pay .code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .02em; }
+.pay .msg { margin: 8px 0 0; color: var(--text-2); min-height: 1.4em; }
+
 .status { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 0; }
 .status .icon { font-weight: 700; }
 .status.good .icon { color: var(--good); }

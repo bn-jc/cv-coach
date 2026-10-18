@@ -65,6 +65,38 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 - `textmatch.py` — forgiving matching for typed commands and misspelled words (see below).
 - `db.py` — SQLite state. Phone numbers are stored only as a salted hash.
 
+## Payments (pilot: manual M-Pesa / e-Mola)
+
+There is no M-Pesa or e-Mola integration: students pay from their own phone to
+your number, and you confirm. Set `PAY_MPESA` and/or `PAY_EMOLA` (and
+`PAY_NAME`, `PAY_PRICE_MT`, default 150) to switch it on; with no number set,
+everything is free.
+
+- **Free:** building the CV in the chat (questions, preview, edits) and the job
+  comparison with courses.
+- **Paid, once (150 MT):** the Word and PDF files, the cover letter and the
+  interview practice.
+- **The student** asks for any paid item and gets the price, your numbers and a
+  reference like `LENA-K7P2Q`. They pay, then send the transaction code from
+  the SMS. Lena checks it looks like a code and records it as pending.
+- **You** open `/painel`: "Pagamentos por confirmar" lists reference, code,
+  amount and time. Compare with the SMS on your phone and tap **Confirmar**
+  (twice, to avoid slips) or **Rejeitar**. The student's next message says
+  "Pagamento confirmado" and unlocks the package; after a rejection they are
+  told and can send another code.
+- **Stored:** reference, code, amount, status, channel and times, in the
+  `payments` table. Deleting a student's data removes the link to them but
+  keeps the payment for your accounts.
+- **Owner API** (same token as `/stats`): `GET /api/payments?status=pending`,
+  `POST /api/payments/<ref>` with `{"action": "confirm" | "reject" | "test"}`.
+  `test` unlocks without counting as revenue (used by `scripts/live_check.py`).
+- `/stats` → `payments` (pending, confirmed, rejected, revenue in MT);
+  `/painel` shows revenue and revenue minus AI cost.
+
+A paid status lives in the student's session: a web student who clears the
+browser or changes phone starts unpaid. They can show you their reference and
+you can confirm it again if needed.
+
 ## Usage stats
 
 **Dashboard:** open `https://<your-domain>/painel` and paste the

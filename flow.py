@@ -18,6 +18,7 @@ import re
 import brand
 import gap
 import llm
+import payments
 import pdf
 import word
 from textmatch import NEGATIONS, Vocab, norm, same_word
@@ -132,7 +133,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"cv_q", "gap_cv", "gap_ad", "letter_ad", "interview"}
+FREE_TEXT_STEPS = {"cv_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -246,6 +247,13 @@ def _menu_option(msg):
 # ---------- entry point ----------
 
 def handle(state, message):
+    state, replies = _handle(state, message)
+    if state and state.pop("paid_notice", False):   # set by app.process when the owner confirmed
+        replies = [text("✅ Pagamento confirmado. Obrigado!")] + replies
+    return state, replies
+
+
+def _handle(state, message):
     original = state or {}
     state = copy.deepcopy(original)
     msg = (message or "").strip()
@@ -283,6 +291,8 @@ def handle(state, message):
             return _menu_choice(state, msg)
         if step == "cv_profile":
             return _cv_profile(state, msg)
+        if step == "pay_code":
+            return _pay_code(state, msg)
         if step == "cv_q":
             return _cv_answer(state, msg)
         if step == "cv_review":
@@ -319,12 +329,16 @@ def _menu_choice(state, msg):
             state["step"] = "menu"
             return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
                                 [btn("Criar CV", "1"), B_MENU])]
+        if _locked(state):
+            return _pay_wall(state)
         state["step"] = "letter_ad"
         if state.get("job_ad"):
             return state, [text("Cole o anúncio da vaga, ou escreva *mesma* para usar a última vaga.",
                                 [btn("Mesma vaga", "mesma")])]
         return state, [text("Cole aqui o texto do anúncio da vaga.")]
     if choice == "4":
+        if _locked(state):
+            return _pay_wall(state)
         return _interview_start(state)
     if msg in OK and state.get("cv"):
         return _request_cv(state)
@@ -402,6 +416,8 @@ def _request_cv(state, fmt="docx"):
         state["step"] = "menu"
         return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
                             [btn("Criar CV", "1"), B_MENU])]
+    if _locked(state):
+        return _pay_wall(state)
     if state.get("layout") in pdf.LAYOUTS:
         return _send_cv(state, fmt)
     state["want"] = fmt
@@ -409,7 +425,49 @@ def _request_cv(state, fmt="docx"):
 
 
 def _send_cv(state, fmt):
+    if _locked(state):
+        return _pay_wall(state)
     return _send_pdf(state) if fmt == "pdf" else _send_word(state)
+
+
+# ---------- payment (manual M-Pesa / e-Mola, see payments.py) ----------
+
+def _locked(state):
+    """The Word/PDF files, cover letter and interview practice are paid,
+    when payments are on and this student hasn't paid yet."""
+    return payments.enabled() and not state.get("paid")
+
+
+def _pay_wall(state):
+    ref = state.setdefault("pay_ref", payments.new_ref())
+    if state.get("pay_status") == "pending":
+        state["step"] = "menu"
+        return state, [text(f"O seu pagamento (referência *{ref}*) está a ser confirmado. "
+                            "Depois de confirmado, escreva *word* para receber o CV.", [B_MENU])]
+    body = payments.instructions(ref)
+    if state.get("pay_status") == "rejected":
+        body = (f"Não conseguimos confirmar o código {state.get('pay_code', '')}. "
+                "Verifique o SMS e envie o código certo.\n\n" + body)
+    state["step"] = "pay_code"
+    replies = [text(body, [B_MENU])]
+    if not state.get("pay_asked"):
+        state["pay_asked"] = True
+        replies.append(event("payment_asked"))
+    return state, replies
+
+
+def _pay_code(state, msg):
+    code = payments.clean_code(msg)
+    if not code:
+        return state, [text("Isso não parece um código de transação. Copie o código do SMS do "
+                            "M-Pesa ou e-Mola (ex.: 9C24ABCDEF), ou escreva *menu*.", [B_MENU])]
+    state.update(step="menu", pay_status="pending", pay_code=code)
+    return state, [
+        {"type": "payment", "ref": state["pay_ref"], "code": code, "amount": payments.PRICE_MT},
+        text(f"Obrigado! Recebemos o código {code} (referência {state['pay_ref']}). Vamos confirmar "
+             "o pagamento; depois escreva *word* para receber o CV.", [B_MENU]),
+        event("payment_submitted"),
+    ]
 
 
 def _cv_layout(state, msg):
