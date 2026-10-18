@@ -45,6 +45,17 @@ def connect(path=None):
         error TEXT,
         ms INTEGER,
         channel TEXT)""")
+    # Manual M-Pesa / e-Mola payments (payments.py). The code is the one from the
+    # payer's SMS, so the owner can match it on their phone.
+    conn.execute("""CREATE TABLE IF NOT EXISTS payments (
+        ref TEXT PRIMARY KEY,
+        user_key TEXT,
+        amount INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        status TEXT NOT NULL,
+        channel TEXT,
+        created REAL NOT NULL,
+        updated REAL NOT NULL)""")
     conn.execute("""CREATE TABLE IF NOT EXISTS seen_messages (
         msg_id TEXT PRIMARY KEY,
         ts REAL NOT NULL)""")
@@ -69,6 +80,7 @@ def delete_user(conn, key):
     counts: the link to the user is removed."""
     conn.execute("DELETE FROM users WHERE user_key=?", (key,))
     conn.execute("UPDATE events SET user_key=NULL WHERE user_key=?", (key,))
+    conn.execute("UPDATE payments SET user_key=NULL WHERE user_key=?", (key,))   # keep the books
     conn.commit()
 
 
@@ -88,6 +100,55 @@ def log_usage(conn, records, channel=None, ts=None):
         [(now, r["kind"], r.get("model"), r.get("input_tokens", 0), r.get("output_tokens", 0),
           r.get("cost_usd"), r.get("error"), r.get("ms"), channel) for r in records])
     conn.commit()
+
+
+# ---------- payments ----------
+
+PAYMENT_STATUSES = ("pending", "confirmed", "rejected", "test")
+
+
+def submit_payment(conn, ref, key, amount, code, channel=None):
+    """A student sent a transaction code. A new code for the same reference
+    (after a rejection) replaces the old one and is pending again."""
+    now = time.time()
+    conn.execute(
+        "INSERT INTO payments(ref, user_key, amount, code, status, channel, created, updated) "
+        "VALUES(?,?,?,?,'pending',?,?,?) "
+        "ON CONFLICT(ref) DO UPDATE SET code=excluded.code, status='pending', updated=excluded.updated",
+        (ref, key, amount, code, channel, now, now))
+    conn.commit()
+
+
+def payment_status(conn, ref):
+    row = conn.execute("SELECT status FROM payments WHERE ref=?", (ref,)).fetchone()
+    return row["status"] if row else None
+
+
+def set_payment_status(conn, ref, status):
+    """confirmed / rejected by the owner; 'test' unlocks without counting as revenue."""
+    if status not in PAYMENT_STATUSES:
+        raise ValueError(status)
+    cur = conn.execute("UPDATE payments SET status=?, updated=? WHERE ref=?", (status, time.time(), ref))
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def list_payments(conn, status=None, limit=200):
+    sql = "SELECT ref, amount, code, status, channel, created, updated FROM payments"
+    args = ()
+    if status:
+        sql, args = sql + " WHERE status=?", (status,)
+    rows = conn.execute(sql + " ORDER BY created DESC LIMIT ?", args + (limit,))
+    return [dict(r) for r in rows]
+
+
+def _payment_stats(conn):
+    counts = {r["status"]: r["n"] for r in conn.execute(
+        "SELECT status, COUNT(*) AS n FROM payments GROUP BY status")}
+    revenue = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status='confirmed'").fetchone()[0]
+    return {"pending": counts.get("pending", 0), "confirmed": counts.get("confirmed", 0),
+            "rejected": counts.get("rejected", 0), "revenue_mt": revenue}
 
 
 # ---------- housekeeping ----------
@@ -217,6 +278,7 @@ def stats(conn, days=30):
         "llm": _llm_stats(conn, days, now, totals.get("cv_completed", 0), totals.get("gap_report", 0)),
         "errors": {"llm": totals.get("llm_error", 0), "server": totals.get("server_error", 0)},
         "data_expired": totals.get("data_expired", 0),
+        "payments": _payment_stats(conn),
     }
 
 

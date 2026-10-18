@@ -90,3 +90,23 @@ def test_page_count_on_real_pdfs():
 def test_invented_numbers_ignore_what_the_student_typed():
     assert live_check.invented_numbers("84 123 4567 · +258 · 2019-2023") == []
     assert live_check.invented_numbers("Contabilista desde 2015, 5 anos") == ["2015"]
+
+
+def test_a_run_with_payments_on_pays_as_a_test(site, monkeypatch):
+    import payments
+    monkeypatch.setattr(payments, "MPESA", "84 111 2222")
+    client, _ = site
+    lines = []
+    rep = live_check.run(client, "https://testserver", stats_token="secret", out=lines.append, min_gap=0)
+    assert rep.failed == [], "\n".join(lines)
+    assert any(r[1] == "test payment unlocked by the owner" and r[0] == "PASS" for r in rep.rows)
+    stats = client.get("/stats", headers={"Authorization": "Bearer secret"}).json()
+    assert stats["payments"]["revenue_mt"] == 0             # a test payment is not revenue
+
+
+def test_a_run_with_payments_on_needs_the_token(site, monkeypatch):
+    import payments
+    monkeypatch.setattr(payments, "MPESA", "84 111 2222")
+    client, _ = site
+    rep = live_check.run(client, "https://testserver", out=lambda _: None, min_gap=0)
+    assert [r[1] for r in rep.failed] == ["payments are on"]

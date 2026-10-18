@@ -21,6 +21,7 @@ import brand  # noqa: E402
 import db  # noqa: E402
 import flow  # noqa: E402
 import llm  # noqa: E402
+import payments  # noqa: E402
 import web  # noqa: E402
 import word  # noqa: E402
 
@@ -71,9 +72,10 @@ def process(user_id, message, channel="whatsapp"):
     conn = db.connect()
     try:
         db.log_event(conn, key, "message", channel=channel)
+        state = _check_payment(conn, db.load_state(conn, key))
         with llm.track_usage() as usage:
             try:
-                state, replies = flow.handle(db.load_state(conn, key), message)
+                state, replies = flow.handle(state, message)
             except Exception:
                 db.log_event(conn, None, "server_error", channel=channel)
                 raise
@@ -82,13 +84,26 @@ def process(user_id, message, channel="whatsapp"):
         for r in replies:
             if r["type"] == "event":
                 db.log_event(conn, key, r["name"], channel=channel)
+            elif r["type"] == "payment":
+                db.submit_payment(conn, r["ref"], key, r["amount"], r["code"], channel=channel)
         if state is None:
             db.delete_user(conn, key)
         else:
             db.save_state(conn, key, state)
-        return [r for r in replies if r["type"] != "event"], state is None
+        return [r for r in replies if r["type"] not in ("event", "payment")], state is None
     finally:
         conn.close()
+
+
+def _check_payment(conn, state):
+    """Unlock the paid package once the owner confirmed the student's payment."""
+    if state.get("pay_ref") and state.get("pay_status") == "pending":
+        status = db.payment_status(conn, state["pay_ref"])
+        if status in ("confirmed", "test"):
+            state.update(paid=True, pay_status="confirmed", paid_notice=True)
+        elif status == "rejected":
+            state["pay_status"] = "rejected"
+    return state
 
 
 # ---------- housekeeping ----------
@@ -259,18 +274,54 @@ def chat(body: ChatIn):
     return {"replies": replies, "documents": docs}
 
 
-@app.get("/stats")
-def stats(request: Request):
-    """Usage numbers. Send the token as 'Authorization: Bearer <STATS_TOKEN>'."""
+def _owner_only(request):
+    """/stats and payment confirmation: 'Authorization: Bearer <STATS_TOKEN>'."""
     if not STATS_TOKEN:
         raise HTTPException(404)
     auth = request.headers.get("Authorization", "")
     given = auth[7:] if auth.startswith("Bearer ") else ""
     if not hmac.compare_digest(given, STATS_TOKEN):
         raise HTTPException(401, "invalid token")
+
+
+@app.get("/stats")
+def stats(request: Request):
+    """Usage numbers. Send the token as 'Authorization: Bearer <STATS_TOKEN>'."""
+    _owner_only(request)
     conn = db.connect()
     try:
         return db.stats(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/api/payments")
+def list_payments(request: Request, status: str = "pending"):
+    """Payments for the owner to check against their M-Pesa / e-Mola SMS."""
+    _owner_only(request)
+    conn = db.connect()
+    try:
+        return {"enabled": payments.enabled(), "price_mt": payments.PRICE_MT,
+                "payments": db.list_payments(conn, status if status in db.PAYMENT_STATUSES else None)}
+    finally:
+        conn.close()
+
+
+class PaymentAction(BaseModel):
+    action: str   # "confirm", "reject", or "test" (unlocks without counting as revenue)
+
+
+@app.post("/api/payments/{ref}")
+def decide_payment(ref: str, body: PaymentAction, request: Request):
+    _owner_only(request)
+    status = {"confirm": "confirmed", "reject": "rejected", "test": "test"}.get(body.action)
+    if not status:
+        raise HTTPException(400, "action must be confirm, reject or test")
+    conn = db.connect()
+    try:
+        if not db.set_payment_status(conn, ref, status):
+            raise HTTPException(404, "unknown reference")
+        return {"ref": ref, "status": status}
     finally:
         conn.close()
 

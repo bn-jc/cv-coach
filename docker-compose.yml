@@ -36,6 +36,13 @@ services:
       BRAND_TAGLINE: ${BRAND_TAGLINE:-O seu CV pronto e a vaga certa.}
       CV_COACH_MODEL: ${CV_COACH_MODEL:-claude-opus-5-5}
 
+      # Manual payments (payments.py). Set at least one number to charge for the
+      # Word/PDF files, cover letter and interview practice; empty = all free.
+      PAY_MPESA: ${PAY_MPESA:-}
+      PAY_EMOLA: ${PAY_EMOLA:-}
+      PAY_NAME: ${PAY_NAME:-}
+      PAY_PRICE_MT: ${PAY_PRICE_MT:-150}
+
       # WhatsApp Cloud API (leave empty for a website-only pilot)
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}

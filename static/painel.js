@@ -298,9 +298,9 @@
       : "Ainda sem uso registado.";
 
     $("kpis").replaceChildren(
-      kpi("Estudantes", int(data.users_total), `${int(data.users_active_7d)} ativos nos últimos 7 dias`),
+      kpi("Utilizadores", int(data.users_total), `${plural(data.users_active_7d, "ativo", "ativos")} nos últimos 7 dias`),
       kpi("Voltaram", int(data.returning_users), "usaram em 2 ou mais dias"),
-      kpi("CVs feitos", int(t.cv_completed), `${int(data.users_with_cv)} estudantes com CV`),
+      kpi("CVs feitos", int(t.cv_completed), `${plural(data.users_with_cv, "pessoa", "pessoas")} com CV`),
       kpi("Word enviados", int(t.docx_sent), "o formato padrão (editável)"),
       kpi("PDFs pedidos", int(t.pdf_sent),
           t.docx_sent ? `${Math.round(100 * (t.pdf_sent || 0) / t.docx_sent)}% de quem recebeu o Word` : ""),
@@ -308,6 +308,14 @@
       kpi("Custo da IA", usd(llm.estimated_cost_usd), `≈ ${mzn(llm.estimated_cost_usd)} · ${int(llm.calls)} chamadas`),
       kpi("Custo por CV", usd(llm.cost_per_cv_usd), llm.cost_per_cv_usd != null ? `≈ ${mzn(llm.cost_per_cv_usd)}` : "ainda sem CVs"),
     );
+    const pay = data.payments || {};
+    if (pay.confirmed || pay.pending || pay.rejected) {
+      const costMt = Math.round((llm.estimated_cost_usd || 0) * MZN_PER_USD);
+      $("kpis").append(
+        kpi("Receita", int(pay.revenue_mt) + " MT", `${plural(pay.confirmed, "pagamento", "pagamentos")} confirmados`),
+        kpi("Receita − custo da IA", int(pay.revenue_mt - costMt) + " MT", `custo da IA ≈ ${int(costMt)} MT`),
+      );
+    }
 
     const dates = lastDays();
     const daily = data.daily || [];
@@ -320,9 +328,9 @@
 
     const users = byDate(daily, "active_users", dates);
     columnChart($("c-users"), dates, users, {
-      cls: "s1", label: "Estudantes ativos por dia", column: "Estudantes",
+      cls: "s1", label: "Pessoas ativas por dia", column: "Pessoas",
       axisFmt: (v) => int(v), cellFmt: int,
-      tip: (v) => [{ name: "Estudantes ativos", value: int(v), cls: "s1" }],
+      tip: (v) => [{ name: "Pessoas ativas", value: int(v), cls: "s1" }],
     });
 
     const cost = byDate(llm.daily || [], "cost_usd", dates);
@@ -354,7 +362,7 @@
       status(!errors.server, errors.server ? plural(errors.server, "erro do servidor", "erros do servidor")
                                            : "Sem erros do servidor"),
       el("p", { class: "sub" },
-         `${plural(data.data_expired || 0, "estudante apagado", "estudantes apagados")} por inatividade · ` +
+         `${plural(data.data_expired || 0, "utilizador apagado", "utilizadores apagados")} por inatividade · ` +
          `${plural(t.data_deleted || 0, "pediu", "pediram")} para apagar os dados`),
     );
 
@@ -368,12 +376,73 @@
     // Events with no channel are system ones (expiry), not students.
     const ch = Object.entries(data.by_channel || {}).filter(([, r]) => r.messages || r.users);
     $("channels").replaceChildren(ch.length ? table(
-      ["Canal", "Estudantes", "Mensagens", "CVs", "Word", "PDFs", "Vagas"],
+      ["Canal", "Pessoas", "Mensagens", "CVs", "Word", "PDFs", "Vagas"],
       ch.map(([k, r]) => [CHANNELS[k] || k, int(r.users), int(r.messages), int(r.cv_completed),
                           int(r.docx_sent), int(r.pdf_sent), int(r.gap_report)]),
     ) : el("p", { class: "empty" }, "Ainda sem mensagens."));
 
     $("updated").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // ---------- payments to confirm ----------
+  function renderPayments(list, tok) {
+    const card = $("pay-card"), box = $("pay-list");
+    card.hidden = !list.enabled && !list.payments.length;
+    if (card.hidden) return;
+    box.replaceChildren();
+    if (!list.payments.length) {
+      box.append(el("p", { class: "empty" }, "Nenhum pagamento à espera."));
+      return;
+    }
+    const t = el("table"), head = el("tr");
+    ["Referência", "Código da transação", "Valor", "Recebido", ""].forEach((h) => head.append(el("th", { scope: "col" }, h)));
+    const thead = el("thead"); thead.append(head); t.append(thead);
+    const tb = el("tbody");
+    const msg = el("p", { class: "msg", role: "status" });
+    list.payments.forEach((p) => {
+      const tr = el("tr");
+      // Maputo time (UTC+2), like the rest of the page, whatever the browser's clock.
+      const maputo = new Date(p.created * 1000 + 2 * 3600 * 1000).toISOString();
+      tr.append(el("td", {}, p.ref), el("td", { class: "code" }, p.code), el("td", {}, int(p.amount) + " MT"),
+                el("td", {}, `${day(maputo.slice(0, 10))} ${maputo.slice(11, 16)}`));
+      const actions = el("td", { class: "actions" });
+      const ok = el("button", { type: "button" }, "Confirmar");
+      const no = el("button", { type: "button", class: "reject" }, "Rejeitar");
+      // Two taps for each decision: the first asks, the second does it.
+      const decide = (btn, action, label) => {
+        let armed = false, timer;
+        btn.addEventListener("click", async () => {
+          if (!armed) {
+            armed = true; btn.textContent = label;
+            timer = setTimeout(() => { armed = false; btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar"; }, 4000);
+            return;
+          }
+          clearTimeout(timer); ok.disabled = no.disabled = true;
+          const r = await fetch(`/api/payments/${encodeURIComponent(p.ref)}`, {
+            method: "POST", cache: "no-store",
+            headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+            body: JSON.stringify({ action }),
+          }).catch(() => null);
+          if (r && r.ok) {
+            msg.textContent = action === "confirm"
+              ? `${p.ref} confirmado: o estudante recebe os ficheiros na próxima mensagem.`
+              : `${p.ref} rejeitado: o estudante será avisado e pode enviar outro código.`;
+            tr.remove();
+            if (!tb.children.length) box.replaceChildren(el("p", { class: "empty" }, "Nenhum pagamento à espera."), msg);
+          } else {
+            msg.textContent = "Não foi possível guardar. Tente de novo.";
+            ok.disabled = no.disabled = false; armed = false;
+            btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar";
+          }
+        });
+      };
+      decide(ok, "confirm", "Sim, confirmar"); decide(no, "reject", "Sim, rejeitar");
+      actions.append(ok, no);
+      tr.append(actions);
+      tb.append(tr);
+    });
+    t.append(tb);
+    box.append(t, msg);
   }
 
   // ---------- loading ----------
@@ -398,10 +467,12 @@
     if (r.status === 404) return showLogin("O /stats está desligado: defina STATS_TOKEN no Coolify.");
     if (!r.ok) return showLogin(`Erro do servidor (${r.status}).`);
     const data = await r.json();
+    const pr = await fetch("/api/payments?status=pending", { headers: { Authorization: "Bearer " + tok }, cache: "no-store" }).catch(() => null);
     $("login").hidden = true;
     $("dash").hidden = false;        // visible first, so the charts can measure their width
     $("actions").hidden = false;
     render(data);
+    if (pr && pr.ok) renderPayments(await pr.json(), tok);
   }
   function showLogin(msg) {
     $("dash").hidden = true;

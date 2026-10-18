@@ -9,7 +9,9 @@ letter, interview practice, and finally "apagar os meus dados". Every reply
 is checked: no errors, no slow answers, Portuguese, no details the student
 never gave (numbers, e-mail), a one-page PDF, a Word file, course links only from
 courses.json. It prints PASS / WARN / FAIL per check and exits with 1 if
-anything failed.
+anything failed. If payments are on (PAY_MPESA / PAY_EMOLA), it sends a
+made-up transaction code and marks it as a test payment with STATS_TOKEN:
+test payments unlock the files but never count as revenue.
 
 One run makes about 8 AI calls: roughly US$0.10-0.20. It respects the
 website's rate limit, so it takes a few minutes. The test student deletes
@@ -184,7 +186,12 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
     rep.ok(len(cv_part) <= len(draft.split("Responda *OK*")[0]), "edit made it shorter",
            "not shorter", warn=True)
 
-    chat.say("ok", "accept draft")
+    accepted = chat.say("ok", "accept draft")
+    if "referência" in text_of(accepted):
+        # Payments are on: pay as a test (unlocks without counting as revenue).
+        if not _pay_as_test(client, chat, rep, text_of(accepted), stats_token):
+            return rep
+        chat.say("word", "ask for Word after paying")
     # Word is the default after choosing a layout; the PDF comes on request.
     done = chat.say("moderno", "choose layout")
     docs = [x for x in done if x["type"] == "document"]
@@ -253,6 +260,22 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
     elif stats_token:
         rep.add("WARN", "stats", "could not read /stats with that token")
     return rep
+
+
+def _pay_as_test(client, chat, rep, wall, token):
+    """Send a made-up transaction code, then mark the payment 'test' as the
+    owner, so the run can continue. Test payments are not revenue."""
+    m = re.search(r"LENA-[A-Z0-9]{5}", wall)
+    rep.ok(m is not None and "MT" in wall, "payment request shows price and reference")
+    if not m:
+        return False
+    if not token:
+        rep.add("FAIL", "payments are on", "pass STATS_TOKEN so the check can unlock its test payment")
+        return False
+    chat.say("TESTE12345", "send transaction code")
+    r = client.post(f"/api/payments/{m.group(0)}", json={"action": "test"},
+                    headers={"Authorization": f"Bearer {token}"})
+    return rep.ok(r.status_code == 200, "test payment unlocked by the owner", f"HTTP {r.status_code}")
 
 
 def _stats(client, token):
