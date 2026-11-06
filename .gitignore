@@ -13,3 +13,6 @@ __pycache__/
 
 # Daily database backups (personal data)
 backups/
+
+# Impeccable design skill: the engine binary its launcher downloads
+.claude/skills/impeccable/scripts/bin/

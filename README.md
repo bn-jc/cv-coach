@@ -97,6 +97,26 @@ A paid status lives in the student's session: a web student who clears the
 browser or changes phone starts unpaid. They can show you their reference and
 you can confirm it again if needed.
 
+## Design skill (Impeccable)
+
+`.claude/skills/impeccable/` is [Impeccable](https://impeccable.style) 4.8.0 by
+Paul Bakaus (Apache 2.0, see its `LICENSE` and `NOTICE.md`), copied from
+[github.com/pbakaus/impeccable](https://github.com/pbakaus/impeccable)
+(`plugin/skills/impeccable`, commit `c3bb418`). It is a Claude Code skill for
+designing and reviewing frontends: in Claude Code, run `/impeccable audit
+static/chat.html`, `/impeccable critique`, `/impeccable polish` and so on. Run
+`/impeccable init` once to write `PRODUCT.md` (who Lena is for) so its advice
+fits the product.
+
+- Its launcher (`scripts/impeccable`) downloads a checksum-verified design
+  checker on first use, into `scripts/bin/` (gitignored) or `~/.impeccable/`.
+  Without it the skill still works from its written guidance.
+- The plugin's automatic hooks (a design check after every edit, at session
+  start and at the end of each turn) are **not** installed. To have them,
+  install the plugin instead: `/plugin marketplace add pbakaus/impeccable`.
+- To update, copy `plugin/skills/impeccable` from a newer release over this
+  folder.
+
 ## Usage stats
 
 **Dashboard:** open `https://<your-domain>/painel` and paste the
