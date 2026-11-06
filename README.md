@@ -97,32 +97,37 @@ A paid status lives in the student's session: a web student who clears the
 browser or changes phone starts unpaid. They can show you their reference and
 you can confirm it again if needed.
 
-## Design skill (Impeccable)
+## Design skills (Claude Code plugins)
 
-`.claude/skills/impeccable/` is [Impeccable](https://impeccable.style) 4.8.0 by
-Paul Bakaus (Apache 2.0, see its `LICENSE` and `NOTICE.md`), copied from
-[github.com/pbakaus/impeccable](https://github.com/pbakaus/impeccable)
-(`plugin/skills/impeccable`, commit `c3bb418`). It is a Claude Code skill for
-designing and reviewing frontends: in Claude Code, run `/impeccable audit
-static/chat.html`, `/impeccable critique`, `/impeccable polish` and so on. Run
-`/impeccable init` once to write `PRODUCT.md` (who Lena is for) so its advice
-fits the product.
+Two optional design skills for working on Lena's pages (the chat page and
+`/painel`). Neither is committed here: each person installs them in their own
+Claude Code, and `/plugin update` keeps them current. Start a new session
+after installing.
 
-- Its launcher (`scripts/impeccable`) downloads a checksum-verified design
-  checker on first use, into `scripts/bin/` (gitignored) or `~/.impeccable/`.
-  Without it the skill still works from its written guidance.
-- The plugin's automatic hooks (a design check after every edit, at session
-  start and at the end of each turn) are **not** installed. To have them,
-  install the plugin instead: `/plugin marketplace add pbakaus/impeccable`.
-- To update, copy `plugin/skills/impeccable` from a newer release over this
-  folder.
+### Impeccable
 
-### Taste Skill (optional, not in the repo)
+[Impeccable](https://impeccable.style) by Paul Bakaus (Apache 2.0) designs and
+reviews frontends.
 
-[Taste Skill](https://github.com/Leonxlnx/taste-skill) (MIT) is a second
-design skill. It is about 40 MB of photos, icons and effects for marketing
-websites, so it is not committed here. To use it, install the plugin in your
-own Claude Code:
+```
+/plugin marketplace add pbakaus/impeccable
+/plugin install impeccable@impeccable
+```
+
+Then run `/impeccable init` once to write `PRODUCT.md` (who Lena is for), and
+use `/impeccable audit static/chat.html`, `/impeccable critique`,
+`/impeccable polish` and so on. If another skill has the same name, the
+command is `/impeccable:impeccable`.
+
+The plugin adds automatic hooks: a design check at session start, after
+every edit and at the end of each turn. They run a checker that the plugin
+downloads (checksum-verified) into `~/.impeccable/`. Turn the plugin off in
+`/plugin` if you don't want that.
+
+### Taste Skill
+
+[Taste Skill](https://github.com/Leonxlnx/taste-skill) (MIT) is about 40 MB of
+photos, icons and effects for marketing websites.
 
 ```
 /plugin marketplace add Leonxlnx/taste-skill
@@ -132,7 +137,6 @@ own Claude Code:
 Its scripts need Node 22+ and Chrome or Chromium. It aims at large photos,
 shader effects and scroll scenes; Lena's pages must stay light for mobile
 data, so use it for ideas on layout and copy, not to add heavy assets.
-`/plugin update` upgrades it.
 
 ## Usage stats
 
