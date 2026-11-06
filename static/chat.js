@@ -153,7 +153,9 @@
 
     busy = false;
     send.disabled = false;
-    input.focus();
+    // Back to the text box only if they were typing: after a button tap,
+    // focusing it would open the phone keyboard over the next buttons.
+    if (opts.typed) input.focus();
   }
 
   form.addEventListener("submit", (e) => {
@@ -161,7 +163,7 @@
     const text = input.value;
     input.value = "";
     autosize();
-    sendText(text);
+    sendText(text, { typed: true });
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
