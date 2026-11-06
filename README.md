@@ -117,6 +117,23 @@ fits the product.
 - To update, copy `plugin/skills/impeccable` from a newer release over this
   folder.
 
+### Taste Skill (optional, not in the repo)
+
+[Taste Skill](https://github.com/Leonxlnx/taste-skill) (MIT) is a second
+design skill. It is about 40 MB of photos, icons and effects for marketing
+websites, so it is not committed here. To use it, install the plugin in your
+own Claude Code:
+
+```
+/plugin marketplace add Leonxlnx/taste-skill
+/plugin install taste-skill@taste-skill
+```
+
+Its scripts need Node 22+ and Chrome or Chromium. It aims at large photos,
+shader effects and scroll scenes; Lena's pages must stay light for mobile
+data, so use it for ideas on layout and copy, not to add heavy assets.
+`/plugin update` upgrades it.
+
 ## Usage stats
 
 **Dashboard:** open `https://<your-domain>/painel` and paste the
