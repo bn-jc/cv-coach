@@ -11,6 +11,11 @@
   --chip: #e9f1ed;
   --focus: #1f8f6b;
   --shadow: 0 1px 2px rgb(0 0 0 / .06);
+  /* One radius scale: small (logo), medium (bubbles), large (text box);
+     buttons are pills. The 4px corner is the bubble's tail. */
+  --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-pill: 999px; --r-tail: 4px;
+  --ring: rgb(31 143 107 / .25);
+  --m-in: 140ms; --m-out: 200ms; --m-press: 90ms; --m-ease: cubic-bezier(.2, .8, .2, 1);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -26,12 +31,14 @@
     --chip: #1e2a26;
     --focus: #4cc79c;
     --shadow: none;
+    --ring: rgb(76 199 156 / .3);
   }
 }
 :root[data-theme="dark"] {
   --bg: #0e1412; --surface: #151d1a; --text: #e6eeea; --muted: #9aaba3;
   --brand: #2fa37c; --brand-ink: #06110c; --bot: #1b2622; --me: #1d4a3a;
   --border: #26332e; --chip: #1e2a26; --focus: #4cc79c; --shadow: none;
+  --ring: rgb(76 199 156 / .3);
 }
 
 * { box-sizing: border-box; }
@@ -54,7 +61,7 @@ body {
 }
 .brand { display: flex; align-items: center; gap: 10px; }
 .logo {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-sm);
   background: var(--brand); color: var(--brand-ink); font-weight: 700; font-size: 14px;
 }
 h1 { font-size: 17px; margin: 0; }
@@ -63,12 +70,13 @@ h1 { font-size: 17px; margin: 0; }
 button { font: inherit; cursor: pointer; }
 .ghost {
   border: 1px solid var(--border); background: transparent; color: var(--text);
-  padding: 6px 14px; min-height: 44px; border-radius: 999px;
+  padding: 6px 14px; min-height: 44px; border-radius: var(--r-pill);
 }
 button:focus-visible, a:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px;
 }
-textarea:focus { outline: none; border-color: var(--focus); }
+/* The text box: the action border plus a soft 3px ring */
+textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
 
 .log {
   flex: 1; overflow-y: auto; padding: 16px;
@@ -76,16 +84,16 @@ textarea:focus { outline: none; border-color: var(--focus); }
   background: var(--bg);
 }
 .msg {
-  max-width: 85%; padding: 9px 12px; border-radius: 14px;
+  max-width: 85%; padding: 9px 12px; border-radius: var(--r-md);
   white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow);
 }
-.bot { align-self: flex-start; background: var(--bot); border-top-left-radius: 4px; }
-.me { align-self: flex-end; background: var(--me); border-top-right-radius: 4px; }
+.bot { align-self: flex-start; background: var(--bot); border-top-left-radius: var(--r-tail); }
+.me { align-self: flex-end; background: var(--me); border-top-right-radius: var(--r-tail); }
 .msg a { color: var(--brand); }
 .doc {
   display: inline-flex; align-items: center; gap: 8px; margin-top: 2px;
-  padding: 8px 12px; border-radius: 10px; text-decoration: none; font-weight: 600;
-  background: var(--brand); color: var(--brand-ink) !important;
+  padding: 8px 14px; min-height: 44px; border-radius: var(--r-pill); text-decoration: none; font-weight: 600;
+  background: var(--chip); color: var(--text) !important; border: 1px solid var(--brand);
 }
 .typing { color: var(--muted); font-style: italic; }
 
@@ -93,18 +101,18 @@ textarea:focus { outline: none; border-color: var(--focus); }
 .chips:empty { display: none; }
 .chip {
   flex: none; border: 1px solid var(--border); background: var(--chip); color: var(--text);
-  padding: 8px 14px; min-height: 44px; border-radius: 999px; font-size: 15px;
+  padding: 8px 14px; min-height: 44px; border-radius: var(--r-pill); font-size: 15px;
 }
 
 .composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 16px; }
 textarea {
   flex: 1; resize: none; max-height: 160px; min-height: 44px;
-  padding: 11px 14px; border-radius: 22px;
+  padding: 11px 14px; border-radius: var(--r-lg);
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
   font: inherit;
 }
 #send {
-  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0;
+  flex: none; width: 44px; height: 44px; border-radius: var(--r-pill); border: 0;
   background: var(--brand); color: var(--brand-ink); display: grid; place-items: center;
 }
 #send:disabled { opacity: .5; cursor: default; }
@@ -131,4 +139,30 @@ textarea {
   margin-top: 2px; padding: 0; min-height: 44px; border: 0; background: none;
   color: var(--brand); font-weight: 600; font-size: 14px;
 }
-.chip-retry { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+/* Send is the one filled button; retry is outlined in the brand colour */
+.chip-retry { border-color: var(--brand); font-weight: 600; }
+
+/* Hover and press: every button answers the pointer (Taste motion layer).
+   Hover only for a mouse; the press works for touch too. */
+.ghost, .chip, #send, .doc, .fold-toggle {
+  transition: transform var(--m-out) var(--m-ease), background-color var(--m-out) var(--m-ease),
+              border-color var(--m-out) var(--m-ease), filter var(--m-out) var(--m-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ghost:hover, .chip:hover, .doc:hover {
+    background: color-mix(in srgb, var(--chip) 86%, var(--text)); border-color: var(--focus);
+    transform: translateY(-1px); transition-duration: var(--m-in);
+  }
+  .ghost:hover { background: var(--chip); }
+  #send:not(:disabled):hover { filter: brightness(1.1); transform: translateY(-1px); transition-duration: var(--m-in); }
+  .fold-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.ghost:active, .chip:active, .doc:active, #send:not(:disabled):active {
+  transform: translateY(1px) scale(.985); transition-duration: var(--m-press);
+}
+.fold-toggle:active { transform: scale(.985); transition-duration: var(--m-press); }
+@media (prefers-reduced-motion: reduce) {
+  .ghost, .chip, #send, .doc, .fold-toggle { transition: none; }
+  .ghost:hover, .chip:hover, .doc:hover, #send:hover,
+  .ghost:active, .chip:active, .doc:active, #send:active, .fold-toggle:active { transform: none; }
+}

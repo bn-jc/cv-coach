@@ -17,6 +17,10 @@
   --good: #006300;
   --critical: #d03b3b;
   --focus: #1f8f6b;
+  --ring: rgb(31 143 107 / .25);
+  /* Same radius scale as the chat: small (logo, fields, tooltip), medium (cards); buttons are pills */
+  --r-sm: 10px; --r-md: 16px; --r-pill: 999px;
+  --m-in: 140ms; --m-out: 200ms; --m-press: 90ms; --m-ease: cubic-bezier(.2, .8, .2, 1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -24,14 +28,14 @@
     --bg: #0e1412; --surface: #1a1a19; --text: #f0efec; --text-2: #c3c2b7; --muted: #9a9890;
     --brand: #2fa37c; --brand-ink: #06110c; --border: #2c2c2a; --grid: #2c2c2a; --axis: #383835;
     --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
-    --good: #0ca30c; --critical: #e66767; --focus: #4cc79c; color-scheme: dark;
+    --good: #0ca30c; --critical: #e66767; --focus: #4cc79c; --ring: rgb(76 199 156 / .3); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0e1412; --surface: #1a1a19; --text: #f0efec; --text-2: #c3c2b7; --muted: #9a9890;
   --brand: #2fa37c; --brand-ink: #06110c; --border: #2c2c2a; --grid: #2c2c2a; --axis: #383835;
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70;
-  --good: #0ca30c; --critical: #e66767; --focus: #4cc79c; color-scheme: dark;
+  --good: #0ca30c; --critical: #e66767; --focus: #4cc79c; --ring: rgb(76 199 156 / .3); color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -52,7 +56,7 @@ button, input { font: inherit; }
 }
 .brand { display: flex; gap: 12px; align-items: center; }
 .logo {
-  width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  width: 40px; height: 40px; border-radius: var(--r-sm); display: grid; place-items: center;
   background: var(--brand); color: var(--brand-ink); font-weight: 700;
 }
 h1 { font-size: 1.15rem; margin: 0; }
@@ -61,7 +65,7 @@ h1 { font-size: 1.15rem; margin: 0; }
 .updated { color: var(--muted); font-size: .85rem; }
 
 button {
-  border: 0; border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer;
+  border: 0; border-radius: var(--r-pill); padding: 8px 16px; min-height: 44px; cursor: pointer;
   background: var(--brand); color: var(--brand-ink); font-weight: 600;
 }
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
@@ -74,14 +78,15 @@ main {
 
 .login {
   max-width: 420px; margin: 40px auto; padding: 24px; display: grid; gap: 10px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
 }
 .login h2 { margin: 0; font-size: 1.2rem; }
 .login p { margin: 0; color: var(--text-2); }
 .login input {
-  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+  padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--border);
   background: var(--bg); color: var(--text);
 }
+.login input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--ring); }
 .error { color: var(--critical); min-height: 1.5em; }
 
 #dash { display: grid; gap: 16px; }
@@ -89,7 +94,7 @@ main {
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .kpi {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
   padding: 14px 16px; display: grid; gap: 2px; align-content: start;
 }
 .kpi .label { color: var(--text-2); font-size: .85rem; }
@@ -97,7 +102,7 @@ main {
 .kpi .note { color: var(--muted); font-size: .8rem; }
 
 .card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
   padding: 16px; min-width: 0;
 }
 .card h2 { margin: 0; font-size: 1.02rem; }
@@ -138,8 +143,10 @@ th { color: var(--text-2); font-weight: 600; }
 
 .pay { border-color: var(--brand); }
 .pay td.actions { display: flex; gap: 6px; justify-content: flex-end; }
-.pay button { padding: 6px 12px; font-size: .85rem; }
+.pay button { padding: 6px 12px; font-size: .85rem; background: transparent; color: var(--text); border: 1px solid var(--brand); }
+.pay button.armed { background: var(--brand); color: var(--brand-ink); }
 .pay button.reject { background: transparent; color: var(--critical); border: 1px solid var(--border); }
+.pay button.reject.armed { background: var(--critical); color: #fff; border-color: var(--critical); }
 .pay .code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; letter-spacing: .02em; }
 .pay .msg { margin: 8px 0 0; color: var(--text-2); min-height: 1.4em; }
 
@@ -153,7 +160,7 @@ th { color: var(--text-2); font-weight: 600; }
 .tooltip {
   position: fixed; z-index: 10; pointer-events: none; max-width: 240px;
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: 10px; padding: 8px 10px; font-size: .85rem; box-shadow: 0 4px 16px rgb(0 0 0 / .15);
+  border-radius: var(--r-sm); padding: 8px 10px; font-size: .85rem; box-shadow: 0 4px 16px rgb(0 0 0 / .15);
 }
 .tooltip b { display: block; margin-bottom: 2px; }
 .tooltip .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
@@ -166,4 +173,15 @@ th { color: var(--text-2); font-weight: 600; }
   table { font-size: .82rem; }
 }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Hover and press: every button answers the pointer (hover for a mouse only) */
+button, summary { transition: transform var(--m-out) var(--m-ease), filter var(--m-out) var(--m-ease),
+                  background-color var(--m-out) var(--m-ease), border-color var(--m-out) var(--m-ease); }
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover { transform: translateY(-1px); filter: brightness(1.08); transition-duration: var(--m-in); }
+  button.ghost:not(:disabled):hover, .pay button:not(.armed):not(:disabled):hover { filter: none; background: color-mix(in srgb, var(--surface) 88%, var(--text)); }
+  summary:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+}
+button:not(:disabled):active { transform: translateY(1px) scale(.985); transition-duration: var(--m-press); }
+button:disabled { opacity: .5; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } button { transform: none !important; } }

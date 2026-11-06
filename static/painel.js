@@ -413,7 +413,7 @@
       return;
     }
     const t = el("table"), head = el("tr");
-    ["Referência", "Código da transação", "Valor", "Recebido", ""].forEach((h) => head.append(el("th", { scope: "col" }, h)));
+    ["Referência", "Código da transação", "Valor", "Recebido", "Decisão"].forEach((h) => head.append(el("th", { scope: "col" }, h)));
     const thead = el("thead"); thead.append(head); t.append(thead);
     const tb = el("tbody");
     const msg = el("p", { class: "msg", role: "status" });
@@ -431,8 +431,8 @@
         let armed = false, timer;
         btn.addEventListener("click", async () => {
           if (!armed) {
-            armed = true; btn.textContent = label;
-            timer = setTimeout(() => { armed = false; btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar"; }, 4000);
+            armed = true; btn.textContent = label; btn.classList.add("armed");   // filled only once asked
+            timer = setTimeout(() => { armed = false; btn.classList.remove("armed"); btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar"; }, 4000);
             return;
           }
           clearTimeout(timer); ok.disabled = no.disabled = true;
@@ -449,7 +449,7 @@
             if (!tb.children.length) box.replaceChildren(el("p", { class: "empty" }, "Nenhum pagamento à espera."), msg);
           } else {
             msg.textContent = "Não foi possível guardar. Tente de novo.";
-            ok.disabled = no.disabled = false; armed = false;
+            ok.disabled = no.disabled = false; armed = false; btn.classList.remove("armed");
             btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar";
           }
         });
