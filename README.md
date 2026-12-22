@@ -256,9 +256,7 @@ in `/data/backups` (see "Housekeeping"), and survives redeploys. Don't delete
 it in Coolify unless you mean to erase all data. The copies live on the same
 server, so also copy that folder somewhere else from time to time.
 
-**WhatsApp (later):** fill the `WHATSAPP_*` variables, then in Meta's
-dashboard set the webhook to `https://<your-domain>/webhook` with your verify
-token, and subscribe to `messages`.
+**WhatsApp:** see "Connecting WhatsApp" below.
 
 **Run it locally** with the same file:
 
@@ -267,6 +265,52 @@ cp .env.example .env    # fill in ANTHROPIC_API_KEY, WEB_SESSION_SECRET, USER_KE
 docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 # http://localhost:8000  (local file adds the port and turns off Secure cookies)
 ```
+
+## Connecting WhatsApp
+
+Lena answers on WhatsApp with the same flow as the website. Quick replies
+become tap buttons (up to three) or a list ("Ver opções") for more; tapping
+one works like typing its answer, and typing still works. Long messages (the
+CV draft) arrive as text with the buttons underneath.
+
+In [developers.facebook.com](https://developers.facebook.com), with your Meta
+business account:
+
+1. **Create an app** (type Business) and add the **WhatsApp** product.
+2. **Phone number:** under WhatsApp → API Setup, start with Meta's test number
+   (it can message up to five numbers you add as recipients), then add your
+   own number when you are ready. Copy the **Phone number ID** (not the phone
+   number) into `WHATSAPP_PHONE_NUMBER_ID`.
+3. **Permanent token:** in Business Settings → Users → System users, create a
+   system user, give it the app and your WhatsApp account, and generate a
+   token with `whatsapp_business_messaging` and
+   `whatsapp_business_management`. Put it in `WHATSAPP_TOKEN`. (The token on
+   the API Setup page expires after 24 hours.)
+4. **App secret:** App settings → Basic → App secret, into
+   `WHATSAPP_APP_SECRET`. With it set, Lena rejects webhook calls that Meta
+   did not sign.
+5. **Verify token:** any random string you choose (`openssl rand -hex 16`),
+   into `WHATSAPP_VERIFY_TOKEN`.
+6. **Redeploy** in Coolify so the app reads the new variables.
+7. **Webhook:** WhatsApp → Configuration → Edit. Callback URL
+   `https://lena.vitana.rsvp/webhook`, the verify token from step 5, then
+   **Verify and save**. Under Webhook fields, **subscribe to `messages`**.
+8. Send "oi" to the number from your phone. The menu should arrive as a list.
+
+Secrets go in Coolify's Environment Variables, never in the repo or a chat.
+
+**Limits:** each number may send `WA_RATE_PER_MIN` messages a minute (20)
+and `WA_RATE_PER_DAY` a day (200). Over the limit the student is told once
+and the extra messages are ignored, so nobody can run up your AI bill. Like
+the website's limits they are kept in memory and reset on a redeploy.
+
+**What WhatsApp allows:** Lena only replies to students who wrote first, so
+it never needs message templates. Meta lets a business reply freely for 24
+hours after the student's last message. Check Meta's current pricing for
+your country before launch.
+
+Only text and taps are read; a photo, voice note or sticker gets "Por agora
+só leio mensagens de texto."
 
 ## Checking the live site
 
