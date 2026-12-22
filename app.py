@@ -39,6 +39,19 @@ ENABLE_CHAT = os.getenv("ENABLE_CHAT", "0") == "1"
 STATS_TOKEN = os.getenv("STATS_TOKEN", "")
 CHAT_OUT = Path("out")  # /chat only; gitignored
 WA_MAX_CHARS = 4000  # WhatsApp text limit is 4096
+# Interactive messages (Cloud API limits): body 1024 chars; up to 3 reply
+# buttons with 20-char titles, or a list of up to 10 rows with 24-char titles.
+WA_BODY_MAX = 1024
+WA_BUTTON_MAX, WA_BUTTON_TITLE = 3, 20
+WA_LIST_MAX, WA_ROW_TITLE = 10, 24
+WA_LIST_BUTTON = "Ver opções"
+WA_TAP = "Toque numa opção, ou escreva a resposta."
+# Messages per WhatsApp number (each can cost an AI call). In memory, like the
+# website's limits: they reset when the app restarts.
+WA_RATE_PER_MIN = int(os.getenv("WA_RATE_PER_MIN", "20"))
+WA_RATE_PER_DAY = int(os.getenv("WA_RATE_PER_DAY", "200"))
+WA_SLOW_DOWN = "Recebi muitas mensagens seguidas. Espere um minuto e tente de novo."
+WA_DAY_LIMIT = "Chegou ao limite de mensagens de hoje. Volte amanhã."
 
 app = FastAPI(title=brand.NAME)
 app.include_router(web.router)
@@ -194,12 +207,75 @@ def wa_send_document(to, data, filename):
                                   "document": {"id": media["id"], "filename": filename}})
 
 
+def _fit(title, limit):
+    return title if len(title) <= limit else title[:limit - 1].rstrip() + "…"
+
+
+def wa_interactive(body, buttons):
+    """The 'interactive' part of a message: reply buttons for up to three
+    choices, a list for more. Each choice's id is what tapping it sends."""
+    if len(buttons) <= WA_BUTTON_MAX:
+        return {"type": "button", "body": {"text": body}, "action": {"buttons": [
+            {"type": "reply", "reply": {"id": b["send"][:256],
+                                        "title": _fit(b.get("wa") or b["label"], WA_BUTTON_TITLE)}}
+            for b in buttons]}}
+    rows = [{"id": b["send"][:200], "title": _fit(b.get("wa") or b["label"], WA_ROW_TITLE)}
+            for b in buttons[:WA_LIST_MAX]]
+    return {"type": "list", "body": {"text": body},
+            "action": {"button": WA_LIST_BUTTON, "sections": [{"rows": rows}]}}
+
+
+def wa_send_buttons(to, body, buttons):
+    """Text with tap buttons. A body too long for an interactive message goes
+    as plain text first, then the buttons under a short line."""
+    long = len(body) > WA_BODY_MAX
+    if long:
+        wa_send_text(to, body)
+    sent = _graph_post("messages", json={"messaging_product": "whatsapp", "to": to,
+                                         "type": "interactive",
+                                         "interactive": wa_interactive(WA_TAP if long else body, buttons)})
+    if sent is None and not long:
+        wa_send_text(to, body)   # the text still arrives; the student can type the answer
+
+
 def send_replies(to, replies):
     for rep in replies:
         if rep["type"] == "text":
-            wa_send_text(to, rep["body"])
+            if rep.get("buttons"):
+                wa_send_buttons(to, rep["body"], rep["buttons"])
+            else:
+                wa_send_text(to, rep["body"])
         elif rep["type"] == "document":
             wa_send_document(to, rep["bytes"], rep["filename"])
+
+
+def wa_message_text(m):
+    """What the student said: typed text, or the id of the button or list row
+    they tapped (the command that choice sends). None for other kinds."""
+    kind = m.get("type")
+    if kind == "text":
+        return m.get("text", {}).get("body")
+    if kind == "interactive":
+        i = m.get("interactive", {})
+        return (i.get("button_reply") or i.get("list_reply") or {}).get("id")
+    if kind == "button":   # quick reply on a template message
+        b = m.get("button", {})
+        return b.get("payload") or b.get("text")
+    return None
+
+
+def wa_allowed(sender):
+    """Per-number limit. Over it, the student is told once per minute (or
+    once a day for the daily limit) and the message is dropped."""
+    key = "wa:" + db.user_key(sender)
+    if not web.limiter.allow(key + ":min", WA_RATE_PER_MIN, 60):
+        notice, window = WA_SLOW_DOWN, 60
+    elif not web.limiter.allow(key + ":day", WA_RATE_PER_DAY, 86400):
+        notice, window = WA_DAY_LIMIT, 86400
+    else:
+        return True, None
+    tell = web.limiter.allow(key + ":told:" + str(window), 1, window)
+    return False, notice if tell else None
 
 
 def handle_wa_message(sender, message):
@@ -240,8 +316,16 @@ async def webhook(request: Request, background: BackgroundTasks):
                     if not db.first_time_seen(conn, m.get("id", "")):
                         continue
                     sender = m.get("from")
-                    if m.get("type") == "text":
-                        background.add_task(handle_wa_message, sender, m["text"]["body"])
+                    if not sender:
+                        continue
+                    ok, notice = wa_allowed(sender)
+                    if not ok:
+                        if notice:
+                            background.add_task(wa_send_text, sender, notice)
+                        continue
+                    said = wa_message_text(m)
+                    if said:
+                        background.add_task(handle_wa_message, sender, said)
                     else:
                         background.add_task(wa_send_text, sender,
                                             "Por agora só leio mensagens de texto.")

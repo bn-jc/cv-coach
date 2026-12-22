@@ -24,7 +24,7 @@ import word
 from textmatch import NEGATIONS, Vocab, norm, same_word
 
 MENU = (
-    f"{brand.HELLO} Responda com um número:\n"
+    f"{brand.HELLO} Toque numa opção ou responda com um número:\n"
     "1 Criar CV\n"
     "2 Comparar CV com uma vaga\n"
     "3 Carta de apresentação\n"
@@ -147,12 +147,17 @@ REVIEW_PROMPT = ("Responda *está bom* para receber o CV em Word (editável), ou
 
 # ---------- reply helpers ----------
 
-def btn(label, send=None):
-    return {"label": label, "send": send if send is not None else label}
+def btn(label, send=None, wa=None):
+    """A quick reply. `wa` is a shorter label for WhatsApp, whose buttons
+    hold at most 20 characters (list rows 24)."""
+    b = {"label": label, "send": send if send is not None else label}
+    if wa:
+        b["wa"] = wa
+    return b
 
 
 B_MENU = btn("Menu", "menu")
-PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante"), btn("Já trabalho", "ja trabalho")]
+PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante", wa="Estudante ou formado"), btn("Já trabalho", "ja trabalho")]
 MENU_BUTTONS = [btn("Criar CV", "1"), btn("Comparar com vaga", "2"),
                 btn("Escrever carta", "3"), btn("Treinar entrevista", "4")]
 REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]

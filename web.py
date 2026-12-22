@@ -209,9 +209,11 @@ def message(body: MessageIn, request: Request, response: Response):
     for r in replies:
         if r["type"] == "text":
             item = {"type": "text", "body": r.get("web_body") or r["body"]}
-            for key in ("buttons", "fold", "retry"):
+            for key in ("fold", "retry"):
                 if r.get(key):
                     item[key] = r[key]
+            if r.get("buttons"):   # label and command only (the "wa" label is for WhatsApp)
+                item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in r["buttons"]]
             out.append(item)
         elif r["type"] == "document":
             token = store_pdf(sid, r["filename"], r["bytes"])
