@@ -57,3 +57,25 @@ def fake_llm(monkeypatch):
     fake = FakeLLM()
     monkeypatch.setattr(llm, "_call", fake)
     return fake
+
+
+WA_SECRET = "test-app-secret"
+
+
+def wa_on(monkeypatch):
+    """Turn WhatsApp on in app.py, as a deploy with all four settings would."""
+    import app
+    monkeypatch.setattr(app, "WA_TOKEN", "token")
+    monkeypatch.setattr(app, "WA_PHONE_ID", "123")
+    monkeypatch.setattr(app, "APP_SECRET", WA_SECRET)
+
+
+def wa_post(client, payload, secret=WA_SECRET):
+    """POST a webhook payload signed the way Meta signs it."""
+    import hashlib
+    import hmac
+    import json
+    raw = json.dumps(payload).encode()
+    sig = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    return client.post("/webhook", content=raw,
+                       headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig})

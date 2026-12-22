@@ -287,8 +287,10 @@ business account:
    `whatsapp_business_management`. Put it in `WHATSAPP_TOKEN`. (The token on
    the API Setup page expires after 24 hours.)
 4. **App secret:** App settings → Basic → App secret, into
-   `WHATSAPP_APP_SECRET`. With it set, Lena rejects webhook calls that Meta
-   did not sign.
+   `WHATSAPP_APP_SECRET`. Required: Lena rejects webhook calls that Meta
+   did not sign, and keeps `/webhook` closed until the token, the phone
+   number ID and the app secret are all set (a website-only deploy accepts
+   no WhatsApp calls, so nobody can spend AI credits with fake ones).
 5. **Verify token:** any random string you choose (`openssl rand -hex 16`),
    into `WHATSAPP_VERIFY_TOKEN`.
 6. **Redeploy** in Coolify so the app reads the new variables.

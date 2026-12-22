@@ -295,15 +295,24 @@ def verify(request: Request):
     raise HTTPException(403, "verification failed")
 
 
+def wa_enabled():
+    """WhatsApp is on only when Lena can both check Meta's signature and reply."""
+    return bool(WA_TOKEN and WA_PHONE_ID and APP_SECRET)
+
+
 def _signature_ok(raw, header):
     if not APP_SECRET:
-        return True
+        return False
     expected = "sha256=" + hmac.new(APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, header or "")
 
 
 @app.post("/webhook")
 async def webhook(request: Request, background: BackgroundTasks):
+    # Website-only deploys (and a WhatsApp setup without the app secret) don't
+    # accept webhook calls at all: unsigned messages could spend AI credits.
+    if not wa_enabled():
+        raise HTTPException(404)
     raw = await request.body()
     if not _signature_ok(raw, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(403, "bad signature")
