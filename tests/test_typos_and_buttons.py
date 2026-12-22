@@ -80,7 +80,7 @@ def test_menu_and_greeting_variants(fake_llm, msg):
     state, _ = run(["oi", "1", "estudante", "Ana"])
     state, replies = flow.handle(state, msg)
     assert state["step"] == "menu"
-    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Carta", "Entrevista"]
+    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Escrever carta", "Treinar entrevista"]
 
 
 @pytest.mark.parametrize("msg", ["obrigado", "Obrigada!", "obg", "valeu", "Kanimambo"])
@@ -195,7 +195,7 @@ def test_buttons_through_the_whole_cv(fake_llm):
     state, replies = flow.handle(state, "nenhum")
     draft, prompt = texts(replies)[0], texts(replies)[1]
     assert draft.get("fold") is True and "fold" not in prompt
-    assert last_buttons(replies) == ["OK", "Mais curto", "Mais formal"]
+    assert last_buttons(replies) == ["Está bom", "Mais curto", "Mais formal"]
     state, replies = flow.handle(state, "ok")
     assert last_buttons(replies) == ["Clássico", "Moderno", "Compacto"]
     state, replies = flow.handle(state, "2")

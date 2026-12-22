@@ -141,7 +141,7 @@ LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
 ) + "\nTodos funcionam em candidaturas online."
 LAYOUT_NAMES = {k: Vocab(k, v["name"]) for k, v in pdf.LAYOUTS.items()}
 
-REVIEW_PROMPT = ("Responda *OK* para receber o CV em Word (editável), ou peça uma mudança "
+REVIEW_PROMPT = ("Responda *está bom* para receber o CV em Word (editável), ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
 
 
@@ -154,8 +154,8 @@ def btn(label, send=None):
 B_MENU = btn("Menu", "menu")
 PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante"), btn("Já trabalho", "ja trabalho")]
 MENU_BUTTONS = [btn("Criar CV", "1"), btn("Comparar com vaga", "2"),
-                btn("Carta", "3"), btn("Entrevista", "4")]
-REVIEW_BUTTONS = [btn("OK", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
+                btn("Escrever carta", "3"), btn("Treinar entrevista", "4")]
+REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
 LAYOUT_BUTTONS = [btn(pdf.LAYOUTS[k]["name"], str(i)) for i, k in enumerate(LAYOUT_IDS, 1)]
 
 
@@ -559,7 +559,7 @@ def _gap_ad(state, msg):
     body = gap.format_report(report, catalogue, reqs.get("job_title", ""))
     return state, [text(body),
                    text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*.",
-                        [btn("Carta", "3"), btn("Entrevista", "4"), B_MENU]),
+                        [btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), B_MENU]),
                    event("gap_report")]
 
 
@@ -577,7 +577,7 @@ def _letter(state, msg):
     state["step"] = "menu"
     return state, [text(letter),
                    text("Reveja e ajuste antes de enviar. Escreva *menu* para voltar.",
-                        [btn("Entrevista", "4"), B_MENU]),
+                        [btn("Treinar entrevista", "4"), B_MENU]),
                    event("cover_letter")]
 
 

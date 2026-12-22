@@ -102,7 +102,7 @@ def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
     assert fake_llm.count(llm.CV_SCHEMA) == 1
     assert state["step"] == "cv_review"
     assert "*Ana Machava*" in texts(replies)[0]
-    assert "OK" in texts(replies)[1]
+    assert "está bom" in texts(replies)[1]
     assert events(replies) == ["cv_completed"]
     assert state["answers"]["nome"] == "Ana Machava"
 

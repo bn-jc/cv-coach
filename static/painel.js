@@ -90,7 +90,16 @@
     for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
     return 10 * p;
   }
-  function ticks(max) { return [0, max / 2, max]; }
+  // 0, half and max; count axes skip a half that isn't a whole number.
+  function ticks(max, whole) {
+    return [0, max / 2, max].filter((t) => !whole || Number.isInteger(t));
+  }
+  // Fewest decimals that show every tick exactly (0,005 needs three).
+  function decimalsFor(max) {
+    const step = max / 2;
+    for (let d = 0; d < 6; d++) if (Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) < 1e-9) return d;
+    return 6;
+  }
 
   function frame(container, height) {
     const width = Math.max(280, container.clientWidth || 600);
@@ -99,8 +108,8 @@
     return { svg, width, height, m, iw: width - m.left - m.right, ih: height - m.top - m.bottom };
   }
 
-  function yAxis(f, max, fmt) {
-    for (const t of ticks(max)) {
+  function yAxis(f, max, fmt, whole) {
+    for (const t of ticks(max, whole)) {
       const y = f.m.top + f.ih - (t / max) * f.ih;
       f.svg.append(svgEl("line", { class: t === 0 ? "baseline" : "grid", x1: f.m.left, x2: f.m.left + f.iw, y1: y, y2: y }));
       f.svg.append(svgEl("text", { x: f.m.left - 6, y: y + 4, "text-anchor": "end" }, fmt(t)));
@@ -121,10 +130,10 @@
     return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${base}Z`;
   }
 
-  function tableView(headers, rows) {
+  function tableView(headers, rows, label) {
     const details = el("details");
     details.append(el("summary", {}, "Ver tabela"));
-    const wrap = el("div", { class: "table-wrap" });
+    const wrap = el("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Tabela: " + label });
     wrap.append(table(headers, rows));
     details.append(wrap);
     return details;
@@ -157,7 +166,7 @@
     const max = niceMax(Math.max(1, ...series.flatMap((s) => s.values)));
     const xOf = (i) => f.m.left + (dates.length === 1 ? f.iw / 2 : (i / (dates.length - 1)) * f.iw);
     const yOf = (v) => f.m.top + f.ih - (v / max) * f.ih;
-    yAxis(f, max, (t) => int(t));
+    yAxis(f, max, (t) => int(t), true);
     xLabels(f, dates, xOf);
 
     const cross = svgEl("line", { class: "crosshair", y1: f.m.top, y2: f.m.top + f.ih, visibility: "hidden" });
@@ -172,6 +181,12 @@
     // End labels, nudged apart so they don't overlap.
     ends.sort((a, b) => a.y - b.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+    // Equal values pile up at the bottom: push them back up, above the dates.
+    const floor = f.m.top + f.ih;
+    for (let i = ends.length - 1; i >= 0; i--) {
+      const limit = i === ends.length - 1 ? floor : ends[i + 1].y - 14;
+      if (ends[i].y > limit) ends[i].y = limit;
+    }
     ends.forEach(({ s, y }) => {
       f.svg.append(svgEl("text", { class: "label-strong", x: f.m.left + f.iw + 8, y: y + 4 },
         `${s.name} ${int(s.values[s.values.length - 1])}`));
@@ -209,7 +224,7 @@
     });
     container.append(legend);
     container.append(tableView(["Dia", ...series.map((s) => s.name)],
-      dates.map((d, i) => [day(d), ...series.map((s) => int(s.values[i]))])));
+      dates.map((d, i) => [day(d), ...series.map((s) => int(s.values[i]))]), label));
   }
 
   // Single-series columns, one per day, with a hover tooltip per column.
@@ -221,7 +236,7 @@
     const slot = f.iw / dates.length;
     const gap = Math.min(2, slot * 0.3);
     const base = f.m.top + f.ih;
-    yAxis(f, max, opts.axisFmt);
+    yAxis(f, max, (t) => opts.axisFmt(t, max), opts.whole);
     xLabels(f, dates, (i) => f.m.left + slot * i + slot / 2);
     const bars = values.map((v, i) => {
       const y = base - (v / max) * f.ih;
@@ -239,7 +254,7 @@
       f.svg.append(hit);
     });
     container.append(f.svg);
-    container.append(tableView(["Dia", opts.column], dates.map((d, i) => [day(d), opts.cellFmt(values[i])])));
+    container.append(tableView(["Dia", opts.column], dates.map((d, i) => [day(d), opts.cellFmt(values[i])]), opts.label));
   }
 
   // Horizontal bars for a handful of named counts, labelled directly.
@@ -293,8 +308,10 @@
   function render(data) {
     lastData = data;
     const t = data.totals || {}, llm = data.llm || {};
+    // "2026-11-06 18:51:58" (Maputo time) -> "6 nov 2026" / "6 nov às 18:51"
     $("since").textContent = data.first_event
-      ? `Dados desde ${data.first_event.slice(0, 10)} · último uso ${data.last_event}`
+      ? `Dados desde ${day(data.first_event)} ${data.first_event.slice(0, 4)} · ` +
+        `último uso ${day(data.last_event)} às ${data.last_event.slice(11, 16)}`
       : "Ainda sem uso registado.";
 
     $("kpis").replaceChildren(
@@ -329,7 +346,7 @@
     const users = byDate(daily, "active_users", dates);
     columnChart($("c-users"), dates, users, {
       cls: "s1", label: "Pessoas ativas por dia", column: "Pessoas",
-      axisFmt: (v) => int(v), cellFmt: int,
+      axisFmt: (v) => int(v), cellFmt: int, whole: true,
       tip: (v) => [{ name: "Pessoas ativas", value: int(v), cls: "s1" }],
     });
 
@@ -337,7 +354,8 @@
     const calls = byDate(llm.daily || [], "calls", dates);
     columnChart($("c-cost"), dates, cost, {
       cls: "s1", label: "Custo da IA por dia em dólares", column: "US$", minMax: 0.01,
-      axisFmt: (v) => "$" + dec(v, v < 1 ? 2 : 0), cellFmt: (v) => dec(v, 3),
+      axisFmt: (v, max) => dec(v, decimalsFor(max)),   // the subtitle says US$
+      cellFmt: (v) => dec(v, 3),
       tip: (v, i) => {
         return [{ name: "Custo", value: usd(v), cls: "s1" }, { name: "Em meticais", value: mzn(v) },
                 { name: "Chamadas", value: int(calls[i]) }];
@@ -376,7 +394,7 @@
     // Events with no channel are system ones (expiry), not students.
     const ch = Object.entries(data.by_channel || {}).filter(([, r]) => r.messages || r.users);
     $("channels").replaceChildren(ch.length ? table(
-      ["Canal", "Pessoas", "Mensagens", "CVs", "Word", "PDFs", "Vagas"],
+      ["Canal", "Pessoas", "Msgs", "CVs", "Word", "PDFs", "Vagas"],
       ch.map(([k, r]) => [CHANNELS[k] || k, int(r.users), int(r.messages), int(r.cv_completed),
                           int(r.docx_sent), int(r.pdf_sent), int(r.gap_report)]),
     ) : el("p", { class: "empty" }, "Ainda sem mensagens."));
@@ -395,7 +413,7 @@
       return;
     }
     const t = el("table"), head = el("tr");
-    ["Referência", "Código da transação", "Valor", "Recebido", ""].forEach((h) => head.append(el("th", { scope: "col" }, h)));
+    ["Referência", "Código da transação", "Valor", "Recebido", "Decisão"].forEach((h) => head.append(el("th", { scope: "col" }, h)));
     const thead = el("thead"); thead.append(head); t.append(thead);
     const tb = el("tbody");
     const msg = el("p", { class: "msg", role: "status" });
@@ -413,8 +431,8 @@
         let armed = false, timer;
         btn.addEventListener("click", async () => {
           if (!armed) {
-            armed = true; btn.textContent = label;
-            timer = setTimeout(() => { armed = false; btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar"; }, 4000);
+            armed = true; btn.textContent = label; btn.classList.add("armed");   // filled only once asked
+            timer = setTimeout(() => { armed = false; btn.classList.remove("armed"); btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar"; }, 4000);
             return;
           }
           clearTimeout(timer); ok.disabled = no.disabled = true;
@@ -431,7 +449,7 @@
             if (!tb.children.length) box.replaceChildren(el("p", { class: "empty" }, "Nenhum pagamento à espera."), msg);
           } else {
             msg.textContent = "Não foi possível guardar. Tente de novo.";
-            ok.disabled = no.disabled = false; armed = false;
+            ok.disabled = no.disabled = false; armed = false; btn.classList.remove("armed");
             btn.textContent = action === "confirm" ? "Confirmar" : "Rejeitar";
           }
         });

@@ -97,6 +97,47 @@ A paid status lives in the student's session: a web student who clears the
 browser or changes phone starts unpaid. They can show you their reference and
 you can confirm it again if needed.
 
+## Design skills (Claude Code plugins)
+
+Two optional design skills for working on Lena's pages (the chat page and
+`/painel`). Neither is committed here: each person installs them in their own
+Claude Code, and `/plugin update` keeps them current. Start a new session
+after installing.
+
+### Impeccable
+
+[Impeccable](https://impeccable.style) by Paul Bakaus (Apache 2.0) designs and
+reviews frontends.
+
+```
+/plugin marketplace add pbakaus/impeccable
+/plugin install impeccable@impeccable
+```
+
+Then run `/impeccable init` once to write `PRODUCT.md` (who Lena is for), and
+use `/impeccable audit static/chat.html`, `/impeccable critique`,
+`/impeccable polish` and so on. If another skill has the same name, the
+command is `/impeccable:impeccable`.
+
+The plugin adds automatic hooks: a design check at session start, after
+every edit and at the end of each turn. They run a checker that the plugin
+downloads (checksum-verified) into `~/.impeccable/`. Turn the plugin off in
+`/plugin` if you don't want that.
+
+### Taste Skill
+
+[Taste Skill](https://github.com/Leonxlnx/taste-skill) (MIT) is about 40 MB of
+photos, icons and effects for marketing websites.
+
+```
+/plugin marketplace add Leonxlnx/taste-skill
+/plugin install taste-skill@taste-skill
+```
+
+Its scripts need Node 22+ and Chrome or Chromium. It aims at large photos,
+shader effects and scroll scenes; Lena's pages must stay light for mobile
+data, so use it for ideas on layout and copy, not to add heavy assets.
+
 ## Usage stats
 
 **Dashboard:** open `https://<your-domain>/painel` and paste the
