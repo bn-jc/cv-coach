@@ -437,7 +437,8 @@ def test_webhook_verify_and_dedupe(fake_llm, client, monkeypatch):
     c, db = client
     import app
     monkeypatch.setattr(app, "VERIFY_TOKEN", "vt")
-    monkeypatch.setattr(app, "APP_SECRET", "")
+    from conftest import wa_on, wa_post
+    wa_on(monkeypatch)
     r = c.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "vt",
                                   "hub.challenge": "123"})
     assert r.text == "123"
@@ -447,8 +448,8 @@ def test_webhook_verify_and_dedupe(fake_llm, client, monkeypatch):
     monkeypatch.setattr(app, "send_replies", lambda to, replies: sent.append((to, replies)))
     payload = {"entry": [{"changes": [{"value": {"messages": [
         {"from": "2588", "id": "wamid.1", "type": "text", "text": {"body": "oi"}}]}}]}]}
-    c.post("/webhook", json=payload)
-    c.post("/webhook", json=payload)   # Meta retry: same id
+    wa_post(c, payload)
+    wa_post(c, payload)   # Meta retry: same id
     assert len(sent) == 1
     assert "1 Criar CV" in sent[0][1][0]["body"]
 

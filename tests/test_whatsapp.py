@@ -4,6 +4,7 @@ import pytest
 import app
 import flow
 import web
+from conftest import wa_on, wa_post
 
 
 def module_buttons():
@@ -109,7 +110,7 @@ def test_reading_what_was_tapped():
 @pytest.fixture
 def hook(client, monkeypatch):
     c, _ = client
-    monkeypatch.setattr(app, "APP_SECRET", "")
+    wa_on(monkeypatch)
     handled, texts = [], []
     monkeypatch.setattr(app, "handle_wa_message", lambda to, said: handled.append((to, said)))
     monkeypatch.setattr(app, "wa_send_text", lambda to, body: texts.append((to, body)))
@@ -118,7 +119,7 @@ def hook(client, monkeypatch):
     def post(message):
         n[0] += 1
         message = dict({"from": "2588", "id": f"wamid.{n[0]}"}, **message)
-        c.post("/webhook", json={"entry": [{"changes": [{"value": {"messages": [message]}}]}]})
+        wa_post(c, {"entry": [{"changes": [{"value": {"messages": [message]}}]}]})
     return post, handled, texts
 
 
@@ -164,10 +165,10 @@ def test_whole_path_hello_to_profile_buttons(client, graph, monkeypatch):
     """Meta sends 'oi', then a tap on 'Criar CV': the menu arrives as a list and
     the profile question as two buttons."""
     c, _ = client
-    monkeypatch.setattr(app, "APP_SECRET", "")
+    wa_on(monkeypatch)
 
     def send(i, message):
-        c.post("/webhook", json={"entry": [{"changes": [{"value": {"messages": [
+        wa_post(c, {"entry": [{"changes": [{"value": {"messages": [
             dict({"from": "25884", "id": f"wamid.p{i}"}, **message)]}}]}]})
     send(1, {"type": "text", "text": {"body": "oi"}})
     send(2, {"type": "interactive", "interactive": {"type": "list_reply",
@@ -175,3 +176,32 @@ def test_whole_path_hello_to_profile_buttons(client, graph, monkeypatch):
     kinds = [(call[1]["type"], call[1].get("interactive", {}).get("type")) for call in graph]
     assert kinds == [("interactive", "list"), ("interactive", "button")]
     assert graph[1][1]["interactive"]["body"]["text"] == flow.PROFILE_QUESTION
+
+
+def test_webhook_is_closed_without_whatsapp(client, monkeypatch):
+    """A website-only deploy: nobody can post fake WhatsApp messages."""
+    c, _ = client
+    for name in ("WA_TOKEN", "WA_PHONE_ID", "APP_SECRET"):
+        monkeypatch.setattr(app, name, "")
+    handled = []
+    monkeypatch.setattr(app, "handle_wa_message", lambda to, said: handled.append(said))
+    payload = {"entry": [{"changes": [{"value": {"messages": [
+        {"from": "2588", "id": "wamid.z", "type": "text", "text": {"body": "oi"}}]}}]}]}
+    assert c.post("/webhook", json=payload).status_code == 404
+    wa_on(monkeypatch)
+    monkeypatch.setattr(app, "APP_SECRET", "")            # token set, secret forgotten
+    assert c.post("/webhook", json=payload).status_code == 404
+    assert handled == []
+
+
+def test_unsigned_or_wrongly_signed_calls_are_refused(client, monkeypatch):
+    c, _ = client
+    wa_on(monkeypatch)
+    handled = []
+    monkeypatch.setattr(app, "handle_wa_message", lambda to, said: handled.append(said))
+    payload = {"entry": [{"changes": [{"value": {"messages": [
+        {"from": "2588", "id": "wamid.s", "type": "text", "text": {"body": "oi"}}]}}]}]}
+    assert c.post("/webhook", json=payload).status_code == 403
+    assert wa_post(c, payload, secret="wrong").status_code == 403
+    assert wa_post(c, payload).status_code == 200
+    assert handled == ["oi"]
