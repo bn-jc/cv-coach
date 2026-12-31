@@ -238,9 +238,11 @@ volume, production settings and the list of variables.
    (the `:8000` tells Coolify the container port; visitors use plain https).
    HTTPS is required for the session cookie and for Meta's webhook.
 3. **Environment Variables:** Coolify lists the variables from the file.
-   Fill `ANTHROPIC_API_KEY`, `WEB_SESSION_SECRET` and `USER_KEY_SALT` (the
-   deploy stops with a clear message if one is missing) and, if you want
-   usage numbers, `STATS_TOKEN`. Mark them as secret. Generate random values
+   Fill `ANTHROPIC_API_KEY`, `WEB_SESSION_SECRET` and `USER_KEY_SALT` and, if
+   you want usage numbers, `STATS_TOKEN`. Mark them as secret. They are only
+   needed at runtime, so leave "Available at Buildtime" off. If one is
+   missing, the container stops at start with "Lena cannot start: set …" in
+   its logs. Generate random values
    with `openssl rand -hex 32`. Never change `USER_KEY_SALT` after launch
    (users would lose their data); changing `WEB_SESSION_SECRET` resets all
    web sessions. Everything else has a sensible default.

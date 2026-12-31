@@ -3,7 +3,8 @@
 #
 # Coolify: New resource -> repository -> Build pack "Docker Compose". Set the
 # domain on the "lena" service (port 8000) and fill the variables below in the
-# Environment Variables tab. Variables marked ":?" are required.
+# Environment Variables tab. The three under "Required secrets" must be set:
+# the app refuses to start without them (they are not needed at build time).
 #
 # Local: cp .env.example .env, fill it in, then
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
@@ -23,9 +24,14 @@ services:
       - lena-data:/data
     environment:
       # Required secrets. Generate with: openssl rand -hex 32
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}
-      WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:?set WEB_SESSION_SECRET (keep it stable)}
-      USER_KEY_SALT: ${USER_KEY_SALT:?set USER_KEY_SALT (never change it after launch)}
+      # Checked when the app starts (REQUIRE_SECRETS below), not at build time,
+      # so Coolify doesn't need them as build variables. A missing one stops
+      # the container with a message in its logs.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Keep it stable: changing it resets all web sessions.
+      WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:-}
+      # Never change it after launch: users would lose their data.
+      USER_KEY_SALT: ${USER_KEY_SALT:-}
       # Optional: empty STATS_TOKEN turns /stats off
       STATS_TOKEN: ${STATS_TOKEN:-}
 
@@ -52,6 +58,7 @@ services:
       WA_RATE_PER_DAY: ${WA_RATE_PER_DAY:-200}
 
       # Production settings
+      REQUIRE_SECRETS: "1"
       DB_PATH: /data/state.db
       BACKUP_DIR: /data/backups
       ENABLE_CHAT: ${ENABLE_CHAT:-0}

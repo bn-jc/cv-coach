@@ -11,6 +11,22 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Production (docker-compose.yml sets REQUIRE_SECRETS=1) must not fall back to
+# the development defaults: a missing salt or session secret would silently
+# use throwaway values. Checked here, before db/web read them.
+REQUIRED_SECRETS = ("ANTHROPIC_API_KEY", "WEB_SESSION_SECRET", "USER_KEY_SALT")
+
+
+def missing_secrets(env=os.environ):
+    if env.get("REQUIRE_SECRETS") != "1":
+        return []
+    return [name for name in REQUIRED_SECRETS if not env.get(name, "").strip()]
+
+
+if missing_secrets():
+    raise SystemExit("Lena cannot start: set " + ", ".join(missing_secrets())
+                     + " in the environment variables (Coolify: Environment Variables tab).")
+
 import httpx  # noqa: E402
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.responses import PlainTextResponse  # noqa: E402
