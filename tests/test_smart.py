@@ -251,3 +251,17 @@ def test_agora_nao_goes_back_without_a_reference(fake_llm, paid_mode):
 def test_a_menu_number_after_the_offer_still_works(fake_llm, paid_mode):
     state, replies = run(["oi", "smart", "2"])
     assert state["step"] == "cv_profile" and "pay_ref" not in state
+
+
+def test_a_follow_up_about_the_same_job_gets_no_second_task_offer(fake_llm):
+    """Reported: 'Em que período trabalhou como Vendedor na Vodacom?' answered with
+    dates was taken for a second job, and the same tasks were offered again."""
+    fake_llm.next_qs = QS
+    fake_llm.tasks = {"role": "Vendedor na Vodacom", "tasks": ["Atendi clientes"], "examples": {}}
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, _ = run(["Vendedor na loja Vodacom, vendia telemóveis e recargas.", "1"], state)
+    for answer in ("Março a Outubro de 2023, Maputo", "Na Vodacom, de 2022 a 2023"):
+        state["ai"]["pending"] = {"topic": "experiencia", "question": "Em que período trabalhou?"}
+        state, replies = run([answer], state)
+        assert "fez alguma destas?" not in texts(replies)[0] and state["step"] == "ai_q"
+    assert "tarefas_anterior" not in state["answers"]

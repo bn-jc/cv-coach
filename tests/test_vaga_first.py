@@ -379,8 +379,10 @@ def test_a_category_question_and_no_count_for_a_single_question(fake_llm, monkey
     assert bodies(replies)[0].startswith("Que outras competências")      # one question: no "1/1"
 
 
-@pytest.mark.parametrize("step_msgs", [["3 5"], ["3 5", "avançado", "fluente"]])
-def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_msgs):
+@pytest.mark.parametrize("step_msgs, first", [
+    (["3 5"], "Agora 2 perguntas rápidas"),                          # Excel not answered yet: asked
+    (["3 5", "avançado", "fluente"], "Que outras competências")])     # Excel answered: kept, not asked again
+def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_msgs, first):
     state, _ = run(["oi", "1", AD] + step_msgs)
     assert state["step"] in ("vaga_level", "vaga_other")
     state, replies = run(["mudar"], state)
@@ -389,7 +391,7 @@ def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_m
     assert "Antes marcou: 3 5." in replies[0]["body"]
     state, replies = run(["3"], state)                                   # now only Excel
     assert [p["text"] for p in state["picked"]] == ["Excel"]
-    assert bodies(replies)[0].startswith("Agora 2 perguntas rápidas")
+    assert bodies(replies)[0].startswith(first)
 
 
 def test_a_wrong_choice_mentions_how_to_change(fake_llm, ad_read):
@@ -411,3 +413,14 @@ def test_the_preview_adds_what_they_told_the_ai_about_skills(fake_llm, ad_read, 
     state, _ = run(["Word e PowerPoint"], state)
     lines = flow.preview(state)["sections"][0]["lines"]
     assert lines == ["Excel (Avançado)", "Word e PowerPoint"]
+
+
+def test_mudar_keeps_the_answers_already_given(fake_llm, ad_read):
+    """Reported: adding one skill after 'mudar' asked every quick question again."""
+    state, _ = run(["oi", "1", AD, "3 5", "avançado", "fluente"])
+    assert state["step"] == "vaga_other"
+    state, _ = run(["mudar"], state)
+    state, replies = run(["3 4 5"], state)                      # Primavera added
+    assert bodies(replies)[0].startswith("Agora 2 perguntas rápidas")   # Primavera + other skills
+    assert "*Primavera*" in bodies(replies)[0]
+    assert {p["text"]: p["level"] for p in state["picked"]}["Excel"] == "Avançado"   # kept

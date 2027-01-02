@@ -347,7 +347,7 @@ _LEVEL_WORD = re.compile(r"\b(b[áa]sic[oa]|interm[ée]di[oa]|avan[çc]ad[oa]|fl
 
 def _forget_job(state):
     for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "vitems", "picked", "unpicked", "lvl",
-              "other_skills", "proof_done", "vq_total", "vq_n") + TPL_KEYS:
+              "other_skills", "proof_done", "vq_total", "vq_n", "lvl_memory") + TPL_KEYS:
         state.pop(k, None)
 
 
@@ -446,10 +446,13 @@ def _vaga_pick(state, msg):
             return state, [text(f"Escolha números de 1 a {len(items)}, ou *nenhuma*."), _pick_reply(state)]
     else:
         return state, [_pick_reply(state)]
-    state["picked"] = [dict(items[i], level="") for i in chosen]
+    # After "mudar": a requirement answered before keeps its choice, so only new ones are asked.
+    done = state.get("lvl_memory", {})
+    state["picked"] = [dict(items[i], level=done.get(items[i]["text"], ""),
+                            **({"level_asked": True} if items[i]["text"] in done else {})) for i in chosen]
     state["unpicked"] = [r["text"] for i, r in enumerate(items) if i not in chosen]
     state["vitems"] = state.pop("vpick")            # kept, so "mudar" can reopen the list
-    state["vq_total"] = sum(1 for r in state["picked"] if r["options"]) + 1   # + other skills
+    state["vq_total"] = sum(1 for r in state["picked"] if r["options"] and not r.get("level_asked")) + 1  # + other skills
     state["vq_n"] = 0
     return _next_level(state)
 
@@ -551,6 +554,7 @@ def _vaga_level(state, msg):
                             "para mudar o que marcou, *mudar*.", _choice_buttons(item))]
     item["level"] = choice or ""
     item["level_asked"] = True
+    state.setdefault("lvl_memory", {})[item["text"]] = item["level"]
     return _next_level(state)
 
 
@@ -1059,7 +1063,7 @@ def _cv_profile(state, msg):
         state["vq"] = _vaga_questions(state)
     state.pop("more", None)
     state.pop("examples", None)
-    for k in ("earlier_n", "tasks1_done", "tasks2_done"):
+    for k in ("earlier_n", "tasks1_done", "tasks2_done", "tasks1_role"):
         state.pop(k, None)
     state.pop("ai", None)
     replies = [_question(state, 0), event(f"profile_{profile}")]
@@ -1352,13 +1356,36 @@ def _second_job(state):
     return earlier[0] if earlier else ""
 
 
-def _second_tasks(state):
+_MONTHS = {"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro",
+           "outubro", "novembro", "dezembro", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set",
+           "out", "nov", "dez"}
+_TIME_WORDS = {"a", "de", "do", "da", "desde", "ate", "em", "e", "ao", "hoje", "agora", "actual", "atual",
+               "presente", "ano", "anos", "mes", "meses", "semanas", "durante", "cerca", "mais", "menos"}
+
+
+def _other_job(state, job):
+    """Is this a job other than the one whose tasks they just confirmed? Not
+    if it names the same employer ('Na Vodacom, de 2022 a 2023') or is only
+    dates and a city ('Março a Outubro de 2023, Maputo')."""
+    role = state.get("tasks1_role", "")
+    org = re.split(r"\s(?:na|no|nos|nas|em|da|do)\s", f" {role} ", maxsplit=1)
+    org = norm(org[1]).strip() if len(org) > 1 else ""
+    if org and org in norm(job):
+        return False
+    core = job.rsplit(",", 1)[0] if "," in job else job      # "…, Maputo": the city is not a job
+    return any(w not in _MONTHS and w not in _TIME_WORDS and not w.isdigit()
+               for w in re.findall(r"[a-z0-9]+", norm(core)))
+
+
+def _second_tasks(state, job=None):
     """Tasks to confirm for the job before the latest, so it isn't a bare
-    title in the CV. Once, with Smart; None if there is nothing to offer."""
+    title in the CV. Once, with Smart; None if there is nothing to offer.
+    `job`: in the AI interview, the new answer (a follow-up about the same
+    job is not a second job)."""
     if not _smart(state) or state.get("tasks2_done") or not state.get("tasks1_done"):
         return None
-    job = _second_job(state)
-    if not job:
+    job = _second_job(state) if job is None else job
+    if not job or not _other_job(state, job):
         return None
     state["tasks2_done"] = True
     facts = "\n".join(f"{k}: {v}" for k, v in state["answers"].items() if k in CONTEXT_KEYS + ("anterior",))
@@ -1451,6 +1478,7 @@ def _cv_tasks(state, msg):
         state["answers"][key] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
     if not offer.get("earlier"):
         state["tasks1_done"] = True                   # the latest job's turn is over
+        state["tasks1_role"] = offer["role"]
     if offer.get("earlier"):
         return _next_question(state)
     return _after_experience(state)
@@ -1545,7 +1573,8 @@ def _ai_answer(state, msg):
     if nxt["answer_ok"]:
         ai["next"] = nxt          # already written: no second call
     if topic == "experiencia" and state.get("tasks1_done"):
-        second = _second_tasks(state)
+        jobs = _split_jobs(msg)
+        second = _second_tasks(state, jobs[0] if jobs else "")
         if second:
             return second
     elif topic == "experiencia":
