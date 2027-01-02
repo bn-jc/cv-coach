@@ -6,7 +6,9 @@ worked, then a tick list of the tasks. Nothing goes into the CV unless the
 person ticks it: a template is a list of questions, not a list of claims.
 
 Per template:
-- name: as shown and as given to the AI ("Pedreiro").
+- name: as shown in the list, both forms ("Pedreiro(a)"); m / f: each form, used
+  when the person typed one ("sou pedreira") and given to the AI.
+- own_ex: the example of a task of their own ("1 3, faço pavês e passeios").
 - words: other ways people write it, matched after norm() (no accents, lower case).
 - items: up to 9 tasks and skills to tick (the tick reply takes the digits 1-9).
 - work_ex: the example under "Onde trabalhou…?".
@@ -23,7 +25,8 @@ LANGUAGES = ["Português", "Inglês", "Changana", "Ronga", "Emakhuwa", "Sena", "
 
 TEMPLATES = {
     "pedreiro": {
-        "name": "Pedreiro",
+        "name": "Pedreiro(a)", "m": "Pedreiro", "f": "Pedreira",
+        "own_ex": "faço pavês e passeios",
         "words": ["pedreiro", "pedreira", "construcao civil", "obras"],
         "items": ["Assentar blocos e tijolos", "Fazer reboco e acabamentos", "Preparar argamassa e betão",
                   "Fazer fundações, pilares e lajes", "Colocar mosaico e azulejo", "Ler medidas e plantas simples",
@@ -33,7 +36,8 @@ TEMPLATES = {
         "extras": [],
     },
     "carpinteiro": {
-        "name": "Carpinteiro",
+        "name": "Carpinteiro(a)", "m": "Carpinteiro", "f": "Carpinteira",
+        "own_ex": "faço camas e beliches",
         "words": ["carpinteiro", "carpinteira", "marceneiro", "carpintaria"],
         "items": ["Fazer portas, janelas e aros", "Fazer e reparar móveis", "Montar cofragens para obras",
                   "Fazer tectos e coberturas de madeira", "Usar serra, plaina e berbequim",
@@ -43,7 +47,8 @@ TEMPLATES = {
         "extras": [],
     },
     "electricista": {
-        "name": "Electricista",
+        "name": "Electricista", "m": "Electricista", "f": "Electricista",
+        "own_ex": "instalo cercas eléctricas",
         "words": ["electricista", "eletricista", "electricidade", "eletricidade"],
         "items": ["Fazer instalações eléctricas em casas", "Montar quadros eléctricos",
                   "Instalar tomadas, interruptores e iluminação", "Encontrar e reparar avarias",
@@ -54,7 +59,8 @@ TEMPLATES = {
         "extras": [],
     },
     "canalizador": {
-        "name": "Canalizador",
+        "name": "Canalizador(a)", "m": "Canalizador", "f": "Canalizadora",
+        "own_ex": "desentupo fossas",
         "words": ["canalizador", "canalizadora", "picheleiro", "canalizacao"],
         "items": ["Instalar canos de água e esgoto", "Instalar loiças sanitárias e torneiras",
                   "Reparar fugas e entupimentos", "Instalar tanques, bombas e esquentadores",
@@ -65,7 +71,8 @@ TEMPLATES = {
         "extras": [],
     },
     "mecanico": {
-        "name": "Mecânico",
+        "name": "Mecânico(a)", "m": "Mecânico", "f": "Mecânica",
+        "own_ex": "reparo ar condicionado de carros",
         "words": ["mecanico", "mecanica auto", "mecanico auto", "oficina"],
         "items": ["Fazer revisões e mudanças de óleo", "Diagnosticar avarias", "Reparar motores",
                   "Reparar travões e suspensão", "Reparar a parte eléctrica do carro",
@@ -76,7 +83,8 @@ TEMPLATES = {
         "extras": [("veiculos", "Veículos", "Com que veículos trabalha?", ["Ligeiros", "Pesados", "Ligeiros e pesados", "Motos"])],
     },
     "serralheiro": {
-        "name": "Serralheiro",
+        "name": "Serralheiro(a)", "m": "Serralheiro", "f": "Serralheira",
+        "own_ex": "faço coberturas de chapa",
         "words": ["serralheiro", "serralheira", "serralharia", "soldador", "soldadora", "soldadura"],
         "items": ["Soldar ferro e aço", "Fazer portões, grades e janelas de ferro", "Cortar e dobrar chapa e tubo",
                   "Montar estruturas metálicas", "Ler medidas e desenhos simples",
@@ -87,7 +95,8 @@ TEMPLATES = {
         "extras": [("soldadura", "Soldadura", "Que soldadura faz?", ["Eléctrodo", "MIG / MAG", "Eléctrodo e MIG / MAG"])],
     },
     "motorista": {
-        "name": "Motorista",
+        "name": "Motorista", "m": "Motorista", "f": "Motorista",
+        "own_ex": "conduzo camiões-cisterna",
         "words": ["motorista", "condutor", "condutora", "chofer", "driver"],
         "items": ["Conduzir com segurança e pontualidade", "Transportar pessoas",
                   "Transportar e entregar mercadoria", "Fazer a manutenção básica do veículo",
@@ -100,7 +109,8 @@ TEMPLATES = {
                    ("anos_conducao", "Anos a conduzir", "Há quanto tempo conduz?", ["Menos de 2 anos", "2 a 5 anos", "Mais de 5 anos"])],
     },
     "seguranca": {
-        "name": "Segurança / Guarda",
+        "name": "Segurança / Guarda", "m": "Segurança", "f": "Segurança",
+        "own_ex": "trabalho com cão de guarda",
         "words": ["seguranca", "guarda", "vigilante", "guarda nocturno", "guarda noturno"],
         "items": ["Controlar entradas e saídas", "Fazer rondas", "Vigiar com câmaras (CCTV)",
                   "Registar ocorrências", "Responder a alarmes e emergências", "Revistar viaturas e volumes",
@@ -110,7 +120,8 @@ TEMPLATES = {
         "extras": [],
     },
     "empregada": {
-        "name": "Empregada doméstica",
+        "name": "Empregado(a) doméstico(a)", "m": "Empregado doméstico", "f": "Empregada doméstica",
+        "own_ex": "passo a ferro fatos",
         "words": ["empregada domestica", "empregado domestico", "domestica", "trabalhadora domestica",
                   "trabalho domestico", "mainata"],
         "items": ["Limpar e arrumar a casa", "Lavar e passar roupa", "Cozinhar refeições do dia-a-dia",
@@ -122,7 +133,8 @@ TEMPLATES = {
                     ["Interna", "Externa", "Qualquer uma"])],
     },
     "ama": {
-        "name": "Ama / Babá",
+        "name": "Ama / Babá", "m": "Cuidador de crianças", "f": "Ama",
+        "own_ex": "conto histórias e ensino a ler",
         "words": ["ama", "baba", "babysitter", "cuidadora de criancas", "ama seca"],
         "items": ["Cuidar de bebés", "Cuidar de crianças pequenas", "Dar banho e preparar refeições",
                   "Levar e buscar na escola", "Ajudar com os trabalhos de casa", "Brincar e fazer actividades",
@@ -132,7 +144,8 @@ TEMPLATES = {
         "extras": [("idades", "Idades das crianças", "Com que idades já trabalhou?", ["Bebés", "Crianças", "Bebés e crianças"])],
     },
     "cozinheiro": {
-        "name": "Cozinheiro(a)",
+        "name": "Cozinheiro(a)", "m": "Cozinheiro", "f": "Cozinheira",
+        "own_ex": "faço bolos de aniversário",
         "words": ["cozinheiro", "cozinheira", "cozinha", "chef"],
         "items": ["Preparar pratos moçambicanos", "Preparar pratos internacionais", "Fazer pão e pastelaria",
                   "Planear menus e compras", "Cumprir regras de higiene alimentar", "Controlar o stock da cozinha",
@@ -142,7 +155,8 @@ TEMPLATES = {
         "extras": [],
     },
     "empregado_mesa": {
-        "name": "Empregado(a) de mesa",
+        "name": "Empregado(a) de mesa", "m": "Empregado de mesa", "f": "Empregada de mesa",
+        "own_ex": "faço serviço de quartos",
         "words": ["empregado de mesa", "empregada de mesa", "garcom", "garconete", "waiter", "servir mesas"],
         "items": ["Atender clientes com simpatia", "Anotar e servir pedidos", "Preparar e arrumar mesas",
                   "Servir bebidas", "Receber pagamentos e dar troco", "Conhecer o menu e recomendar pratos",
@@ -152,7 +166,8 @@ TEMPLATES = {
         "extras": [],
     },
     "servente": {
-        "name": "Servente / Auxiliar de limpeza",
+        "name": "Servente / Auxiliar de limpeza", "m": "Servente", "f": "Servente",
+        "own_ex": "limpo piscinas",
         "words": ["servente", "auxiliar de limpeza", "limpeza", "faxineira", "faxineiro", "empregada de limpeza"],
         "items": ["Limpar escritórios e casas de banho", "Usar produtos e máquinas de limpeza",
                   "Lavar pavimentos e vidros", "Recolher e separar o lixo", "Repor papel, sabão e materiais",
@@ -162,7 +177,8 @@ TEMPLATES = {
         "extras": [],
     },
     "assistente": {
-        "name": "Assistente administrativo(a)",
+        "name": "Assistente administrativo(a)", "m": "Assistente administrativo", "f": "Assistente administrativa",
+        "own_ex": "trato do correio",
         "words": ["assistente administrativo", "assistente administrativa", "assistente", "secretaria",
                   "secretario", "administrativo", "administrativa"],
         "items": ["Atender o telefone e receber visitas", "Organizar e arquivar documentos",
@@ -173,7 +189,8 @@ TEMPLATES = {
         "extras": [],
     },
     "vendedor": {
-        "name": "Vendedor(a) / Caixa",
+        "name": "Vendedor(a) / Caixa", "m": "Vendedor", "f": "Vendedora",
+        "own_ex": "vendo no mercado grossista",
         "words": ["vendedor", "vendedora", "caixa", "operador de caixa", "operadora de caixa", "balconista",
                   "atendente de loja", "repositor"],
         "items": ["Atender e aconselhar clientes", "Operar a caixa e receber pagamentos",
@@ -201,3 +218,17 @@ def find(msg):
             if f" {w} " in padded and (best is None or len(w) > best[1]):
                 best = (key, len(w))         # the longest match: "empregada de mesa" over "empregada"
     return best[0] if best else None
+
+
+def form(key, msg):
+    """'m' or 'f' when the message names the job in one form ('pedreira',
+    'empregado doméstico'), else None (a number, or the same word for both)."""
+    tpl = TEMPLATES[key]
+    if tpl["m"] == tpl["f"]:
+        return None
+    n = f" {norm(re.sub(r'[(]as?[)]', '', msg))} "
+    for g in ("f", "m"):
+        word = norm(tpl[g].split()[0])
+        if f" {word} " in n:
+            return g
+    return None

@@ -126,9 +126,9 @@
 
   // ---- quick replies: the server says which buttons go with each message ----
   const LONG_LIST = 6;
-  function showButtons(buttons, retryText, pick) {
+  function showButtons(buttons, retryText, pick, pickExtra) {
     chips.innerHTML = "";
-    const refresh = pick && pick.length ? showPicks(pick) : null;
+    const refresh = pick && pick.length ? showPicks(pick, pickExtra) : null;
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
@@ -157,7 +157,7 @@
 
   // Several choices at once ("which of these skills do you have?"): each chip
   // toggles, Confirmar sends the numbers ("2 4") and shows the labels.
-  function showPicks(pick) {
+  function showPicks(pick, pickExtra) {
     const chosen = new Set();
     const confirm = document.createElement("button");
     confirm.type = "button";
@@ -205,7 +205,12 @@
     }
     confirm.addEventListener("click", () => {
       const picked = pick.filter((p) => chosen.has(p));
-      sendText(picked.map((p) => p.send).join(" "), { shown: picked.map((p) => p.shown || p.label).join(", ") });
+      // Their own, typed in the box first ("passo a ferro fatos"), goes along.
+      const own = pickExtra ? input.value.trim() : "";
+      if (own) { input.value = ""; autosize(); }
+      const nums = picked.map((p) => p.send).join(" ");
+      const labels = picked.map((p) => p.shown || p.label);
+      sendText(own ? `${nums}, ${own}` : nums, { shown: [...labels, ...(own ? [own] : [])].join(", ") });
     });
     chips.appendChild(confirm);
     update();
@@ -260,7 +265,7 @@
       if (!deleted) remember(r);
     }
     const last = [...replies].reverse().find((r) => r.type === "text") || {};
-    showButtons(last.buttons, last.retry ? lastSent : null, last.pick);
+    showButtons(last.buttons, last.retry ? lastSent : null, last.pick, last.pick_extra);
 
     busy = false;
     send.disabled = false;
@@ -294,7 +299,7 @@
     history.forEach(render);
     try { showPreview(JSON.parse(sessionStorage.getItem(PREVIEW_KEY))); } catch { /* ignore */ }
     const last = [...history].reverse().find((h) => h.who !== "me");
-    showButtons(last && last.buttons, null, last && last.pick);
+    showButtons(last && last.buttons, null, last && last.pick, last && last.pick_extra);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
     const start = new URLSearchParams(location.search);

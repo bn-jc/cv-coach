@@ -513,17 +513,23 @@ typical tasks and skills already written (8), examples in that trade's words,
 and the extra questions only it needs (carta category and years driving for a
 motorista, interna/externa for an empregada doméstica).
 
-- **Way in:** "Criar CV sem vaga" asks "é estudante…, já trabalha, ou faz um
-  trabalho prático (pedreiro, motorista, empregada doméstica…)?" with a third
-  button, *Pedreiro, motorista…*, which lists the 15. Typing the job there
+- **Way in:** "Criar CV sem vaga" asks "Antes de começar: qual é o seu
+  caso?" with a third button, *Pedreiro, motorista…*, which lists the 15
+  (the website says *Outro trabalho* is at the end of the list). Typing the job there
   works too ("sou motorista", "babá", "garçom"). *Outro trabalho* goes to the
   normal CV. Not offered in the vacancy flow, which has its own tick list.
   On WhatsApp (lists hold 10 rows) the 15 are numbered in the text; on the
   website they are buttons in a box that scrolls on its own.
-- **Only the personal questions:** name, contact, "Onde trabalhou como
+- **Their own form of the job:** each template has both forms ("Pedreiro" /
+  "Pedreira", "Empregado doméstico" / "Empregada doméstica"). The one they
+  typed is used in the questions and the CV; a tapped job uses "Pedreiro(a)".
+- **Only the personal questions:** first "As tarefas de pedreira já estão
+  escritas: só tem de tocar no que faz. São 7 perguntas rápidas.", then name, contact, "Onde trabalhou como
   motorista e quanto tempo?" (several jobs allowed), a tick list of the
-  template's tasks ("Só o que é verdade entra no CV"; typed extras work:
-  *1 3, pinto casas*), schooling as taps, courses or certificates, the
+  template's tasks ("Só o que é verdade entra no CV"; their own tasks can be
+  added, with an example for that job: *1 3, faço pavês e passeios*; on the
+  website, what's typed in the box goes along with *Confirmar*), *mudar* at
+  any later question to go back to the ticks (then on from where they were), schooling as taps, courses or certificates, the
   job's extras as taps, and languages as a tick list. 7 to 9 counted
   questions, mostly taps. The live preview follows along on the website.
 - **Honest:** nothing from the template goes in unless it's ticked; the AI is
@@ -531,6 +537,9 @@ motorista, interna/externa for an empregada doméstica).
   the skills afterwards (the same guard as the vacancy flow).
 - **The AI writes the final draft** (`draft_cv(trade=…)`): plain words, a
   summary with the trade, years (from the dates given) and two strengths.
+- **The review step in their words:** "ex.: *mais curto*, *destacar a carta de
+  condução*" (or their first ticked task), with *Mais simples* instead of
+  *Mais formal*.
 - **No references are asked** (no third person's details stored): the CV ends
   with "Referências disponíveis a pedido".
 

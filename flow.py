@@ -214,18 +214,35 @@ DETAILS_TIP = ("Dica: o CV fica mais forte com o que fez como {title}: tarefas, 
 
 def _review_buttons(state):
     """For a CV made for a vacancy, 'Ver o que falta' replaces 'Mais formal'
-    (WhatsApp shows at most 3 buttons)."""
+    (WhatsApp shows at most 3 buttons); for a practical job, 'Mais simples'."""
     if state.get("for_job") and state.get("job_ad"):
         return REVIEW_BUTTONS[:2] + [btn("Ver o que falta", "comparar")]
+    if state.get("interview") == "tpl":
+        return REVIEW_BUTTONS[:2] + [btn("Mais simples", "mais simples")]
     return REVIEW_BUTTONS
 
 
 FOR_JOB_TIP = " Para ver o que ainda falta para a vaga, escreva *comparar*."
 
 
-def _review_prompt(cv, for_job=False):
-    """The review question, with a tip when a job has no tasks yet."""
-    prompt = REVIEW_PROMPT + (FOR_JOB_TIP if for_job else "")
+def _tpl_highlight(state):
+    """Something of theirs to suggest highlighting: the carta, else the first task they ticked."""
+    a = state.get("answers", {})
+    if a.get("carta"):
+        return "a carta de condução"
+    first = a.get("tarefas", "").partition(": ")[2].split("; ")[0]
+    return first[:1].lower() + first[1:] if first else ""
+
+
+def _review_prompt(cv, for_job=False, state=None):
+    """The review question, with a tip when a job has no tasks yet. For a
+    practical job, examples from their own CV instead of 'destacar Excel'."""
+    if state and state.get("interview") == "tpl":
+        mine = _tpl_highlight(state)
+        prompt = ("Responda *está bom* para receber o CV, ou peça uma mudança (ex.: *mais curto*"
+                  + (f", *destacar {mine}*" if mine else "") + ").")
+    else:
+        prompt = REVIEW_PROMPT + (FOR_JOB_TIP if for_job else "")
     bare = next((e for e in cv.get("experience", []) if e.get("title") and not e.get("details")), None)
     if bare is None:
         return prompt
@@ -246,8 +263,7 @@ def btn(label, send=None, wa=None):
 B_MENU = btn("Menu", "menu")
 PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante", wa="Estudante ou formado"), btn("Já trabalho", "ja trabalho")]
 # Without a vacancy, a third way in: ready-made CVs for practical jobs (templates.py).
-PROFILE_QUESTION_ALL = ("Antes de começar: é estudante ou recém-formado(a), já trabalha, ou faz um trabalho "
-                        "prático (pedreiro, motorista, empregada doméstica…)?")
+PROFILE_QUESTION_ALL = "Antes de começar: qual é o seu caso?"
 B_TRADE = btn("Pedreiro, motorista…", "oficio")
 MENU_BUTTONS = [btn("Candidatar a uma vaga", "1", wa="Candidatar a vaga"), btn("Criar CV sem vaga", "2"),
                 btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
@@ -989,7 +1005,7 @@ def _cv_profile(state, msg):
             return _tpl_list(state)
         key = None if msg.strip().isdigit() else templates.find(msg)    # "1"/"2" are the buttons
         if key:
-            return _tpl_start(state, key)
+            return _tpl_start(state, key, templates.form(key, msg))
     for k in TPL_KEYS:
         state.pop(k, None)
     if msg in WORKER_WORDS:
@@ -1021,7 +1037,8 @@ def _cv_profile(state, msg):
 
 # ---------- ready-made CVs for practical jobs ----------
 
-TPL_KEYS = ("tpl", "ti", "tpl_unpicked")
+TPL_KEYS = ("tpl", "ti", "tpl_unpicked", "tpl_g", "tpl_ticked", "tpl_back")
+TPL_TASKS = 3                      # the tick list's place in _tpl_questions
 TRADE_WORDS = Vocab("oficio", "trabalho pratico", "trabalho manual", "pedreiro motorista")
 NO_WORK = Vocab("ainda nao trabalhei", "nunca trabalhei", "sem experiencia", "nao tenho experiencia",
                 "ainda nao", "nao trabalhei")
@@ -1035,7 +1052,7 @@ def _tpl_list(state):
     names = [templates.TEMPLATES[k]["name"] for k in templates.ORDER]
     body = ("Para que trabalho é o CV?\n" + "\n".join(f"{i} {n}" for i, n in enumerate(names, 1))
             + "\n\nEscreva o número ou o nome. Outro trabalho? Escreva *outro*.")
-    web = "Para que trabalho é o CV? Toque num, ou escreva o nome."
+    web = "Para que trabalho é o CV? Toque num, ou escreva o nome. Não está na lista? *Outro trabalho* está no fim."
     # WhatsApp lists hold 10 rows: there all the jobs are numbered in the text.
     return state, [text(body, [B_OTHER_JOB], web_body=web,
                         web_buttons=[btn(n, str(i)) for i, n in enumerate(names, 1)] + [B_OTHER_JOB])]
@@ -1044,7 +1061,7 @@ def _tpl_list(state):
 def _tpl_pick(state, msg):
     key = templates.find(msg)
     if key:
-        return _tpl_start(state, key)
+        return _tpl_start(state, key, templates.form(key, msg))
     if msg in OTHER_JOB:
         state["step"] = "cv_profile"
         return _cv_profile(state, "ja trabalho")
@@ -1052,15 +1069,21 @@ def _tpl_pick(state, msg):
                         [B_OTHER_JOB])]
 
 
-def _tpl_job(tpl):
+def _tpl_title(state):
+    """The job as they'd say it: the form they typed ('Pedreira'), else both ('Pedreiro(a)')."""
+    tpl = templates.TEMPLATES[state["tpl"]]
+    return tpl[state["tpl_g"]] if state.get("tpl_g") else tpl["name"]
+
+
+def _tpl_job(state):
     """'Segurança / Guarda' -> 'segurança', for 'Onde trabalhou como …?'."""
-    return tpl["name"].split(" / ")[0].lower()
+    return _tpl_title(state).split(" / ")[0].lower()
 
 
-def _tpl_questions(key):
+def _tpl_questions(state):
     """(key, kind, question, choices): text, tick (several) or choice (one)."""
-    tpl = templates.TEMPLATES[key]
-    job = _tpl_job(tpl)
+    tpl = templates.TEMPLATES[state["tpl"]]
+    job = _tpl_job(state)
     return ([
         ("nome", "text", "Qual é o seu nome completo?", None),
         ("contacto", "text", "Contacto para o CV: telefone e cidade.\nEx.: 84 123 4567, Maputo", None),
@@ -1086,31 +1109,37 @@ def _tpl_facts(state):
     return {labels.get(k, k): v for k, v in state["answers"].items()}
 
 
-def _tpl_start(state, key):
+def _tpl_start(state, key, g=None):
     _forget_job(state)
     for k in ("more", "examples", "ai", "earlier_n", "tasks1_done", "tasks2_done", "task_offer"):
         state.pop(k, None)
-    state.update(step="tpl_q", tpl=key, ti=0, answers={}, profile="worker", interview="tpl")
-    return state, [_tpl_question(state), event(f"template_{key}")]
+    state.update(step="tpl_q", tpl=key, ti=0, answers={}, profile="worker", interview="tpl", tpl_g=g)
+    first = _tpl_question(state)
+    first["body"] = (f"As tarefas de {_tpl_job(state)} já estão escritas: só tem de tocar no que faz. "
+                     f"São {len(_tpl_questions(state))} perguntas rápidas.\n\n" + first["body"])
+    return state, [first, event(f"template_{key}")]
 
 
 def _tpl_question(state):
-    qs = _tpl_questions(state["tpl"])
+    qs = _tpl_questions(state)
     key, kind, body, opts = qs[state["ti"]]
     head = f"{state['ti'] + 1}/{len(qs)} {body}"
     if kind == "choice":
         return text(head, [btn(o, o) for o in opts] + [B_SKIP])
     if kind == "tick":
+        tasks = key == "tarefas"
         lines = "\n".join(f"{i} {o}" for i, o in enumerate(opts, 1))
-        more = "pinto casas" if key == "tarefas" else "francês"
-        honest = " Só o que é verdade entra no CV." if key == "tarefas" else ""
-        body_wa = (f"{head}\n{lines}\n\nResponda com os números (ex.: *1 3*). Pode juntar outras: "
-                   f"*1 3, {more}*.{honest}")
-        web = (f"{head} Toque no que {'faz' if key == 'tarefas' else 'fala'} mesmo e depois em *Confirmar*. "
-               f"Outras? Escreva os números e o resto (ex.: *1 3, {more}*).{honest}")
-        none = btn("Nenhuma", "nenhuma") if key == "tarefas" else B_SKIP
-        return text(body_wa, [none], web_body=web,
-                    pick=[{"label": o, "send": str(i), "shown": o} for i, o in enumerate(opts, 1)])
+        more = templates.TEMPLATES[state["tpl"]]["own_ex"] if tasks else "francês"
+        marked = state.get("tpl_ticked", []) if tasks else []
+        before = f" Antes marcou: {' '.join(map(str, marked))}." if marked else ""
+        honest = " Só o que é verdade entra no CV." if tasks else ""
+        body_wa = f"{head}\n{lines}\n\nResponda com os números e junte outras (ex.: *1 3, {more}*).{before}{honest}"
+        web = (f"{head} Toque no que {'faz' if tasks else 'fala'} mesmo. "
+               f"{'Outras tarefas' if tasks else 'Outra'}? Escreva na caixa antes de *Confirmar*.{honest}")
+        none = btn("Nenhuma", "nenhuma") if tasks else B_SKIP
+        return text(body_wa, [none], web_body=web, pick_extra=True,
+                    pick=[{"label": o, "send": str(i), "shown": o, **({"on": True} if i in marked else {})}
+                          for i, o in enumerate(opts, 1)])
     if key == "experiencia":
         return text(head, [btn("Ainda não trabalhei", "nenhum", wa="Ainda não trabalhei")])
     if key == "certificados":
@@ -1118,9 +1147,20 @@ def _tpl_question(state):
     return text(head)
 
 
+def _tpl_with_change_hint(state, reply):
+    """Right after the ticks, say once how to change them."""
+    if state["ti"] == TPL_TASKS + 1 and not state.get("tpl_back"):
+        reply["body"] += "\nEnganou-se nas tarefas? Escreva *mudar*."
+    return reply
+
+
 def _tpl_answer(state, msg):
     tpl = templates.TEMPLATES[state["tpl"]]
-    qs = _tpl_questions(state["tpl"])
+    qs = _tpl_questions(state)
+    if msg in CHANGE and state["ti"] > TPL_TASKS:        # back to the ticks, then on from here
+        state["tpl_back"] = state["ti"]
+        state["ti"] = TPL_TASKS
+        return state, [_tpl_question(state)]
     key, kind, body, opts = qs[state["ti"]]
     a = state["answers"]
     if kind == "text":
@@ -1141,8 +1181,10 @@ def _tpl_answer(state, msg):
         done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
         if key == "tarefas":
             state["tpl_unpicked"] = [o for o in opts if o not in picked]
+            state["tpl_ticked"] = [i for i, o in enumerate(opts, 1) if o in picked]
+            a.pop("tarefas", None)
             if done:
-                a["tarefas"] = f"Tarefas e competências como {tpl['name']} (confirmadas pela pessoa): " + "; ".join(done)
+                a["tarefas"] = f"Tarefas e competências como {_tpl_title(state)} (confirmadas pela pessoa): " + "; ".join(done)
         elif done:
             a[key] = ", ".join(done)
     else:
@@ -1154,9 +1196,9 @@ def _tpl_answer(state, msg):
             return state, [text("Toque numa opção, ou em *Saltar*.", _tpl_question(state)["buttons"])]
         if choice:
             a[key] = choice
-    state["ti"] += 1
+    state["ti"] = state.pop("tpl_back", None) or state["ti"] + 1
     if state["ti"] < len(qs):
-        return state, [_tpl_question(state)]
+        return state, [_tpl_with_change_hint(state, _tpl_question(state))]
     return _draft(state)
 
 
@@ -1400,13 +1442,13 @@ def _draft(state):
     tpl = templates.TEMPLATES.get(state.get("tpl")) if state.get("interview") == "tpl" else None
     facts = _tpl_facts(state) if tpl else state["answers"]
     cv = _with_order(_keep_honest(llm.draft_cv(facts, profile=_profile(state), job=_job_context(state),
-                                               trade=tpl["name"] if tpl else ""), state), state)
+                                               trade=_tpl_title(state) if tpl else ""), state), state)
     if tpl and REFERENCES not in cv.get("extras", []):
         cv["extras"] = list(cv.get("extras") or []) + [REFERENCES]
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv, bool(state.get("for_job"))), _review_buttons(state)),
+    return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv, bool(state.get("for_job")), state), _review_buttons(state)),
                    event("cv_completed")]
 
 
@@ -1536,7 +1578,7 @@ def _refine_answer(state, msg):
     state["edits"] = edits + [instruction]
     state.pop("refine")
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(state["cv"]), fold=True), text(_review_prompt(state["cv"], bool(state.get("for_job"))), _review_buttons(state)),
+    return state, [text(cv_to_text(state["cv"]), fold=True), text(_review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state)),
                    event("cv_refined")]
 
 
@@ -1569,7 +1611,7 @@ def _cv_review(state, msg):
     state["edits"] = edits + [instruction]
     state["step"] = "cv_review"
     return state, [text(cv_to_text(state["cv"]), fold=True),
-                   text(_review_prompt(state["cv"], bool(state.get("for_job"))), _review_buttons(state)), event("cv_edited")]
+                   text(_review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state)), event("cv_edited")]
 
 
 def _ask_layout(state):

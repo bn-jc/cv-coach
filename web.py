@@ -325,6 +325,8 @@ def message(body: MessageIn, request: Request, response: Response):
             shown = r.get("web_buttons") or r.get("buttons")   # web_buttons: more than WhatsApp's list holds
             if shown:              # label and command only (the "wa" label is for WhatsApp)
                 item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in shown]
+            if r.get("pick_extra"):  # what's typed in the box goes along with Confirmar
+                item["pick_extra"] = True
             if r.get("pick"):      # tick several, then Confirmar (WhatsApp types the numbers)
                 item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group", "on") if k in b} for b in r["pick"]]
             out.append(item)
