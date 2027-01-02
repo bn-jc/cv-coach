@@ -89,7 +89,7 @@ def test_the_motorista_path_end_to_end(fake_llm):
     assert state["cv"]["extras"][-1] == "Referências disponíveis a pedido"   # never asked for
     review = replies[-2] if replies[-1]["type"] == "event" else replies[-1]
     assert "*destacar a carta de condução*" in review["body"] and "Excel" not in review["body"]
-    assert buttons(review) [:3] == ["Está bom", "Mais curto", "Mais simples"]
+    assert buttons(review) [:3] == ["Está bom", "Mais curto", "Mais longo"]
 
 
 def test_unticked_tasks_are_kept_out_of_the_cv(fake_llm, monkeypatch):

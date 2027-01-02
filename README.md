@@ -276,6 +276,12 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Length**: *Mais curto*, *Médio* and *Mais longo* on the review step (the
+  row shows the two the CV isn't now; médio is the default). Each is a fixed
+  instruction to `revise_cv` over the same facts; *Mais longo* explains every
+  given fact more fully (never new ones) and may take two pages in the PDF
+  (`cv["two_pages"]`). A length is not kept as an earlier edit, so switching
+  back and forth doesn't pull both ways.
 - **Add to a finished CV**: *+ Competências*, *+ Formação* and *+ Outro*
   (Experiência, Língua, Certificado, Actividade) on the review step, each with
   tap choices (skills: the vacancy's and common ones not yet in the CV).

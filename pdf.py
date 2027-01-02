@@ -65,9 +65,10 @@ def render_pdf(cv, layout=DEFAULT_LAYOUT):
     from weasyprint import HTML  # imported lazily: needs system Pango libraries
 
     layout = _layout(layout)
+    pages = 2 if cv.get("two_pages") else 1          # "Mais longo" may take two pages
     for size in LAYOUTS[layout]["sizes"]:
         doc = HTML(string=render_html(cv, size, layout)).render()
-        if len(doc.pages) == 1:
+        if len(doc.pages) <= pages:
             return doc.write_pdf()
     raise TooLong()
 
