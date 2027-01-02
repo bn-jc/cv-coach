@@ -32,6 +32,7 @@ class FakeLLM:
         self.verdict = None  # optional: {"answer_ok", "clarify"} for the Smart answer check
         self.next_qs = None  # optional: Smart interview questions, as (topic, question); then done
         self.fail = False
+        self.proof = None    # optional: personal "where did you use it?" questions
 
     def __call__(self, system, user, schema=None, max_tokens=4000, kind="other"):
         self.calls.append({"system": system, "user": user, "schema": schema, "kind": kind})
@@ -60,6 +61,8 @@ class FakeLLM:
             return {"questions": list(self.refine or [])}
         if schema is llm.TASKS_SCHEMA:
             return self.tasks or {"role": "", "tasks": []}
+        if schema is llm.PROOF_SCHEMA:
+            return {"questions": list(self.proof or [])}
         if schema is llm.Q_SCHEMA:
             return {"questions": ["Fale de si.", "Porquê esta vaga?", "Um defeito?"]}
         return "Texto gerado."

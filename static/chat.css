@@ -119,7 +119,7 @@ textarea {
 
 .privacy {
   margin: 0; padding: 0 16px 12px; padding-bottom: max(12px, env(safe-area-inset-bottom));
-  font-size: 12px; color: var(--muted);
+  font-size: 12px; color: var(--muted); text-wrap: pretty;
 }
 .sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
@@ -166,3 +166,25 @@ textarea {
   .ghost:hover, .chip:hover, .doc:hover, #send:hover,
   .ghost:active, .chip:active, .doc:active, #send:active, .fold-toggle:active { transform: none; }
 }
+
+/* Tick several: a pressed chip fills with the brand colour and gets a tick */
+.chip-pick[aria-pressed="true"], .chip-pick[aria-pressed="true"]:hover { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.chip-pick[aria-pressed="true"]::before { content: "✓ "; }
+.chip-confirm { border-color: var(--brand); font-weight: 600; }
+.chip-group { flex-basis: 100%; margin: 2px 0 -4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pick-group { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-list {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px;
+  max-height: 38vh; max-height: 38dvh; overflow-y: auto; overscroll-behavior: contain;
+}
+.chip-confirm:disabled { opacity: .5; cursor: default; }
+
+/* "O seu CV até agora": a folded panel under the header during the interview */
+.preview { border-bottom: 1px solid var(--border); background: var(--surface); font-size: 14px; }
+.preview summary { padding: 10px 16px; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--brand); }
+.preview-body { padding: 0 16px 12px; max-height: 28vh; max-height: 28dvh; overflow-y: auto; }
+.preview-body p { margin: 0; overflow-wrap: anywhere; }
+.pv-name { font-weight: 700; }
+.pv-muted, .pv-note { color: var(--muted); }
+.pv-title { margin-top: 8px !important; font-weight: 600; }
+.pv-note { margin-top: 8px !important; font-size: 12px; }

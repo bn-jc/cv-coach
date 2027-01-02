@@ -69,6 +69,43 @@
     return div;
   }
 
+  // ---- "O seu CV até agora": the CV filling in as they answer (website only) ----
+  const previewBox = document.getElementById("preview");
+  const previewBody = document.getElementById("preview-body");
+  const previewTitle = document.getElementById("preview-title");
+  const PREVIEW_KEY = "cvc_preview";
+  function showPreview(p) {
+    try {
+      if (p) sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(p)); else sessionStorage.removeItem(PREVIEW_KEY);
+    } catch { /* ignore */ }
+    if (!p) { previewBox.hidden = true; return; }
+    const parts = [];
+    if (p.name) parts.push("nome");
+    if (p.contact) parts.push("contacto");
+    for (const s of p.sections) {
+      parts.push(s.title === "Competências" && s.lines.length > 1
+        ? `${s.lines.length} competências` : s.title.toLowerCase());
+    }
+    const shown = parts.length > 3 ? `${parts.slice(0, 3).join(", ")}…` : parts.join(", ");
+    previewTitle.textContent = `O seu CV até agora: ${shown}`;
+    previewBody.innerHTML = "";
+    const line = (cls, txt) => {
+      const el = document.createElement("p");
+      el.className = cls;
+      el.textContent = txt;
+      previewBody.appendChild(el);
+    };
+    if (p.name) line("pv-name", p.name);
+    if (p.contact) line("pv-muted", p.contact);
+    if (p.job) line("pv-muted", `Para a vaga: ${p.job}`);
+    for (const s of p.sections) {
+      line("pv-title", s.title);
+      for (const l of s.lines) line("pv-line", l);
+    }
+    line("pv-note", "São as suas palavras: o texto fica arrumado no CV final.");
+    previewBox.hidden = false;
+  }
+
   // ---- history in this tab only, so a reload keeps the conversation visible ----
   function loadHistory() {
     try { return JSON.parse(sessionStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
@@ -88,23 +125,96 @@
   }
 
   // ---- quick replies: the server says which buttons go with each message ----
-  function showButtons(buttons, retryText) {
+  const LONG_LIST = 6;
+  function showButtons(buttons, retryText, pick, pickExtra) {
     chips.innerHTML = "";
+    const refresh = pick && pick.length ? showPicks(pick, pickExtra) : null;
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
+    // A long list (the 14 practical jobs) scrolls in its own box, like the
+    // tick list, so the question above stays in view on a small phone.
+    let box = chips;
+    if (all.length > LONG_LIST) {
+      box = document.createElement("div");
+      box.className = "pick-list";
+      chips.appendChild(box);
+    }
     for (const b of all) {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = b.retry ? "chip chip-retry" : "chip";
+      el.className = b.retry ? "chip chip-retry" : "chip chip-plain";
       el.textContent = b.label;
       // Show the button's label in the chat; send its command.
       el.addEventListener("click", () => sendText(b.send, { retry: !!b.retry, shown: b.label }));
-      chips.appendChild(el);
+      box.appendChild(el);
     }
+    if (refresh) refresh();
     // The buttons take height from the chat: scroll again so the end of the
     // last message isn't hidden behind them.
     scrollDown();
+  }
+
+  // Several choices at once ("which of these skills do you have?"): each chip
+  // toggles, Confirmar sends the numbers ("2 4") and shows the labels.
+  function showPicks(pick, pickExtra) {
+    const chosen = new Set();
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.className = "chip chip-confirm";
+    confirm.disabled = true;
+    const update = () => {
+      confirm.disabled = chosen.size === 0;
+      confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
+      // "Nenhuma" while something is ticked would throw the ticks away
+      for (const b of chips.querySelectorAll(".chip-plain")) b.hidden = chosen.size > 0;
+    };
+    // The options scroll inside their own box, so on a small phone the
+    // question stays in view and Confirmar is always reachable below.
+    const list = document.createElement("div");
+    list.className = "pick-list";
+    chips.appendChild(list);
+    let group = null;
+    let box = list;
+    for (const p of pick) {
+      if (p.group && p.group !== group) {       // a labelled group of two or more
+        group = p.group;
+        box = document.createElement("div");
+        box.className = "pick-group";
+        box.setAttribute("role", "group");
+        const h = document.createElement("p");
+        h.className = "chip-group";
+        h.id = `grp-${list.childElementCount}`;
+        h.textContent = group;
+        box.setAttribute("aria-labelledby", h.id);
+        box.appendChild(h);
+        list.appendChild(box);
+      } else if (!p.group) { group = null; box = list; }
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "chip chip-pick";
+      if (p.on) chosen.add(p);                  // ticked before: they came back to change it
+      el.setAttribute("aria-pressed", String(chosen.has(p)));
+      el.textContent = p.label;
+      el.addEventListener("click", () => {
+        if (chosen.has(p)) chosen.delete(p); else chosen.add(p);
+        el.setAttribute("aria-pressed", String(chosen.has(p)));
+        update();
+      });
+      box.appendChild(el);
+    }
+    confirm.addEventListener("click", () => {
+      const picked = pick.filter((p) => chosen.has(p));
+      // Their own, typed in the box first ("passo a ferro fatos"), goes along.
+      const own = pickExtra ? input.value.trim() : "";
+      if (own) { input.value = ""; autosize(); }
+      const nums = picked.map((p) => p.send).join(" ");
+      const labels = picked.map((p) => p.shown || p.label);
+      sendText(own ? `${nums}, ${own}` : nums, { shown: [...labels, ...(own ? [own] : [])].join(", ") });
+    });
+    chips.appendChild(confirm);
+    update();
+    return update;
   }
 
   // ---- sending ----
@@ -114,6 +224,7 @@
     busy = true;
     send.disabled = true;
     chips.innerHTML = "";
+    previewBox.open = false;                    // the next question must be in view
     if (opts.retry) {
       // Drop the error bubble; the student's message is already on screen.
       const last = log.lastElementChild;
@@ -145,14 +256,16 @@
     typing.remove();
 
     const deleted = replies.some((r) => r.type === "text" && /dados foram apagados/.test(r.body));
-    if (deleted) { clearHistory(); history = []; log.innerHTML = ""; }
+    if (deleted) { clearHistory(); history = []; log.innerHTML = ""; showPreview(null); }
+    showPreview(replies.find((r) => r.type === "preview") || null);
+    replies = replies.filter((r) => r.type !== "preview");
     for (const r of replies) {
       const div = render(r);
       if (r.retry) div.classList.add("failed");
       if (!deleted) remember(r);
     }
     const last = [...replies].reverse().find((r) => r.type === "text") || {};
-    showButtons(last.buttons, last.retry ? lastSent : null);
+    showButtons(last.buttons, last.retry ? lastSent : null, last.pick, last.pick_extra);
 
     busy = false;
     send.disabled = false;
@@ -184,8 +297,9 @@
   // ---- start ----
   if (history.length) {
     history.forEach(render);
+    try { showPreview(JSON.parse(sessionStorage.getItem(PREVIEW_KEY))); } catch { /* ignore */ }
     const last = [...history].reverse().find((h) => h.who !== "me");
-    showButtons(last && last.buttons);
+    showButtons(last && last.buttons, null, last && last.pick, last && last.pick_extra);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
     const start = new URLSearchParams(location.search);

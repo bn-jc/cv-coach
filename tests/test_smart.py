@@ -36,14 +36,14 @@ def test_ai_writes_the_questions_after_name_and_contact(fake_llm):
     state, replies = smart_on(["2", "ja trabalho"])
     assert texts(replies)[0] == "Qual é o seu nome completo?"          # no "1/6" in Smart
     state, replies = run(["Benjamim Chambule", "84 990 2174, Maputo"], state)
-    assert state["step"] == "ai_q" and texts(replies)[0] == QS[0][1]
+    assert state["step"] == "ai_q" and texts(replies)[0] == f"Agora até 8 perguntas sobre si.\n1/8 {QS[0][1]}"
     assert not replies[0].get("buttons")                               # "Já chega" only from question 4
     call = [c for c in fake_llm.calls if c["kind"] == "next_question"][-1]
     assert "Benjamim" not in call["user"] and "990" not in call["user"]  # name and contact stay out
     state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)   # no task offer configured
-    assert texts(replies)[0] == QS[1][1]
+    assert texts(replies)[0] == f"2/8 {QS[1][1]}"
     state, replies = run(["Python, AWS Glue", "Licenciatura, UP, 2027"], state)
-    assert texts(replies)[0] == QS[3][1] and [b["label"] for b in replies[0]["buttons"]] == ["Já chega"]
+    assert texts(replies)[0] == f"4/8 {QS[3][1]}" and [b["label"] for b in replies[0]["buttons"]] == ["Já chega"]
     state, replies = run(["Português e inglês"], state)                  # the AI says done
     assert state["step"] == "cv_review" and "cv_completed" in [r.get("name") for r in replies]
     draft = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["user"]
@@ -77,7 +77,24 @@ def test_tasks_are_offered_after_the_experience_answer(fake_llm):
     state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)
     assert state["step"] == "cv_tasks" and "fez alguma destas?" in texts(replies)[0]
     state, replies = run(["1"], state)
-    assert state["answers"]["tarefas"].endswith("Criei pipelines") and texts(replies)[0] == QS[1][1]
+    assert state["answers"]["tarefas"].endswith("Criei pipelines") and texts(replies)[0] == f"2/8 {QS[1][1]}"
+
+
+def test_ai_interview_offers_tasks_for_an_earlier_job_too(fake_llm):
+    fake_llm.next_qs = QS
+    fake_llm.tasks = {"role": "Data Engineer na Vodacom", "tasks": ["Criei pipelines"], "examples": {}}
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)           # one job first
+    fake_llm.tasks = {"role": "Analista no BCI", "tasks": ["Fiz relatórios"], "examples": {}}
+    state, replies = run(["1"], state)
+    assert texts(replies)[0] == f"2/8 {QS[1][1]}"                                 # nothing earlier yet
+    state["ai"]["pending"] = {"topic": "experiencia", "question": "Teve outro emprego antes?"}
+    state, replies = run(["Analista, BCI, 2016-2019"], state)                     # the AI asked for more
+    assert state["answers"]["experiencia"].endswith("; Analista, BCI, 2016-2019")
+    assert texts(replies)[0].startswith("Como Analista no BCI, fez alguma destas?")
+    state, replies = run(["1"], state)
+    assert state["answers"]["tarefas_anterior"] == "Tarefas que fez como Analista no BCI: Fiz relatórios"
+    assert state["step"] == "ai_q"
 
 
 def test_an_ai_error_keeps_the_answer_for_a_retry(fake_llm):

@@ -31,8 +31,8 @@ def texts(replies):
 def test_criar_cv_asks_student_or_worker_first(fake_llm):
     state, replies = run(["oi", "2"])
     assert state["step"] == "cv_profile"
-    assert texts(replies) == [flow.PROFILE_QUESTION]
-    assert [b["send"] for b in replies[0]["buttons"]] == ["estudante", "ja trabalho"]
+    assert texts(replies) == [flow.PROFILE_QUESTION_ALL]                  # no vacancy: practical jobs too
+    assert [b["send"] for b in replies[0]["buttons"]] == ["estudante", "ja trabalho", "oficio"]
 
 
 @pytest.mark.parametrize("answer,profile", [
@@ -50,7 +50,7 @@ def test_profile_answers_are_understood(fake_llm, answer, profile):
 def test_unclear_answer_asks_again_with_buttons(fake_llm):
     state, replies = run(["oi", "2", "Carlos Sitoe"])
     assert state["step"] == "cv_profile"
-    assert "estudante" in texts(replies)[0] and replies[0]["buttons"] == flow.PROFILE_BUTTONS
+    assert "estudante" in texts(replies)[0] and replies[0]["buttons"] == flow.PROFILE_BUTTONS + [flow.B_TRADE]
 
 
 def test_worker_gets_job_questions_first(fake_llm):

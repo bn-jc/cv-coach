@@ -329,14 +329,15 @@ LAYOUT_RULE = ("Usa todos os factos dados. Resultados com números vão no empre
                "experiência. ")
 
 
-def draft_cv(answers, profile="student", job=""):
+def draft_cv(answers, profile="student", job="", trade=""):
     """answers: dict of question key -> user's text. Returns a CV dict. With
     `job` (the vacancy's title and requirements), the CV is aimed at it."""
     facts = _facts(answers)
     for_job = (
-        f"O CV é para esta vaga: {job}. Dá destaque aos factos que respondem aos requisitos: no resumo, "
+        f"O CV é para esta vaga: {job} Dá destaque aos factos que respondem aos requisitos: no resumo, "
         "e pondo primeiro as competências pedidas. Nunca digas que a pessoa tem um requisito que ela "
-        "não confirmou nos dados. " if job else "")
+        "não confirmou nos dados, e nunca ponhas um que disse não ter. Usa exactamente o nível que "
+        "a pessoa escolheu (ex.: 'Excel (intermédio)'), nunca um maior. " if job else "")
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
         "verbos de ação, sem tabelas. 'summary' tem 2 a 3 frases: quem é, o que faz melhor e o que "
@@ -345,9 +346,19 @@ def draft_cv(answers, profile="student", job=""):
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio. "
         "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
-        + DETAILS_RULE + LAYOUT_RULE + for_job
+        + DETAILS_RULE + LAYOUT_RULE + for_job + (TRADE_RULE.format(trade=trade) if trade else "")
     )
     return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
+
+
+# Ready-made CVs for practical jobs (templates.py): the person ticked tasks from a list.
+TRADE_RULE = (
+    "O CV é para um trabalho prático: {trade}. Linguagem simples e concreta, sem palavras de escritório. "
+    "O resumo diz o trabalho, os anos de experiência (só a partir das datas dadas) e dois pontos fortes "
+    "tirados das tarefas confirmadas. Em 'details' de cada emprego põe as tarefas confirmadas que lhe "
+    "cabem, e em 'skills' as mesmas como competências curtas (ex.: 'Assentamento de blocos'). Usa só as "
+    "tarefas que a pessoa confirmou: nunca acrescentes outras típicas do trabalho. A escolaridade vai em "
+    "'education'; carta de condução e cursos em 'certifications'. Não escrevas referências. ")
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
@@ -392,7 +403,7 @@ MAX_TASKS = 5
 MAX_EXAMPLE_CHARS = 90
 
 
-def suggest_tasks(facts, profile="student", want_tasks=True, examples=None):
+def suggest_tasks(facts, profile="student", want_tasks=True, examples=None, job=""):
     """One call that fits the rest of the CV questions to the person.
 
     facts: what they have said so far (course, jobs). Returns {"role", "tasks",
@@ -405,8 +416,10 @@ def suggest_tasks(facts, profile="student", want_tasks=True, examples=None):
     wanted = "\n".join(f"- {k}: {v}" for k, v in examples.items()) or "(nenhum)"
     system = BASE_RULES + (
         " Ajudas a personalizar as perguntas de um CV para esta pessoa. "
-        + ("Tarefas: escolhe a experiência mais recente (emprego, estágio, projecto ou voluntariado) "
-           "e sugere 5 tarefas ou realizações típicas dessa função, que ela vai confirmar ou não: "
+        + ((f"Tarefas: para esta experiência dela: «{job[:200]}» (não a mais recente), sugere"
+            if job else "Tarefas: escolhe a experiência mais recente (emprego, estágio, projecto ou voluntariado) "
+           "e sugere")
+           + " 5 tarefas ou realizações típicas dessa função, que ela vai confirmar ou não: "
            "são perguntas, não afirmações. Cada tarefa começa por um verbo no pretérito perfeito, "
            "na 1.ª pessoa (ex.: 'Criei', 'Atendi'), máx. 8 palavras, sem números, percentagens, "
            "nomes de clientes nem empresas. Varia os tipos de tarefa. 'role': cargo e organização, "
@@ -465,9 +478,10 @@ def next_question(facts, profile="student", asked=0, max_questions=8, last_quest
         "Se ok, 'clarify' vazio e continua, contando com essa resposta. "
         if last_question else "Ainda não há resposta a avaliar: 'answer_ok' true, 'clarify' vazio. ")
     for_job = (
-        f"A pessoa candidata-se a esta vaga: {job}. Pergunta primeiro pelo que a vaga pede, um requisito "
-        "de cada vez, começando pelos obrigatórios (onde o usou ou aprendeu, com exemplos), sem deixar o "
-        "básico (experiência, formação); se a pessoa disser que não tem um requisito, passa ao seguinte. "
+        f"A pessoa candidata-se a esta vaga: {job} Pergunta primeiro onde usou ou aprendeu os requisitos "
+        "que confirmou, um de cada vez, obrigatórios primeiro, pedindo um exemplo concreto, sem deixar o "
+        "básico (experiência, formação). Não perguntes pelos requisitos que disse não ter. Se a pessoa "
+        "ainda não escolheu, pergunta pelos requisitos obrigatórios, e se não tiver um, passa ao seguinte. "
         if job else "")
     system = BASE_RULES + (
         " Estás a entrevistar a pessoa para escrever o CV dela, uma pergunta de cada vez. " + for_job
@@ -531,6 +545,9 @@ def refine_questions(cv_text, profile="student"):
 
 # ---------- Job ad ----------
 
+# How the tick list groups a vacancy's skills, in this order.
+REQ_GROUPS = ("Formação", "Experiência", "Informática", "Línguas", "Competências", "Outros")
+
 REQ_SCHEMA = {
     "type": "object",
     "properties": {
@@ -544,8 +561,12 @@ REQ_SCHEMA = {
                     "text": {"type": "string"},
                     "kind": {"type": "string", "enum": ["required", "advantage"]},
                     "type": {"type": "string", "enum": ["skill", "condition"]},
+                    "level": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "group": {"type": "string", "enum": list(REQ_GROUPS)},
+                    "importance": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
                 },
-                "required": ["text", "kind", "type"],
+                "required": ["text", "kind", "type", "level", "options", "group", "importance"],
                 "additionalProperties": False,
             },
         },
@@ -567,10 +588,54 @@ def extract_requirements(job_ad):
         "línguas, informática, comunicação, carta de condução); condition para o que um CV "
         "não mostra nem um curso resolve (ter computador ou telemóvel, disponibilidade de "
         "horário, viagens ou tipo de contrato, local de residência, idade, documentos). "
+        "'level': o nível que o anúncio pede, em poucas palavras (ex.: 'avançado', 'fluente', "
+        "'3 anos'), ou vazio se não diz. "
+        "'options': para um requisito skill, 2 a 5 respostas curtas (máx. 20 caracteres cada), da "
+        "menor para a maior, que a pessoa toca para dizer o que tem, adequadas a esse requisito: "
+        "ferramenta ou técnica: Básico, Intermédio, Avançado; língua: Básico, Intermédio, Fluente, "
+        "Nativo; experiência: Menos de 1 ano, 1 a 2 anos, 3 a 5 anos, Mais de 5 anos; carta de "
+        "condução: as categorias (ex.: Categoria A, Categoria B, Categoria C); formação: Concluída, "
+        "Em curso. Vazio quando marcar que tem já diz tudo, e para condições. "
+        "'importance': 1 a 5, quanto o requisito pesa para fazer esta função e para quem selecciona "
+        "os candidatos (5: essencial, o centro da função; 3: útil; 1: acessório ou genérico, como "
+        "'pontualidade' ou 'boa apresentação'). "
+        "'group': Formação (cursos, classes, graus, certificados), Experiência (anos ou áreas de "
+        "trabalho), Informática (programas, sistemas, ferramentas digitais), Línguas, Competências "
+        "(comunicação, liderança, técnicas da profissão), Outros (carta de condução, condições). "
         "'is_job_ad': false se o texto não for um anúncio de emprego, estágio ou bolsa (ex.: um CV, "
         "uma conversa, texto sem sentido); nesse caso 'requirements' vazio."
     )
     return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000, kind="extract_requirements")
+
+
+PROOF_SCHEMA = {
+    "type": "object",
+    "properties": {"questions": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"skill": {"type": "string"}, "question": {"type": "string"},
+                       "example": {"type": "string"}},
+        "required": ["skill", "question", "example"], "additionalProperties": False}}},
+    "required": ["questions"],
+    "additionalProperties": False,
+}
+
+
+def proof_questions(facts, skills, profile="student", job=""):
+    """One short question per skill the person ticked: where they used or
+    learnt it, tied to what they already told us, with an example in their
+    context. One call for all of them."""
+    system = BASE_RULES + (
+        " A pessoa candidata-se a uma vaga e confirmou que tem estas competências. Para cada uma, "
+        "escreve uma pergunta curta (máx. 18 palavras), no tratamento 'você', a pedir onde a usou ou "
+        "aprendeu e um exemplo concreto, ligada ao que a pessoa já contou (curso, estágio, emprego). "
+        "Em 'example', um exemplo curto de resposta (máx. 14 palavras) no contexto dela, sem números "
+        "nem nomes que ela não disse. Uma entrada por competência, pela mesma ordem, com 'skill' "
+        "igual ao nome dado. " + PROFILE_CV.get(profile, "")
+        + (f"Vaga: {job}" if job else "")
+    )
+    user = f"Dados da pessoa:\n{_facts(facts)}\n\nCompetências:\n" + "\n".join(skills)
+    out = _call(system, user, PROOF_SCHEMA, max_tokens=1200, kind="proof_questions")
+    return [q for q in out.get("questions", []) if q.get("skill") and q.get("question")]
 
 
 JUDGE_SCHEMA = {

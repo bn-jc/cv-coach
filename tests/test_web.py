@@ -63,7 +63,7 @@ def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
     assert cookie.startswith(f"{web.COOKIE}=") and "HttpOnly" in cookie and "Secure" in cookie
     assert "samesite=lax" in cookie.lower()
     # same browser continues the conversation
-    assert bodies(say(c, "2"))[0] == flow.PROFILE_QUESTION
+    assert bodies(say(c, "2"))[0] == flow.PROFILE_QUESTION_ALL
     assert bodies(say(c, "estudante"))[0].startswith("1/6")
     assert bodies(say(c, "Ana Machava"))[0].startswith("2/6")
 
@@ -177,3 +177,39 @@ def test_old_database_gets_channel_column(tmp_path):
         "unknown": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "docx_sent": 0, "gap_report": 0},
         "web": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "docx_sent": 0, "gap_report": 0},
     }
+
+
+def test_the_skill_tick_list_reaches_the_website(app_db, monkeypatch):
+    import llm
+    from test_vaga_first import AD_READ
+    from test_flow import AD
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: AD_READ)
+    c = client(app_db[0])
+    say(c, "oi")
+    say(c, "1")
+    reply = say(c, AD)[0]
+    assert [(p["label"], p.get("group")) for p in reply["pick"]][:3] == [
+        ("Licenciatura em Contabilidade", None), ("Experiência em contabilidade (2 anos)", None),
+        ("Excel (avançado)", "Informática")]
+    assert reply["pick"][2]["shown"] == "Excel"
+    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo")
+    assert [b["label"] for b in reply["buttons"]] == ["Nenhuma"]
+    assert "1/2 Qual é o seu nível de *Excel*?" in bodies(say(c, "3"))[0]
+    say(c, "avançado")
+    again = say(c, "mudar")[0]                      # the website gets the earlier ticks pre-marked
+    assert [p["send"] for p in again["pick"] if p.get("on")] == ["3"]
+
+
+def test_the_website_gets_a_live_preview_whatsapp_does_not(app_db, monkeypatch):
+    import app
+    c = client(app_db[0])
+    for m in ("oi", "2", "estudante"):
+        say(c, m)
+    replies = say(c, "Ana Machava")
+    preview = [r for r in replies if r["type"] == "preview"]
+    assert preview == [{"type": "preview", "name": "Ana Machava", "contact": "", "job": "", "sections": []}]
+    wa, _ = app.process("25884000000", "oi", channel="whatsapp")
+    wa, _ = app.process("25884000000", "2", channel="whatsapp")
+    wa, _ = app.process("25884000000", "estudante", channel="whatsapp")
+    wa, _ = app.process("25884000000", "Ana Machava", channel="whatsapp")
+    assert all(r["type"] != "preview" for r in wa)

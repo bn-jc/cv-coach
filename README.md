@@ -407,20 +407,67 @@ its anonymous counts remain in `/stats` like any user's.
 first message) reads the ad with `llm.extract_requirements`, the same call the
 comparison uses, and keeps the title and requirements in the state.
 
-- **Without a CV:** the interview is about the vacancy.
+- **Without a CV:** the person ticks what they have, then the interview.
+  - **Only what matters most.** The ad reading rates each requirement's
+    `importance` (1–5) and puts it in a `group`. The tick list shows the top
+    5 skills (required first on a tie), in group order (Formação,
+    Experiência, Informática, Línguas, Competências, Outros), with a heading
+    only for a group of two or more; conditions such as "residir em Maputo"
+    are left out. The message says "Só o que é verdade entra no CV". On the
+    website each is a toggle button in a box that scrolls on its own (at most
+    38% of the screen, so the question stays in view on a small phone), with
+    *Confirmar* always visible below; on WhatsApp, where buttons pick only
+    one, it is a numbered list answered with numbers ("2 4"), plus a
+    *Nenhuma* button.
+  - **Choices that fit each requirement.** The same call writes the tap
+    options for each one (`options`): levels for a tool (Básico / Intermédio
+    / Avançado), levels for a language (up to Nativo), years for experience
+    (Menos de 1 ano … Mais de 5 anos), categories for a driving licence,
+    Concluída / Em curso for a course. One tap per ticked requirement; typed
+    answers work too ("1 a 2", "avancdo", a number). *saltar* leaves it out.
+    The question fits the choices: "Qual é o seu nível de *Excel*?",
+    "*Experiência em vendas*: há quanto tempo?", "*Carta*: que categoria?",
+    "concluída ou em curso?". These quick questions are counted ("Agora 3
+    perguntas rápidas sobre a vaga; depois, algumas sobre si", then 1/3, 2/3,
+    3/3), and *mudar* (or the "Mudar o que marquei" button) reopens the tick
+    list with the earlier ticks marked. "umas semanas" or "6 meses" counts as
+    "Menos de 1 ano"; a *Saltar* button is added where WhatsApp's three
+    buttons leave room. On the website, *Nenhuma* hides while anything is
+    ticked, and groups are labelled for screen readers. The AI interview
+    that follows is counted too ("Agora até 8 perguntas sobre si", 1/8…).
+  - **The rest in their own words.** Then one open question: "Que outras
+    competências tem e quer no CV?" (*Saltar* to skip). The answer goes into
+    the CV as theirs.
+  - **Follow-ups written for each person** (fixed interview: payments on, not
+    Smart): after education and experience, "where did you use it?" for up
+    to 3 ticked required tools or skills (not degrees, years or languages,
+    which their own questions cover). When the first one comes up, one AI
+    call (`llm.proof_questions`) writes them for this person, tied to what
+    they told ("No estágio da KPMG, usou Excel para quê?"), with an example in
+    their context. A skill their answers already place ("lancei facturas no
+    Primavera") is not asked again, and the numbering adjusts. If the call
+    fails, the plain question is used. Each is optional (*Saltar*).
   - **AI interview** (Smart, or the pilot with payments off):
-    `next_question` gets the title and requirements and asks about the
-    required ones first, one at a time.
-  - **Fixed questions** (payments on, not Smart): name, contact, education,
-    experience, then one question per skill the ad asks for (required first,
-    at most 5): "A vaga pede *Excel avançado*. Tem isto? Diga onde o usou ou
-    aprendeu." Then languages and extras. "Não tenho" skips the requirement,
-    and nothing about it is saved, so the CV never claims it. This costs no
-    extra AI calls.
+    `next_question` is told what was ticked (with choices) and what wasn't,
+    asks where the ticked ones were used, and never asks about the others.
+- **Live preview on the website.** During the interview a folded panel
+  under the header, "O seu CV até agora · N partes", shows what the CV will
+  hold so far from the person's own answers (`flow.preview`, no AI): name,
+  contact, the vacancy, skills with their choices, education, experience.
+  Only the website gets it (`app.process` adds it for `channel="web"`);
+  WhatsApp messages are unchanged.
 - **The draft** is aimed at the vacancy: the summary and the order of skills
-  follow the requirements, and the AI is told never to claim one the person
-  didn't confirm. After the draft, "Ver o que falta" (`comparar`) shows the
-  comparison with the same ad, without reading it again.
+  follow the requirements. The ticks reach it as the person's answer
+  ("Excel (Intermédio)").
+- **Honest by design.** The AI is told what the person has, with which
+  choice, and what they said they don't have (only what they were shown:
+  a requirement left out of the list is not a "no"). After every draft and
+  edit, `flow._keep_honest` also checks the result: a level above the one
+  picked is lowered ("Excel avançado" → "Excel intermédio"), and a
+  requirement they didn't tick is removed unless their own words (answers,
+  other skills or edit requests) mention it.
+- After the draft, "Ver o que falta" (`comparar`) shows the comparison with
+  the same ad, without reading it again.
 - **With a CV:** option 1 compares it with the ad, as before. *mesma* reuses
   the last ad.
 - *2 Criar CV sem vaga* forgets the vacancy.
@@ -433,8 +480,17 @@ Lena only writes facts the person gave, so a fuller CV needs more facts:
   (and the tasks step), "Um resultado concreto, com números se puder?" and,
   for people who work, "Teve outro emprego antes deste?". Both are optional
   ("Saltar" / "Não"), are not counted in the 6, and are skipped when there's
-  no experience; the earlier-job question is skipped when two jobs were
-  already given. They go to the draft as `resultados` and `anterior`.
+  no experience. They go to the draft as `resultados` and `anterior`.
+- **More than one job:** two jobs count however they're written: with ";",
+  one per line, or joined by "e" with their years ("… 2019-2024 e assistente
+  no BCI 2016-2019"). Then the earlier-job question is skipped and the
+  result question names the latest job ("Um resultado concreto em
+  *Contabilista, Mcel*…"). After "Teve outro emprego antes deste?", "Mais
+  algum antes desse?" follows until "não", up to 3 earlier jobs. With
+  Smart, the job before the latest also gets tasks to confirm ("Como
+  Assistente no BCI, fez alguma destas?"), so it isn't a bare title in the
+  CV; they go to the draft as `tarefas_anterior`. In the AI interview this
+  happens when the AI's question brings out a second job.
 - **The AI interview by default in the pilot:** while payments are off,
   "Criar CV" starts the AI interview (name, contact, then up to 8 questions
   written for the person). `AI_INTERVIEW_WHEN_FREE=0` keeps the 6 fixed
@@ -446,6 +502,46 @@ Lena only writes facts the person gave, so a fuller CV needs more facts:
   kinds. Projects and certificates go through the same grounding as the rest.
   Job titles, employers and technologies are never translated, and the
   summary uses the job title as written.
+
+## Ready-made CVs for practical jobs
+
+`templates.py` holds 15 templates: Pedreiro, Carpinteiro, Electricista,
+Canalizador, Mecânico, Serralheiro, Motorista, Segurança / Guarda, Empregada doméstica,
+Ama / Babá, Cozinheiro(a), Empregado(a) de mesa, Servente / Auxiliar de
+limpeza, Assistente administrativo(a), Vendedor(a) / Caixa. Each has the
+typical tasks and skills already written (8), examples in that trade's words,
+and the extra questions only it needs (carta category and years driving for a
+motorista, interna/externa for an empregada doméstica).
+
+- **Way in:** "Criar CV sem vaga" asks "Antes de começar: qual é o seu
+  caso?" with a third button, *Pedreiro, motorista…*, which lists the 15
+  (the website says *Outro trabalho* is at the end of the list). Typing the job there
+  works too ("sou motorista", "babá", "garçom"). *Outro trabalho* goes to the
+  normal CV. Not offered in the vacancy flow, which has its own tick list.
+  On WhatsApp (lists hold 10 rows) the 15 are numbered in the text; on the
+  website they are buttons in a box that scrolls on its own.
+- **Their own form of the job:** each template has both forms ("Pedreiro" /
+  "Pedreira", "Empregado doméstico" / "Empregada doméstica"). The one they
+  typed is used in the questions and the CV; a tapped job uses "Pedreiro(a)".
+- **Only the personal questions:** first "As tarefas de pedreira já estão
+  escritas: só tem de tocar no que faz. São 7 perguntas rápidas.", then name, contact, "Onde trabalhou como
+  motorista e quanto tempo?" (several jobs allowed), a tick list of the
+  template's tasks ("Só o que é verdade entra no CV"; their own tasks can be
+  added, with an example for that job: *1 3, faço pavês e passeios*; on the
+  website, what's typed in the box goes along with *Confirmar*), *mudar* at
+  any later question to go back to the ticks (then on from where they were), schooling as taps, courses or certificates, the
+  job's extras as taps, and languages as a tick list. 7 to 9 counted
+  questions, mostly taps. The live preview follows along on the website.
+- **Honest:** nothing from the template goes in unless it's ticked; the AI is
+  told to use only the confirmed tasks, and unticked ones are removed from
+  the skills afterwards (the same guard as the vacancy flow).
+- **The AI writes the final draft** (`draft_cv(trade=…)`): plain words, a
+  summary with the trade, years (from the dates given) and two strengths.
+- **The review step in their words:** "ex.: *mais curto*, *destacar a carta de
+  condução*" (or their first ticked task), with *Mais simples* instead of
+  *Mais formal*.
+- **No references are asked** (no third person's details stored): the CV ends
+  with "Referências disponíveis a pedido".
 
 ## Checking answers
 
