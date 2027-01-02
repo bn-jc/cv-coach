@@ -6,7 +6,8 @@
   const send = document.getElementById("send");
   const chips = document.getElementById("chips");
   const HISTORY_KEY = "cvc_history";
-  const START = [{ label: "Tenho uma vaga", send: "1" }, { label: "Criar CV sem vaga", send: "2" }];
+  const START = [{ label: "Tenho uma vaga", send: "1" }, { label: "Criar CV sem vaga", send: "2" },
+                 { label: "Motorista, pedreiro, doméstica…", send: "6" }];
   const RETRY_LABEL = "Tentar de novo";
   let busy = false;
   let lastSent = null;
@@ -446,12 +447,12 @@
   } else {
     const hello = document.body.dataset.hello || "Olá!";
     const start = new URLSearchParams(location.search);
-    const from = start.has("vaga") ? START[0] : start.has("sem-vaga") ? START[1] : null;
+    const from = start.has("vaga") ? START[0] : start.has("sem-vaga") ? START[1] : start.has("oficio") ? START[2] : null;
     if (from) {                                         // a landing page button: as if tapped here
       window.history.replaceState(null, "", location.pathname);
       sendText(from.send, { shown: from.label });
     } else {
-      render({ type: "text", body: `${hello} Tem o anúncio de uma vaga ou estágio? Cole-o aqui e eu faço-lhe perguntas sobre o que pede e escrevo o CV para essa vaga.\n\nSem vaga? Toque em *Criar CV sem vaga*.` });
+      render({ type: "text", body: `${hello} Tem o anúncio de uma vaga ou estágio? Cole-o aqui e eu faço-lhe perguntas sobre o que pede e escrevo o CV para essa vaga.\n\nSem vaga? Toque em *Criar CV sem vaga*. Para motorista, pedreiro, doméstica e mais 12 ofícios, o CV já está escrito.` });
       showButtons(START);
     }
   }

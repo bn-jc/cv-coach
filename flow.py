@@ -37,6 +37,7 @@ MENU = (
     "3 Carta de apresentação\n"
     "4 Simular entrevista\n"
     "5 Refinar CV\n"
+    "6 CV pronto para ofícios (motorista, pedreiro, doméstica…)\n"
     "Escreva *menu* para voltar aqui, *recomeçar* para começar de novo, *pdf* para receber o seu CV, "
     "ou *apagar os meus dados* para apagar tudo."
 )
@@ -283,7 +284,8 @@ PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante", wa="Estudante 
 PROFILE_QUESTION_ALL = "Antes de começar: qual é o seu caso?"
 B_TRADE = btn("Pedreiro, motorista…", "oficio")
 MENU_BUTTONS = [btn("Candidatar a uma vaga", "1", wa="Candidatar a vaga"), btn("Criar CV sem vaga", "2"),
-                btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
+                btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5"),
+                btn("Motorista, pedreiro, doméstica…", "6", wa="CV pronto de ofício")]
 REVIEW_BUTTONS = [dict(btn("Está bom", "ok"), primary=True), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
 # Length: three versions of the same facts. The review row shows the two it isn't now.
 LENGTHS = {
@@ -1000,7 +1002,7 @@ def _with_order(cv, state):
 def _menu_option(msg):
     """'1', '1.', 'um', 'criar cv', '1 Criar CV' -> '1'."""
     n = norm(msg)
-    m = re.match(r"^([1-5])\b", n) or re.fullmatch(r"(?:opcao|numero|n)\s*([1-5])", n)
+    m = re.match(r"^([1-6])\b", n) or re.fullmatch(r"(?:opcao|numero|n)\s*([1-6])", n)
     if m:
         return m.group(1)
     for key, vocab in MENU_OPTIONS.items():
@@ -1145,6 +1147,10 @@ def _menu_choice(state, msg):
         return state, [text(PROFILE_QUESTION_ALL, PROFILE_BUTTONS + [B_TRADE])]
     if choice == "1":
         return _vaga_start(state)
+    if choice == "6" or msg in TRADE_WORDS:               # ready-made CVs for practical jobs
+        _forget_job(state)
+        state["answers"] = {}
+        return _tpl_list(state)
     if choice == "3":
         if not _cv_text_for_analysis(state):
             state["step"] = "menu"
