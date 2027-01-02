@@ -102,13 +102,17 @@ def test_ai_helpers_need_smart_when_payments_are_on(fake_llm, paid_mode):
     state, _ = run(ANSWERS, state)
     assert not any(c["kind"] == "suggest_tasks" for c in fake_llm.calls)  # no tasks, no fitted examples
     state, replies = run(["menu", "5"], state)                           # Refinar CV -> Smart offer
-    assert state["step"] == "pay_code" and "*300 MT*" in texts(replies)[0]
+    assert state["step"] == "smart_offer" and "*300 MT*" in texts(replies)[0]
 
 
 def test_smart_costs_300_and_the_code_is_recorded_as_smart(fake_llm, paid_mode):
     state, replies = run(["oi", "smart"])
     body = texts(replies)[0]
-    assert "Custa *300 MT*" in body and "LENA-" in body and state["pay_plan"] == "smart"
+    assert "Custa *300 MT*" in body and "LENA-" not in body        # explain first, no reference yet
+    assert [b["label"] for b in replies[0]["buttons"]] == ["Quero o Smart", "Agora não"]
+    state, replies = run(["smart"], state)                          # the "Quero o Smart" button
+    body = texts(replies)[0]
+    assert "*300 MT*" in body and "LENA-" in body and state["pay_plan"] == "smart"
     state, replies = run(["9C24ABCDEF"], state)
     pay = [r for r in replies if r["type"] == "payment"][0]
     assert (pay["plan"], pay["amount"]) == ("smart", 300)
@@ -118,7 +122,8 @@ def test_upgrade_after_the_package_costs_the_difference_with_a_new_reference(fak
     state = {"step": "menu", "paid": True, "pay_ref": "LENA-AAAAA", "pay_status": "confirmed", "cv": {}}
     state, replies = run(["smart"], state)
     assert "Já tem o pacote: passar a Smart custa *150 MT*" in texts(replies)[0]
-    assert state["pay_ref"] != "LENA-AAAAA"
+    state, replies = run(["quero"], state)
+    assert "*150 MT*" in texts(replies)[0] and state["pay_ref"] != "LENA-AAAAA"
     state, replies = run(["9C24ABCDEF"], state)
     assert [r["amount"] for r in replies if r["type"] == "payment"] == [150]
 
@@ -141,6 +146,7 @@ def site(tmp_path, monkeypatch, fake_llm, paid_mode):
 def test_owner_confirms_smart_and_it_unlocks_everything(site, fake_llm):
     db, c = site
     say(c, "oi")
+    say(c, "smart")
     body = say(c, "smart")[0]["body"]
     ref = next(w for w in body.split() if w.strip("*").startswith("LENA-")).strip("*.,")
     say(c, "9C24ABCDEF")
@@ -218,3 +224,13 @@ def test_instant_checks_in_smart_cost_no_ai_call(fake_llm):
     state, replies = run(["asdfgh"], state)
     assert texts(replies)[0].startswith("Não percebi") and QS[0][1] in texts(replies)[0]
     assert len(fake_llm.calls) == calls
+
+
+def test_agora_nao_goes_back_without_a_reference(fake_llm, paid_mode):
+    state, _ = run(["oi", "smart", "agora não"])
+    assert state["step"] == "menu" and "pay_ref" not in state
+
+
+def test_a_menu_number_after_the_offer_still_works(fake_llm, paid_mode):
+    state, replies = run(["oi", "smart", "1"])
+    assert state["step"] == "cv_profile" and "pay_ref" not in state

@@ -102,6 +102,9 @@
       el.addEventListener("click", () => sendText(b.send, { retry: !!b.retry, shown: b.label }));
       chips.appendChild(el);
     }
+    // The buttons take height from the chat: scroll again so the end of the
+    // last message isn't hidden behind them.
+    scrollDown();
   }
 
   // ---- sending ----

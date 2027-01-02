@@ -66,19 +66,23 @@ def _how_to_pay(ref):
             "Depois envie aqui o código da transação que vem no SMS (ex.: 9C24ABCDEF).")
 
 
-SMART_PITCH = ("No modo *Smart* a IA faz perguntas à sua medida, sugere tarefas para confirmar "
-               "e refina o CV consigo.")
+SMART_PITCH = ("No modo *Smart* a IA faz as perguntas do CV à sua medida, sugere as tarefas do "
+               "seu trabalho para confirmar e ajuda a refinar o CV.")
+
+
+def smart_offer(has_package=False):
+    """What Smart is and costs, before any payment reference."""
+    if has_package:
+        cost = f"Já tem o pacote: passar a Smart custa *{price(SMART, True)} MT* (pagamento único)."
+    else:
+        cost = (f"Custa *{SMART_PRICE_MT} MT* (pagamento único) e inclui também o CV em Word e PDF, "
+                "a carta e o treino de entrevista.")
+    return f"{SMART_PITCH}\n{cost}"
 
 
 def instructions(ref, plan=PACKAGE, has_package=False):
     if plan == SMART:
-        if has_package:
-            head = (f"{SMART_PITCH} Já tem o pacote: passar a Smart custa "
-                    f"*{price(SMART, True)} MT* (pagamento único).")
-        else:
-            head = (f"{SMART_PITCH} Custa *{SMART_PRICE_MT} MT* (pagamento único) e inclui também o CV "
-                    "em Word e PDF, a carta e o treino de entrevista.")
-        return head + "\n" + _how_to_pay(ref)
+        return f"Modo Smart: *{price(SMART, has_package)} MT*.\n" + _how_to_pay(ref)
     return (f"O CV em Word e PDF, a carta de apresentação e o treino de entrevista custam "
             f"*{PRICE_MT} MT* (pagamento único).\n" + _how_to_pay(ref)
             + f"\n\nOu escreva *smart* para o modo Smart ({SMART_PRICE_MT} MT), que inclui tudo.")

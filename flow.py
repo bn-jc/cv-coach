@@ -75,6 +75,9 @@ SMART_QUESTIONS = [(k, re.sub(r"^\d/\d ", "", body)) for k, body in CV_QUESTIONS
 MAX_AI_QUESTIONS = 8
 ENOUGH = Vocab("ja chega", "chega", "terminar", "termina", "acabar", "acabei", "e tudo", "so isso",
                "pronto", "ja esta")
+SMART_YES = Vocab("sim", "quero", "quero o smart", "quero smart", "pagar", "activar", "ativar", "aceito")
+SMART_NO = Vocab("agora nao", "nao", "nao quero", "depois", "mais tarde", "nao obrigado", "nao obrigada")
+NOT_NOW = "Sem problema. O que quer fazer agora?"
 SMART_ACTIVE = ("O modo Smart já está activo. Escreva *1* para criar o CV com perguntas à sua medida, "
                 "ou *5* para refinar o CV.")
 SMART_ON = ("Modo Smart activado. Escreva *1* para criar o CV com perguntas à sua medida, "
@@ -357,6 +360,13 @@ def _handle(state, message):
             return _cv_profile(state, msg)
         if step == "pay_code":
             return _pay_code(state, msg)
+        if step == "smart_offer":
+            if msg in SMART_YES:
+                return _pay_wall(state, payments.SMART)
+            state["step"] = "menu"
+            if msg in SMART_NO:
+                return state, [_menu_reply(NOT_NOW, NOT_NOW)]
+            return _menu_choice(state, msg)
         if step == "cv_q":
             return _cv_answer(state, msg)
         if step == "cv_tasks":
@@ -774,19 +784,26 @@ def _pay_wall(state, plan=payments.PACKAGE):
     asked = "smart_asked" if plan == payments.SMART else "pay_asked"
     if not state.get(asked):
         state[asked] = True
-        replies.append(event("smart_offered" if plan == payments.SMART else "payment_asked"))
+        replies.append(event("smart_payment_asked" if plan == payments.SMART else "payment_asked"))
     return state, replies
 
 
 def _smart_offer(state):
-    """'smart' typed, or an AI helper asked for without Smart."""
+    """'smart' typed, or an AI helper asked for without Smart. First say what
+    Smart is; the payment reference comes only after "Quero o Smart"."""
     if state.get("smart"):
         state["step"] = "menu"
         return state, [_menu_reply(SMART_ACTIVE, SMART_ACTIVE)]
     if not payments.enabled():     # pilot without payments: Smart is free to try
         state.update(smart=True, step="menu")
         return state, [_menu_reply(SMART_ON, SMART_ON), event("smart_on")]
-    return _pay_wall(state, payments.SMART)
+    if state.get("step") == "smart_offer" or (
+            state.get("pay_plan") == payments.SMART and state.get("pay_status") == "pending"):
+        return _pay_wall(state, payments.SMART)       # "smart" again = yes; or already paying
+    state["step"] = "smart_offer"
+    return state, [text(payments.smart_offer(has_package=bool(state.get("paid"))),
+                        [btn("Quero o Smart", "smart"), btn("Agora não", "agora nao")]),
+                   event("smart_offered")]
 
 
 def _pay_code(state, msg):
