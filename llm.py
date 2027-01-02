@@ -421,18 +421,30 @@ TOPICS = ("experiencia", "formacao", "competencias", "linguas", "resultados", "p
 NEXT_Q_SCHEMA = {
     "type": "object",
     "properties": {
+        "answer_ok": {"type": "boolean"},
+        "clarify": {"type": "string"},
         "done": {"type": "boolean"},
         "topic": {"type": "string", "enum": list(TOPICS)},
         "question": {"type": "string"},
     },
-    "required": ["done", "topic", "question"],
+    "required": ["answer_ok", "clarify", "done", "topic", "question"],
     "additionalProperties": False,
 }
 
 
-def next_question(facts, profile="student", asked=0, max_questions=8):
-    """Smart mode: the next CV question, written for this person from what
-    they said so far. Returns {"done", "topic", "question"}."""
+def next_question(facts, profile="student", asked=0, max_questions=8, last_question="", last_answer=""):
+    """Smart mode: judge the last answer, then write the next CV question for
+    this person. Returns {"answer_ok", "clarify", "done", "topic", "question"}:
+    when the last answer doesn't answer its question, answer_ok is False and
+    clarify says what is missing (the caller asks again and stores nothing)."""
+    judge = (
+        "Primeiro avalia a última resposta em relação à última pergunta. 'answer_ok': false só se "
+        "ela não responde (sem sentido, fora do tema, uma pergunta de volta, ou falta o essencial, "
+        "ex.: um emprego sem o nome da empresa nem a função); respostas curtas mas válidas e 'não "
+        "tenho' são ok. Se false, 'clarify': máx. 25 palavras, simpático, diz o que falta e repete "
+        "a pergunta de forma mais simples, com um exemplo; e 'done' false e 'question' vazia. "
+        "Se ok, 'clarify' vazio e continua, contando com essa resposta. "
+        if last_question else "Ainda não há resposta a avaliar: 'answer_ok' true, 'clarify' vazio. ")
     system = BASE_RULES + (
         " Estás a entrevistar a pessoa para escrever o CV dela, uma pergunta de cada vez. "
         + PROFILE_CV[_profile(profile)] +
@@ -446,15 +458,20 @@ def next_question(facts, profile="student", asked=0, max_questions=8):
         "Nunca perguntes idade, estado civil, religião, documentos de identificação ou morada. "
         "'topic': o tema da pergunta. "
         f"'done': true quando já houver o suficiente para um bom CV de uma página (já fizeste "
-        f"{asked} de no máximo {max_questions} perguntas); nesse caso 'question' fica vazia."
+        f"{asked} de no máximo {max_questions} perguntas); nesse caso 'question' fica vazia. "
+        + judge
     )
-    out = _call(system, f"O que a pessoa disse até agora:\n{facts or '(nada ainda)'}",
-                NEXT_Q_SCHEMA, max_tokens=400, kind="next_question")
+    user = f"O que a pessoa disse até agora:\n{facts or '(nada ainda)'}"
+    if last_question:
+        user += f"\n\nÚltima pergunta: {last_question}\nÚltima resposta: {last_answer}"
+    out = _call(system, user, NEXT_Q_SCHEMA, max_tokens=400, kind="next_question")
     if not isinstance(out, dict):
         raise LLMError("bad next_question reply")
     topic = out.get("topic") if out.get("topic") in TOPICS else "extras"
     question = " ".join(str(out.get("question", "")).split())
-    return {"done": bool(out.get("done")) or not question, "topic": topic, "question": question}
+    ok = out.get("answer_ok", True) is not False
+    return {"answer_ok": ok, "clarify": " ".join(str(out.get("clarify", "")).split()),
+            "done": ok and (bool(out.get("done")) or not question), "topic": topic, "question": question}
 
 
 # ---------- Refining a finished CV ----------
@@ -493,6 +510,7 @@ def refine_questions(cv_text, profile="student"):
 REQ_SCHEMA = {
     "type": "object",
     "properties": {
+        "is_job_ad": {"type": "boolean"},
         "job_title": {"type": "string"},
         "requirements": {
             "type": "array",
@@ -508,7 +526,7 @@ REQ_SCHEMA = {
             },
         },
     },
-    "required": ["job_title", "requirements"],
+    "required": ["is_job_ad", "job_title", "requirements"],
     "additionalProperties": False,
 }
 
@@ -524,7 +542,9 @@ def extract_requirements(job_ad):
         "'type': skill para o que um CV pode mostrar (formação, experiência, competências, "
         "línguas, informática, comunicação, carta de condução); condition para o que um CV "
         "não mostra nem um curso resolve (ter computador ou telemóvel, disponibilidade de "
-        "horário, viagens ou tipo de contrato, local de residência, idade, documentos)."
+        "horário, viagens ou tipo de contrato, local de residência, idade, documentos). "
+        "'is_job_ad': false se o texto não for um anúncio de emprego, estágio ou bolsa (ex.: um CV, "
+        "uma conversa, texto sem sentido); nesse caso 'requirements' vazio."
     )
     return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000, kind="extract_requirements")
 

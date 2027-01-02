@@ -15,6 +15,7 @@ deleted. Replies:
 import copy
 import re
 
+import answers
 import brand
 import gap
 import llm
@@ -87,6 +88,8 @@ WORKER_QUESTION_BUTTONS = {"linguas_extras": "nenhum"}
 
 ERROR_MSG = "Desculpe, houve um erro. Tente de novo daqui a pouco."
 MIN_AD_CHARS = 60
+NOT_AN_AD = ("Isto não parece um anúncio de vaga. Cole o texto completo do anúncio, com as funções "
+             "e os requisitos, ou escreva *menu*.")
 MAX_AD_CHARS = 4000
 MAX_CV_CHARS = 6000
 MAX_EDIT_CHARS = 500
@@ -452,9 +455,19 @@ _TASK_NUMBERS = re.compile(r"^\s*((?:[1-9]\s*(?:,|;|e\b|\s)\s*)*[1-9])(?!\d)[\s,
 CONTEXT_KEYS = ("formacao", "experiencia", "competencias")
 
 
+def _rejected(body, buttons=None):
+    return [text(body, buttons), event("answer_rejected")]
+
+
 def _cv_answer(state, msg):
     q = state["q"]
     key = _questions(state)[q][0]
+    issue = answers.problem(key, msg)
+    if issue:
+        question = _question(state, q)
+        if key in ("nome", "contacto"):          # the hint already says what to write
+            return state, _rejected(issue, question.get("buttons"))
+        return state, _rejected(f"{issue}\n\n{question['body']}", question.get("buttons"))
     state["answers"][key] = msg[:1500]
     offer = _tailor(state, q, key, msg)
     if offer:
@@ -507,8 +520,12 @@ def _picked_tasks(msg, tasks):
 
 
 def _cv_tasks(state, msg):
-    offer = state.pop("task_offer", None) or {"role": "", "tasks": []}
+    offer = state.get("task_offer") or {"role": "", "tasks": []}
     picked, own = _picked_tasks(msg, offer["tasks"])
+    if not picked and own and answers.problem("tarefas", own, allow_nothing=False):
+        return state, _rejected("Não percebi. Responda com os números das tarefas que fez "
+                                "(ex.: *1 3*), escreva as suas, ou *nenhuma*.", [btn("Nenhuma", "nenhuma")])
+    state.pop("task_offer", None)
     done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
     if done:
         state["answers"]["tarefas"] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
@@ -543,21 +560,28 @@ def _ai_facts(state):
     return "\n".join(f"{k}: {v}" for k, v in state["answers"].items() if k not in ("nome", "contacto"))
 
 
+MAX_CLARIFY = 2   # after this many "didn't get that", take the answer as it is
+
+
 def _ai_next(state):
     """Smart mode: ask the AI for the next question, or draft when it has enough."""
     ai = state.setdefault("ai", {"n": 0})
     if ai["n"] >= MAX_AI_QUESTIONS:
         return _draft(state)
-    nxt = llm.next_question(_ai_facts(state), profile=_profile(state), asked=ai["n"],
-                            max_questions=MAX_AI_QUESTIONS)
+    nxt = ai.pop("next", None) or llm.next_question(
+        _ai_facts(state), profile=_profile(state), asked=ai["n"], max_questions=MAX_AI_QUESTIONS)
     if nxt["done"] and ai["n"] > 0:
         return _draft(state)
-    if nxt["done"]:      # nothing asked yet: never draft from a name alone
+    if nxt["done"] or not nxt.get("question"):   # never draft from a name alone
         nxt = {"topic": "experiencia", "question": dict(QUESTION_SETS[_profile(state)])["experiencia"]}
     ai["pending"] = {"topic": nxt["topic"], "question": nxt["question"]}
+    ai["clarified"] = 0
     state["step"] = "ai_q"
-    buttons = [B_ENOUGH] if ai["n"] >= 3 else None
-    return state, [text(nxt["question"], buttons)]
+    return state, [text(nxt["question"], _ai_buttons(ai))]
+
+
+def _ai_buttons(ai):
+    return [B_ENOUGH] if ai["n"] >= 3 else None
 
 
 def _ai_answer(state, msg):
@@ -565,11 +589,25 @@ def _ai_answer(state, msg):
     if msg in ENOUGH and ai["n"] > 0:
         ai.pop("pending", None)
         return _draft(state)
-    topic = ai.pop("pending", {}).get("topic", "extras")
-    answer = msg[:1500]
+    pending = ai.get("pending") or {"topic": "extras", "question": ""}
+    issue = answers.problem(pending["topic"], msg)
+    if issue:     # instant check: mashing, "ok", a question back
+        return state, _rejected(f"{issue}\n\n{pending['question']}", _ai_buttons(ai))
+    # One call judges this answer and writes the next question.
+    nxt = llm.next_question(_ai_facts(state), profile=_profile(state), asked=ai["n"] + 1,
+                            max_questions=MAX_AI_QUESTIONS, last_question=pending["question"],
+                            last_answer=msg[:1500])
+    if not nxt["answer_ok"] and ai.get("clarified", 0) < MAX_CLARIFY:
+        ai["clarified"] = ai.get("clarified", 0) + 1
+        body = nxt["clarify"] or f"{answers.NOT_UNDERSTOOD}\n\n{pending['question']}"
+        return state, _rejected(body, _ai_buttons(ai))
+    ai.pop("pending", None)
+    topic = pending["topic"]
     earlier = state["answers"].get(topic)
-    state["answers"][topic] = f"{earlier}; {answer}" if earlier else answer
+    state["answers"][topic] = f"{earlier}; {msg[:1500]}" if earlier else msg[:1500]
     ai["n"] += 1
+    if nxt["answer_ok"]:
+        ai["next"] = nxt          # already written: no second call
     if topic == "experiencia":
         offer = _tailor(state, len(_questions(state)), "experiencia", msg)
         if offer:
@@ -610,6 +648,10 @@ def _refine_start(state):
 
 def _refine_answer(state, msg):
     r = state["refine"]
+    issue = None if msg in SKIP else answers.problem("refine", msg)
+    if issue:
+        return state, _rejected(issue.replace("*nenhum*", "*saltar*") + "\n\n"
+                                + _refine_question(state)["body"], [B_SKIP])
     if msg not in SKIP:
         r["answers"].append(f"{r['questions'][r['i']]} → {msg[:MAX_EDIT_CHARS]}")
     r["i"] += 1
@@ -648,7 +690,7 @@ def _cv_review(state, msg):
         return _request_cv(state)
     if norm(msg) in {"1", "2", "3", "4"}:
         return _menu_choice(state, msg)
-    if len(norm(msg)) < 4:
+    if len(norm(msg)) < 4 or answers.gibberish(msg):
         return state, [text(REVIEW_PROMPT, REVIEW_BUTTONS)]
     instruction = msg[:MAX_EDIT_CHARS]
     # Earlier requests count as user-given facts, so later edits keep them.
@@ -832,8 +874,8 @@ def _send_pdf(state):
 def _gap_cv(state, msg):
     if norm(msg) == "1":
         return _menu_choice(state, "1")
-    if len(msg) < MIN_AD_CHARS:
-        return state, [text("O texto parece curto demais para um CV. Cole o CV completo, ou escreva *1* para o criar.",
+    if len(msg) < MIN_AD_CHARS or answers.gibberish(msg):
+        return state, [text("Isso não parece um CV. Cole o texto completo do CV, ou escreva *1* para o criar.",
                             [btn("Criar CV", "1"), B_MENU])]
     state["cv_raw"] = msg[:MAX_CV_CHARS]
     state["step"] = "gap_ad"
@@ -841,10 +883,12 @@ def _gap_cv(state, msg):
 
 
 def _gap_ad(state, msg):
-    if len(msg) < MIN_AD_CHARS:
+    if len(msg) < MIN_AD_CHARS or answers.gibberish(msg):
         return state, [text("O anúncio parece curto demais. Cole o texto completo da vaga.")]
+    reqs = llm.extract_requirements(msg[:MAX_AD_CHARS])
+    if reqs.get("is_job_ad") is False or not reqs.get("requirements"):
+        return state, [text(NOT_AN_AD, [B_MENU]), event("ad_rejected")]
     state["job_ad"] = msg[:MAX_AD_CHARS]
-    reqs = llm.extract_requirements(state["job_ad"])
     catalogue = gap.load_courses()
     report = gap.analyse(reqs["requirements"], _cv_text_for_analysis(state), catalogue,
                          judge=llm.judge_requirements)

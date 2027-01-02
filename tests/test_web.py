@@ -65,7 +65,7 @@ def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
     # same browser continues the conversation
     assert bodies(say(c, "1"))[0] == flow.PROFILE_QUESTION
     assert bodies(say(c, "estudante"))[0].startswith("1/6")
-    assert bodies(say(c, "Ana"))[0].startswith("2/6")
+    assert bodies(say(c, "Ana Machava"))[0].startswith("2/6")
 
 
 def test_forged_cookie_gets_a_new_session(app_db):
@@ -75,7 +75,7 @@ def test_forged_cookie_gets_a_new_session(app_db):
     say(c, "1")
     sid = web.read_session(type("R", (), {"cookies": dict(c.cookies)})())
     c.cookies.set(web.COOKIE, f"{sid}.{'0' * 32}")  # wrong signature
-    r = c.post("/api/message", json={"text": "Ana"})
+    r = c.post("/api/message", json={"text": "Ana Machava"})
     assert "set-cookie" in r.headers            # new session issued
     assert not bodies(r.json()["replies"])[0].startswith("2/6")
 
@@ -86,8 +86,8 @@ def test_two_browsers_are_isolated(app_db):
     say(a, "oi")
     say(a, "1")
     say(a, "estudante")
-    assert bodies(say(b, "Ana"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
-    assert bodies(say(a, "Ana"))[0].startswith("2/6")
+    assert bodies(say(b, "Ana Machava"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
+    assert bodies(say(a, "Ana Machava"))[0].startswith("2/6")
 
 
 def test_pdf_link_only_for_its_session(app_db):
@@ -119,7 +119,7 @@ def test_rate_limit(app_db, monkeypatch):
     app, _ = app_db
     monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 4)
     c = client(app)
-    for m in ["oi", "1", "estudante", "Ana"]:
+    for m in ["oi", "1", "estudante", "Ana Machava"]:
         say(c, m)
     r = c.post("/api/message", json={"text": "84 123"})
     assert r.status_code == 429

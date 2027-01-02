@@ -102,7 +102,7 @@ def test_word_without_a_cv_asks_for_one(fake_llm):
 
 def test_word_typed_as_a_cv_answer_is_an_answer(fake_llm):
     state = None
-    for m in ["oi", "1", "estudante", "Ana", "84 1", "Lic", "nenhuma"]:
+    for m in ["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Lic", "nenhuma"]:
         state, _ = flow.handle(state, m)
     state, replies = flow.handle(state, "Word")                # question 5: skills
     assert state["answers"]["competencias"] == "Word"

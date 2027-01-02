@@ -354,6 +354,28 @@ It prints PASS / WARN / FAIL per check and the AI cost of the run, and exits
 with 1 if anything failed. The test student deletes their data at the end;
 its anonymous counts remain in `/stats` like any user's.
 
+## Checking answers
+
+Lena checks each answer before it goes into the CV, and asks again when it
+isn't one (the event `answer_rejected` counts how often). Nothing is stored
+from a rejected answer.
+
+- **Instant rules, no AI, for everyone** (`answers.py`):
+  - The name needs a first name and a surname, with no digits.
+  - The contact needs a phone number or an email. A 7–8 digit number starting
+    with 8 gets "o número parece incompleto".
+  - Keyboard mashing ("asdfgh", "kkkk"), empty replies ("ok", "sim", "..."),
+    and questions typed back ("o que escrevo?") are asked again, with the
+    question repeated.
+  - Real short answers pass: "UEM", "C, R", "SQL, HTML, CSS", "nenhuma".
+- **Smart mode:** the same AI call that writes the next question first judges
+  the last answer ("Gosto de futebol" to a work question, a job with no
+  employer or role). If it misses, Lena says what's missing and asks again.
+  After 2 tries she takes the answer, so nobody gets stuck. No extra AI call.
+- **Job ads:** text that isn't a job ad (a chat message, a CV) is refused
+  before the comparison, with no report built from it.
+- **Edit requests** that are nonsense are not sent to the AI.
+
 ## Improving a finished CV
 
 - **Smart mode** (paid, see "Payments"): the AI writes the interview questions,

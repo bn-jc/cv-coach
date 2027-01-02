@@ -69,7 +69,7 @@ def test_new_user_gets_menu(fake_llm):
 
 @pytest.mark.parametrize("cmd", ["menu", "Oi", "  MENU  ", "olá"])
 def test_menu_from_any_step(fake_llm, cmd):
-    state, _ = run(["oi", "1", "estudante", "Ana"])
+    state, _ = run(["oi", "1", "estudante", "Ana Machava"])
     state, replies = flow.handle(state, cmd)
     assert state["step"] == "menu"
 
@@ -553,7 +553,7 @@ def test_no_tasks_picked_moves_on(fake_llm):
 
 def test_no_offer_without_experience_or_when_the_ai_fails(fake_llm, monkeypatch):
     fake_llm.tasks = OFFER
-    state, _ = run(["oi", "1", "estudante", "Ana", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
+    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
     assert state["step"] == "cv_q" and "task_offer" not in state
     # One call, after the course answer, for examples only: none for "nenhuma".
     assert [c["kind"] for c in fake_llm.calls] == ["suggest_tasks"]

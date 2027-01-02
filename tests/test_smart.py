@@ -54,25 +54,26 @@ def test_ai_writes_the_questions_after_name_and_contact(fake_llm):
 
 def test_ja_chega_drafts_at_once(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "estudante", "Ana", "84 123 4567", "Estágio na KPMG, 2023"])
+    state, _ = smart_on(["1", "estudante", "Ana Machava", "84 123 4567", "Estágio na KPMG, 2023"])
     state, replies = run(["já chega"], state)
     assert state["step"] == "cv_review"
 
 
 def test_interview_stops_at_the_question_limit(fake_llm):
     fake_llm.next_qs = [("extras", f"Pergunta {i}? Ex.: x") for i in range(20)]
-    state, _ = smart_on(["1", "estudante", "Ana", "84 123 4567"])
+    state, _ = smart_on(["1", "estudante", "Ana Machava", "84 123 4567"])
     for i in range(flow.MAX_AI_QUESTIONS):
         state, replies = run([f"resposta {i}"], state)
     assert state["step"] == "cv_review"
-    assert sum(c["kind"] == "next_question" for c in fake_llm.calls) == flow.MAX_AI_QUESTIONS
+    # One call writes the first question; each answer's call judges it and writes the next.
+    assert sum(c["kind"] == "next_question" for c in fake_llm.calls) == flow.MAX_AI_QUESTIONS + 1
 
 
 def test_tasks_are_offered_after_the_experience_answer(fake_llm):
     fake_llm.next_qs = QS
     fake_llm.tasks = {"role": "Data Engineer na Vodacom", "tasks": ["Criei pipelines", "Modelei dados"],
                       "examples": {}}
-    state, _ = smart_on(["1", "ja trabalho", "Benjamim", "84 990 2174"])
+    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
     state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)
     assert state["step"] == "cv_tasks" and "fez alguma destas?" in texts(replies)[0]
     state, replies = run(["1"], state)
@@ -81,7 +82,7 @@ def test_tasks_are_offered_after_the_experience_answer(fake_llm):
 
 def test_an_ai_error_keeps_the_answer_for_a_retry(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "estudante", "Ana", "84 123 4567"])
+    state, _ = smart_on(["1", "estudante", "Ana Machava", "84 123 4567"])
     fake_llm.fail = True
     after, replies = run(["Estágio na KPMG, 2023"], state)
     assert after == state and replies[0].get("retry")
@@ -179,3 +180,41 @@ def test_smart_messages_are_shown_on_the_web_too(fake_llm):
     # Menu replies have a short web_body; these must not lose their message there.
     _, replies = run(["oi", "smart"])
     assert replies[0].get("web_body", replies[0]["body"]).startswith("Modo Smart activado.")
+
+
+# ---------- checking answers ----------
+
+def test_smart_asks_again_when_the_ai_says_the_answer_misses_the_question(fake_llm):
+    fake_llm.next_qs = QS
+    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    real = fake_llm.next_qs
+    fake_llm.verdict = {"answer_ok": False, "clarify": "Falta o nome da empresa. Onde trabalhou? Ex.: Vodacom"}
+    state, replies = run(["Gosto muito de futebol"], state)
+    assert texts(replies)[0] == "Falta o nome da empresa. Onde trabalhou? Ex.: Vodacom"
+    assert "experiencia" not in state["answers"] and state["step"] == "ai_q"
+    call = [c for c in fake_llm.calls if c["kind"] == "next_question"][-1]["user"]
+    assert "Última resposta: Gosto muito de futebol" in call
+    fake_llm.verdict = None
+    state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)
+    assert state["answers"]["experiencia"] == "Data Engineer, Vodacom, 2019-2026"
+    assert real
+
+
+def test_smart_takes_the_answer_after_two_clarifications(fake_llm):
+    fake_llm.next_qs = QS
+    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    fake_llm.verdict = {"answer_ok": False, "clarify": "Pode dar mais detalhe?"}
+    for _ in range(flow.MAX_CLARIFY):
+        state, replies = run(["Trabalhei em vários sítios"], state)
+        assert texts(replies)[0] == "Pode dar mais detalhe?"
+    state, _ = run(["Trabalhei em vários sítios"], state)
+    assert state["answers"]["experiencia"] == "Trabalhei em vários sítios"   # never stuck
+
+
+def test_instant_checks_in_smart_cost_no_ai_call(fake_llm):
+    fake_llm.next_qs = QS
+    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    calls = len(fake_llm.calls)
+    state, replies = run(["asdfgh"], state)
+    assert texts(replies)[0].startswith("Não percebi") and QS[0][1] in texts(replies)[0]
+    assert len(fake_llm.calls) == calls
