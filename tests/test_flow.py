@@ -81,7 +81,7 @@ def test_unknown_menu_choice(fake_llm):
 
 
 def test_blank_message_not_sent_to_llm(fake_llm):
-    state, _ = run(["oi", "4"])
+    state, _ = run(["oi", "4", "estágio em contabilidade"])
     n = len(fake_llm.calls)
     state, replies = flow.handle(state, "   ")
     assert len(fake_llm.calls) == n
@@ -360,7 +360,7 @@ def test_cover_letter_reuses_last_ad(fake_llm):
 
 
 def test_mock_interview_three_questions(fake_llm):
-    state, replies = run(["oi", "4"])
+    state, replies = run(["oi", "4", "estágio em contabilidade"])
     assert "Pergunta 1/3" in texts(replies)[0]
     assert events(replies) == ["interview_started"]
     state, replies = flow.handle(state, "Sou a Ana.")

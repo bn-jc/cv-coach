@@ -164,7 +164,7 @@ def test_command_words_are_answers_inside_the_cv_questions(fake_llm):
 
 
 def test_sim_is_an_interview_answer(fake_llm):
-    state, _ = run(["oi", "4"])
+    state, _ = run(["oi", "4", "estágio em contabilidade"])
     calls = len(fake_llm.calls)
     state, replies = flow.handle(state, "Sim")
     assert len(fake_llm.calls) == calls + 1     # sent for feedback
@@ -205,7 +205,7 @@ def test_buttons_through_the_whole_cv(fake_llm):
 
 
 def test_interview_has_a_stop_button(fake_llm):
-    state, replies = run(["oi", "4"])
+    state, replies = run(["oi", "4", "estágio em contabilidade"])
     stop = texts(replies)[0]["buttons"][0]
     assert stop["label"] == "Parar treino"
     state, _ = flow.handle(state, stop["send"])

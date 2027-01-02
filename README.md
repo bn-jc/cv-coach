@@ -276,6 +276,15 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Interview practice with context**: *Treinar entrevista* first asks which
+  interview: the last vacancy, another pasted ad, or a role typed or tapped
+  ("Estágio em contabilidade no BCI"). The 4 questions are built from the
+  vacancy, its requirements by importance and the CV (why this role and
+  company, the most important requirement, a named experience from the CV,
+  a hard question typical of the job). Feedback on each answer sees the same
+  context and builds its better answer only from facts the person gave.
+  "Treinar entrevista" buttons after a letter or *comparar* go straight to
+  that vacancy.
 - **Importance and compatibility**: each requirement in the tick list is
   labelled *essencial* (importance 5), *importante* (3–4), *útil* (1–2) or
   *vantagem* (from the ad reading's `importance`; a tag on the website chip).

@@ -45,8 +45,8 @@ class FakeClient:
         elif schema is llm.JUDGE_SCHEMA:
             out = json.dumps({"results": [{"requirement": r, "status": "missing", "reason": "", "course_ids": []}
                                           for r in ["Excel avançado", "SQL"]]})
-        elif schema is llm.Q_SCHEMA:
-            out = json.dumps({"questions": ["A?", "B?", "C?"]})
+        elif schema is llm.IV_SCHEMA:
+            out = json.dumps({"role": "Contabilista", "company": "", "questions": ["A?", "B?", "C?"]})
         elif schema is llm.TASKS_SCHEMA:
             out = json.dumps({"role": "", "tasks": []})     # no offer: questions go on
         else:
@@ -116,7 +116,7 @@ def test_each_step_names_its_kind(fake_llm):
     fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "course_ids": []}
                                    for r in ["a", "b", "c", "d"]]
     state = None
-    for m in ["oi", "2", "estudante"] + ANSWERS + ["mais curto", "menu", "1", AD, "3", "mesma", "4", "x", "y", "z"]:
+    for m in ["oi", "2", "estudante"] + ANSWERS + ["mais curto", "menu", "1", AD, "3", "mesma", "4", "mesma", "x", "y", "z"]:
         state, _ = flow.handle(state, m)
     assert {c["kind"] for c in fake_llm.calls} == {
         "suggest_tasks", "draft_cv", "revise_cv", "extract_requirements", "judge_requirements",

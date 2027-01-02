@@ -195,7 +195,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "iv_pick", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -1101,6 +1101,8 @@ def _handle(state, message):
             return _letter(state, msg)
         if step == "interview":
             return _interview_answer(state, msg)
+        if step == "iv_pick":
+            return _interview_pick(state, msg)
     except llm.LLMError:
         return original, [text(ERROR_MSG, [B_MENU], retry=True), event("llm_error")]
     return _go_menu(state)
@@ -1134,7 +1136,9 @@ def _menu_choice(state, msg):
     if choice == "4":
         if _locked(state):
             return _pay_wall(state)
-        return _interview_start(state)
+        if "mesma" in norm(msg) and state.get("job_ad"):     # "Treinar entrevista" right after a vacancy
+            return _interview_start(state, ad=state["job_ad"])
+        return _interview_choose(state)
     if choice == "5":
         return _refine_start(state) if _smart(state) else _smart_offer(state)
     if msg in OK and state.get("cv"):
@@ -2006,10 +2010,10 @@ def _gap_report(state, ad, reqs=None, title=""):
         after = text("Escreva *editar* para melhorar o CV, *3* para uma carta para esta vaga, "
                      "*4* para treinar a entrevista, ou *menu*.",
                      [btn("Melhorar o CV", "editar"), btn("Escrever carta", "3"),
-                      btn("Treinar entrevista", "4"), B_MENU])
+                      btn("Treinar entrevista", "4 mesma"), B_MENU])
     else:   # a pasted CV: nothing to edit here
         after = text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*.",
-                     [btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), B_MENU])
+                     [btn("Escrever carta", "3"), btn("Treinar entrevista", "4 mesma"), B_MENU])
     return state, [text(body), after, event("gap_report")]
 
 
@@ -2027,7 +2031,7 @@ def _letter(state, msg):
     state["step"] = "menu"
     return state, [text(letter),
                    text("Reveja e ajuste antes de enviar. Escreva *menu* para voltar.",
-                        [btn("Treinar entrevista", "4"), B_MENU]),
+                        [btn("Treinar entrevista", "4 mesma"), B_MENU]),
                    event("cover_letter")]
 
 
@@ -2036,28 +2040,85 @@ def _letter(state, msg):
 B_STOP = btn("Parar treino", "menu")
 
 
-def _interview_start(state):
-    context = state.get("job_ad") or _cv_text_for_analysis(state) or "Vaga de entrada, sem detalhes."
-    questions = llm.interview_questions(context, profile=_profile(state))
+IV_ROLES = ["Estágio", "Vendas", "Atendimento ao cliente", "Contabilidade", "Administração", "Informática",
+            "Motorista", "Professor(a)", "Enfermagem", "Logística"]
+IV_PICK = "Para que entrevista quer treinar? Assim as perguntas são as dessa vaga e do seu CV."
+IV_ROLE = ("Para que função ou área é a entrevista? E a empresa, se souber.\n"
+           "Ex.: Estágio em contabilidade no BCI")
+MAX_IV_CONTEXT = 3500
+
+
+def _interview_choose(state):
+    """Before practising: which interview? The last vacancy, another, or a role."""
+    buttons = []
+    if state.get("job_ad"):
+        title = (state.get("job_title") or "a última vaga")[:20]
+        buttons.append(btn(f"Vaga: {title}", "mesma"))
+    buttons += [btn("Colar outra vaga", "outra vaga"), btn("Sem vaga: uma função", "funcao")]
+    state["step"] = "iv_pick"
+    return state, [text(IV_PICK + " Pode também colar o anúncio aqui.", buttons)]
+
+
+def _interview_pick(state, msg):
+    n = norm(msg)
+    if msg in SAME_AD and state.get("job_ad"):
+        return _interview_start(state, ad=state["job_ad"])
+    if n in ("outra vaga", "outra", "colar outra vaga"):
+        return state, [text("Cole aqui o texto do anúncio da vaga.", [btn("Sem vaga: uma função", "funcao")])]
+    if n in ("funcao", "sem vaga", "sem vaga uma funcao", "geral"):
+        return state, [text(IV_ROLE, **choices(IV_ROLES))]
+    if len(msg) >= MIN_AD_CHARS and not answers.gibberish(msg):      # a pasted ad
+        return _interview_start(state, ad=msg[:MAX_AD_CHARS])
+    if len(n) >= 3 and not answers.gibberish(msg):                   # a role ("estágio em contabilidade")
+        return _interview_start(state, role=msg[:200])
+    return _interview_choose(state)
+
+
+def _interview_context(state, ad="", role=""):
+    """What the practice knows: the vacancy (or the role they typed), its
+    requirements by importance, and the CV."""
+    parts = [f"Perfil: {'com experiência profissional' if _profile(state) == 'worker' else 'estudante ou recém-formado'}."]
+    if ad:
+        same = ad == state.get("job_ad")
+        if same and state.get("job_reqs"):
+            reqs = sorted((gap._as_item(r) for r in state["job_reqs"]), key=lambda r: -r["importance"])
+            parts.append(f"Vaga: {state.get('job_title') or ''}. Requisitos por importância: " + "; ".join(
+                f"{r['requirement']} ({gap.importance_label(r['importance'], r['kind'])})" for r in reqs) + ".")
+        parts.append("Anúncio:\n" + ad[:1800])
+    elif role:
+        parts.append(f"Entrevista para: {role} (sem anúncio).")
+    cv = _cv_text_for_analysis(state)
+    parts.append("CV da pessoa:\n" + cv[:1500] if cv else "Ainda não há CV: pergunta sobre a formação e experiência em geral.")
+    return "\n".join(parts)[:MAX_IV_CONTEXT]
+
+
+def _interview_start(state, ad="", role=""):
+    context = _interview_context(state, ad, role)
+    out = llm.interview_questions(context, profile=_profile(state))
+    questions = out["questions"]
     if not questions:
         raise llm.LLMError("no questions")
-    state.update(step="interview", iq=0, questions=questions)
-    return state, [text(f"Vamos treinar. Responda como numa entrevista.\n\nPergunta 1/{len(questions)}: {questions[0]}",
-                        [B_STOP]),
+    target = out["role"] or role or state.get("job_title") or "a sua entrevista"
+    if out["company"]:
+        target += f" na {out['company']}"
+    state.update(step="interview", iq=0, questions=questions, iv_ctx=context, iv_target=target)
+    return state, [text(f"Treino para: *{target}*. {len(questions)} perguntas, como as faria o recrutador; "
+                        f"responda como na entrevista.\n\nPergunta 1/{len(questions)}: {questions[0]}", [B_STOP]),
                    event("interview_started")]
 
 
 def _interview_answer(state, msg):
     qs, i = state["questions"], state["iq"]
-    feedback = llm.interview_feedback(qs[i], msg)
+    feedback = llm.interview_feedback(qs[i], msg, state.get("iv_ctx", ""))
     i += 1
     if i < len(qs):
         state["iq"] = i
         return state, [text(feedback), text(f"Pergunta {i + 1}/{len(qs)}: {qs[i]}", [B_STOP])]
+    target = state.get("iv_target", "")
     state["step"] = "menu"
-    state.pop("questions", None)
-    state.pop("iq", None)
+    for k in ("questions", "iq", "iv_ctx", "iv_target"):
+        state.pop(k, None)
     return state, [text(feedback),
-                   text("Fim do treino. Escreva *4* para repetir ou *menu*.",
-                        [btn("Repetir", "4"), B_MENU]),
+                   text(f"Fim do treino{' para ' + target if target else ''}. Escreva *4* para outro treino ou *menu*.",
+                        [btn("Novo treino", "4"), B_MENU]),
                    event("interview_completed")]

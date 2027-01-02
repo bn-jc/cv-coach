@@ -725,18 +725,46 @@ Q_SCHEMA = {
 }
 
 
+IV_SCHEMA = {
+    "type": "object",
+    "properties": {"role": {"type": "string"}, "company": {"type": "string"},
+                   "questions": {"type": "array", "items": {"type": "string"}}},
+    "required": ["role", "company", "questions"],
+    "additionalProperties": False,
+}
+
+
 def interview_questions(context, profile="student"):
+    """Questions for THIS interview: the role, the company, what the vacancy
+    asks and what the CV says. Returns {"role", "company", "questions"}."""
     system = BASE_RULES + (
-        " Cria 3 perguntas de entrevista de emprego ou estágio, curtas, típicas em Moçambique, "
-        f"{PROFILE_INTERVIEW[_profile(profile)]}, adequadas ao contexto dado."
+        " Vais treinar a pessoa para uma entrevista concreta, " f"{PROFILE_INTERVIEW[_profile(profile)]}. "
+        "Cria 4 perguntas curtas (máx. 25 palavras cada), como as faria o recrutador desta vaga em "
+        "Moçambique, por esta ordem: 1) porquê esta função e esta empresa (nomeia-as se souberes); "
+        "2) sobre o requisito mais importante da vaga, pedindo um exemplo; 3) sobre uma experiência ou "
+        "projecto concreto do CV dela, nomeando-o; 4) uma pergunta difícil típica desta função (ex.: um "
+        "cliente difícil, um prazo falhado, uma fraqueza). Sem vaga, usa a função ou área dada e o CV. "
+        "'role': a função (curta); 'company': a empresa, ou vazio se o contexto não a diz. "
+        "Nunca inventes factos sobre a pessoa."
     )
-    out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000, kind="interview_questions")
-    return out["questions"][:3]
+    out = _call(system, f"Contexto:\n{context}", IV_SCHEMA, max_tokens=1000, kind="interview_questions")
+    if not isinstance(out, dict):
+        raise LLMError("bad interview_questions reply")
+    return {"role": " ".join(str(out.get("role", "")).split())[:80],
+            "company": " ".join(str(out.get("company", "")).split())[:80],
+            "questions": [q for q in out.get("questions", []) if str(q).strip()][:4]}
 
 
-def interview_feedback(question, answer):
+def interview_feedback(question, answer, context=""):
+    """Feedback on one answer, knowing the vacancy and the CV: what this
+    recruiter wants to hear, and a better answer built only from facts the
+    person gave."""
     system = BASE_RULES + (
-        " Dá feedback a um estudante sobre uma resposta de entrevista em no máximo 3 frases: "
-        "um ponto forte, uma melhoria e um exemplo de frase melhor."
+        " Dá feedback, no tratamento 'você', sobre uma resposta de entrevista para a vaga do contexto, "
+        "em no máximo 4 frases curtas: um ponto forte; o que este recrutador queria ouvir e faltou "
+        "(ligado aos requisitos da vaga); e um exemplo de resposta melhor, usando só factos da resposta "
+        "ou do CV (ex.: uma experiência ou um resultado que ela tem e não mencionou). Nunca inventes "
+        "números, empresas ou experiências."
     )
-    return _call(system, f"Pergunta: {question}\nResposta: {answer}", max_tokens=800, kind="interview_feedback")
+    user = (f"Contexto:\n{context}\n\n" if context else "") + f"Pergunta: {question}\nResposta: {answer}"
+    return _call(system, user, max_tokens=800, kind="interview_feedback")
