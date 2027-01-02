@@ -288,10 +288,13 @@ LENGTHS = {
                             "emprego ou curso (as mais fortes), só as competências principais."),
     "medio": ("Médio", "Versão MÉDIA, uma página cheia: resumo de 3 frases, 3 a 5 linhas por emprego, frases "
                        "completas, todas as competências dadas."),
-    "longo": ("Mais longo", "Versão LONGA, até duas páginas: resumo de 4 frases; usa TODOS os factos que a pessoa "
-                            "deu; cada tarefa, resultado ou projecto vira uma frase completa que explica como e para "
-                            "quê; competências agrupadas por tema ('Tema: ...'). Mais longo é explicar melhor, nunca "
-                            "inventar: sem tarefas, números, empresas ou datas novas."),
+    "longo": ("Mais longo", "Versão LONGA, MAIS DE UMA PÁGINA (até duas): resumo de 5 a 6 frases (80 a 110 "
+                            "palavras); usa TODOS os factos que a pessoa deu, nenhum fica de fora; em cada emprego, "
+                            "estágio, curso ou projecto, 5 a 7 linhas de 15 a 25 palavras, cada tarefa, resultado ou "
+                            "ferramenta numa frase completa que explica como, com quê e para quê; na formação, o que "
+                            "estudou ou aprendeu que serve a função; competências agrupadas por tema, uma por linha "
+                            "('Tema: o que sabe fazer e onde o usou'). Mais longo é explicar melhor, nunca inventar: "
+                            "sem tarefas, números, empresas, datas ou ferramentas novas."),
 }
 LENGTH_CMDS = {"mais curto": "curto", "curto": "curto", "encurtar": "curto", "medio": "medio", "tamanho medio": "medio",
                "mais longo": "longo", "longo": "longo", "mais comprido": "longo", "mais detalhado": "longo"}
@@ -1868,6 +1871,33 @@ ADD_OTHER = {   # kind: (button, question, choices, CV section for the AI)
 }
 
 
+LONGER_AGAIN = ("Ainda cabe numa página: está curto demais. Desenvolve mais cada frase com os factos que já "
+                "estão no CV e nas respostas (como, com quê, para quê, para quem), até passar de uma página. "
+                "Nunca inventes nada.")
+
+
+def _longer(state):
+    """'Mais longo' must pass one page. Measured on the real layout: one more
+    pass if it doesn't; if the facts still don't reach, say what to add."""
+    layout = _layout_of(state)
+    if pdf.page_count(state["cv"], layout) == 1:
+        state["cv"] = _with_order(_keep_honest(llm.revise_cv(state["cv"], LONGER_AGAIN, state.get("answers", {}),
+                                                             earlier_edits=state.get("edits", []),
+                                                             profile=_profile(state)), state), state)
+        state["cv"]["two_pages"] = True
+    pages = pdf.page_count(state["cv"], layout)
+    note = ""
+    if pages == 1:
+        note = ("Com o que me contou, o CV ainda cabe numa página: não acrescento nada que não tenha dito. "
+                "Para ficar mais longo, acrescente competências, formação ou outras experiências (botões *+*). ")
+    elif pages:
+        note = f"O CV tem agora {pages} páginas. "
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(state["cv"]), fold=True),
+                   text(note + _review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state)),
+                   event("cv_edited")]
+
+
 def _add_start(state, kind):
     """'+ Competências', '+ Formação', '+ Outro' on the finished CV."""
     state.update(step="cv_add", add_kind=kind)
@@ -1950,6 +1980,8 @@ def _cv_review(state, msg):
     if size:
         state["length"] = size
         state["cv"]["two_pages"] = size == "longo"
+        if size == "longo":
+            return _longer(state)
     else:
         state["edits"] = edits + [instruction]
         if state.get("length") == "longo":

@@ -825,3 +825,23 @@ def test_real_pdf_a_long_cv_may_take_two_pages():
         REAL_RENDER_PDF(cv, "classico")
     cv["two_pages"] = True
     assert REAL_RENDER_PDF(cv, "classico").startswith(b"%PDF")
+
+
+def test_mais_longo_is_measured_and_pushed_past_one_page(fake_llm, monkeypatch):
+    from conftest import FAKE_CV
+    counts = iter([1, 2])
+    monkeypatch.setattr(pdf, "page_count", lambda cv, layout=None: next(counts))
+    state = {"step": "cv_review", "cv": dict(FAKE_CV), "answers": {}, "profile": "student"}
+    state, replies = run(["mais longo"], state)
+    revises = [c for c in fake_llm.calls if c["kind"] == "revise_cv"]
+    assert len(revises) == 2 and "Ainda cabe numa página" in revises[-1]["user"] + revises[-1]["system"]
+    assert texts(replies)[1].startswith("O CV tem agora 2 páginas.")
+
+
+def test_mais_longo_says_so_when_the_facts_dont_reach_a_second_page(fake_llm, monkeypatch):
+    from conftest import FAKE_CV
+    monkeypatch.setattr(pdf, "page_count", lambda cv, layout=None: 1)
+    state = {"step": "cv_review", "cv": dict(FAKE_CV), "answers": {}, "profile": "student"}
+    state, replies = run(["mais longo"], state)
+    assert texts(replies)[1].startswith("Com o que me contou, o CV ainda cabe numa página")
+    assert "+ Competências" in [b["label"] for b in replies[1]["buttons"]]

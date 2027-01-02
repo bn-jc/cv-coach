@@ -73,6 +73,17 @@ def render_pdf(cv, layout=DEFAULT_LAYOUT):
     raise TooLong()
 
 
+def page_count(cv, layout=DEFAULT_LAYOUT):
+    """Pages at the layout's largest font: how long the CV really is.
+    None when the PDF library isn't installed."""
+    try:
+        from weasyprint import HTML
+    except (ImportError, OSError):
+        return None
+    layout = _layout(layout)
+    return len(HTML(string=render_html(cv, LAYOUTS[layout]["sizes"][0], layout)).render().pages)
+
+
 def filename(cv):
     name = unicodedata.normalize("NFKD", cv.get("name") or "CV")
     name = "".join(c for c in name if not unicodedata.combining(c))

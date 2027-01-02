@@ -278,7 +278,10 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   gives the browser a new anonymous id.
 - **Length**: *Mais curto*, *Médio* and *Mais longo* on the review step (the
   row shows the two the CV isn't now; médio is the default). Each is a fixed
-  instruction to `revise_cv` over the same facts; *Mais longo* explains every
+  instruction to `revise_cv` over the same facts; *Mais longo* asks for more than
+  a page (word targets per section), is measured with `pdf.page_count` and gets
+  one more pass if it still fits one page; if the facts run out, Lena says so
+  and points to the *+* buttons rather than padding. It explains every
   given fact more fully (never new ones) and may take two pages in the PDF
   (`cv["two_pages"]`). A length is not kept as an earlier edit, so switching
   back and forth doesn't pull both ways.
