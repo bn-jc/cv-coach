@@ -56,6 +56,9 @@ def connect(path=None):
         channel TEXT,
         created REAL NOT NULL,
         updated REAL NOT NULL)""")
+    pay_cols = {r["name"] for r in conn.execute("PRAGMA table_info(payments)")}
+    if "plan" not in pay_cols:  # databases created before Smart mode
+        conn.execute("ALTER TABLE payments ADD COLUMN plan TEXT NOT NULL DEFAULT 'package'")
     conn.execute("""CREATE TABLE IF NOT EXISTS seen_messages (
         msg_id TEXT PRIMARY KEY,
         ts REAL NOT NULL)""")
@@ -107,15 +110,15 @@ def log_usage(conn, records, channel=None, ts=None):
 PAYMENT_STATUSES = ("pending", "confirmed", "rejected", "test")
 
 
-def submit_payment(conn, ref, key, amount, code, channel=None):
+def submit_payment(conn, ref, key, amount, code, channel=None, plan="package"):
     """A student sent a transaction code. A new code for the same reference
     (after a rejection) replaces the old one and is pending again."""
     now = time.time()
     conn.execute(
-        "INSERT INTO payments(ref, user_key, amount, code, status, channel, created, updated) "
-        "VALUES(?,?,?,?,'pending',?,?,?) "
+        "INSERT INTO payments(ref, user_key, amount, code, status, channel, created, updated, plan) "
+        "VALUES(?,?,?,?,'pending',?,?,?,?) "
         "ON CONFLICT(ref) DO UPDATE SET code=excluded.code, status='pending', updated=excluded.updated",
-        (ref, key, amount, code, channel, now, now))
+        (ref, key, amount, code, channel, now, now, plan))
     conn.commit()
 
 
@@ -134,7 +137,7 @@ def set_payment_status(conn, ref, status):
 
 
 def list_payments(conn, status=None, limit=200):
-    sql = "SELECT ref, amount, code, status, channel, created, updated FROM payments"
+    sql = "SELECT ref, amount, code, status, channel, created, updated, plan FROM payments"
     args = ()
     if status:
         sql, args = sql + " WHERE status=?", (status,)
@@ -147,8 +150,10 @@ def _payment_stats(conn):
         "SELECT status, COUNT(*) AS n FROM payments GROUP BY status")}
     revenue = conn.execute(
         "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE status='confirmed'").fetchone()[0]
+    smart = conn.execute(
+        "SELECT COUNT(*) FROM payments WHERE status='confirmed' AND plan='smart'").fetchone()[0]
     return {"pending": counts.get("pending", 0), "confirmed": counts.get("confirmed", 0),
-            "rejected": counts.get("rejected", 0), "revenue_mt": revenue}
+            "rejected": counts.get("rejected", 0), "revenue_mt": revenue, "smart_confirmed": smart}
 
 
 # ---------- housekeeping ----------

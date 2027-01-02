@@ -72,10 +72,20 @@ your number, and you confirm. Set `PAY_MPESA` and/or `PAY_EMOLA` (and
 `PAY_NAME`, `PAY_PRICE_MT`, default 150) to switch it on; with no number set,
 everything is free.
 
-- **Free:** building the CV in the chat (questions, preview, edits) and the job
-  comparison with courses.
-- **Paid, once (150 MT):** the Word and PDF files, the cover letter and the
+- **Free:** building the CV in the chat (the 6 fixed questions, preview, edits)
+  and the job comparison with courses.
+- **Package, once (150 MT):** the Word and PDF files, the cover letter and the
   interview practice.
+- **Smart, once (`PAY_SMART_PRICE_MT`, 300 MT):** the package plus the AI
+  helpers: after name and contact, the AI writes each next question for the
+  person (with examples from their field) until the CV has enough, at most 8
+  ("Já chega" ends early); typical tasks to confirm after the experience
+  answer; and **Refinar CV**. Someone who already has the package pays the
+  difference (150 MT) with a new reference. Students type `smart` (or pick
+  "Refinar CV") to see the offer; the CV questions start with a one-line hint.
+  `/painel` marks Smart payments, and `/stats` counts `smart_confirmed`.
+- **With payments off**, the AI helpers are on for everyone, and `smart`
+  switches the AI interview on for free, for trying it in the pilot.
 - **The student** asks for any paid item and gets the price, your numbers and a
   reference like `LENA-K7P2Q`. They pay, then send the transaction code from
   the SMS. Lena checks it looks like a code and records it as pending.
@@ -346,7 +356,9 @@ its anonymous counts remain in `/stats` like any user's.
 
 ## Improving a finished CV
 
-- **Refinar CV** (menu option 5, or "refinar"): Lena reads the CV and asks up to
+- **Smart mode** (paid, see "Payments"): the AI writes the interview questions,
+  suggests tasks, and unlocks Refinar CV.
+- **Refinar CV** (menu option 5, or "refinar"; Smart): Lena reads the CV and asks up to
   3 short questions about what only the student can add: results with
   numbers, tasks for a job with no details, tools, language levels, projects.
   She never asks for age, marital status, religion, ID documents or address.

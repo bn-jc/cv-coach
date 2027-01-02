@@ -1,0 +1,181 @@
+"""Smart mode: the AI writes the CV interview, suggests tasks and refines the
+CV. Paid (300 MT, or the difference after the 150 MT package) when payments
+are on; free to switch on when they are off."""
+import pytest
+from fastapi.testclient import TestClient
+
+import flow
+import llm
+import payments
+import web
+from test_payments import ANSWERS, OWNER, docs, paid_mode, run, say, texts  # noqa: F401
+
+QS = [("experiencia", "Onde trabalha ou trabalhou, e em que função? Ex.: Data Engineer, Vodacom, 2019-2026"),
+      ("competencias", "Que ferramentas usa no dia-a-dia? Ex.: Python, SQL, Spark"),
+      ("formacao", "O que estudou, onde e quando? Ex.: Engenharia Informática, UEM, 2018"),
+      ("linguas", "Que línguas fala, e a que nível? Ex.: inglês técnico")]
+
+
+def smart_on(messages=()):
+    state, _ = run(["oi", "smart"])
+    assert state["smart"] is True
+    return run(list(messages), state) if messages else (state, [])
+
+
+# ---------- payments off: free to try ----------
+
+def test_smart_switches_on_for_free_without_payments(fake_llm):
+    state, replies = run(["oi", "smart"])
+    assert state["smart"] and texts(replies)[0].startswith("Modo Smart activado.")
+    state, replies = run(["smart"], state)
+    assert texts(replies)[0].startswith("O modo Smart já está activo.")
+
+
+def test_ai_writes_the_questions_after_name_and_contact(fake_llm):
+    fake_llm.next_qs = QS
+    state, replies = smart_on(["1", "ja trabalho"])
+    assert texts(replies)[0] == "Qual é o seu nome completo?"          # no "1/6" in Smart
+    state, replies = run(["Benjamim Chambule", "84 990 2174, Maputo"], state)
+    assert state["step"] == "ai_q" and texts(replies)[0] == QS[0][1]
+    assert not replies[0].get("buttons")                               # "Já chega" only from question 4
+    call = [c for c in fake_llm.calls if c["kind"] == "next_question"][-1]
+    assert "Benjamim" not in call["user"] and "990" not in call["user"]  # name and contact stay out
+    state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)   # no task offer configured
+    assert texts(replies)[0] == QS[1][1]
+    state, replies = run(["Python, AWS Glue", "Licenciatura, UP, 2027"], state)
+    assert texts(replies)[0] == QS[3][1] and [b["label"] for b in replies[0]["buttons"]] == ["Já chega"]
+    state, replies = run(["Português e inglês"], state)                  # the AI says done
+    assert state["step"] == "cv_review" and "cv_completed" in [r.get("name") for r in replies]
+    draft = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["user"]
+    assert "experiencia: Data Engineer, Vodacom, 2019-2026" in draft
+    assert "linguas: Português e inglês" in draft
+    assert "Ex.:" not in draft                  # examples in the questions are not facts
+
+
+def test_ja_chega_drafts_at_once(fake_llm):
+    fake_llm.next_qs = QS
+    state, _ = smart_on(["1", "estudante", "Ana", "84 123 4567", "Estágio na KPMG, 2023"])
+    state, replies = run(["já chega"], state)
+    assert state["step"] == "cv_review"
+
+
+def test_interview_stops_at_the_question_limit(fake_llm):
+    fake_llm.next_qs = [("extras", f"Pergunta {i}? Ex.: x") for i in range(20)]
+    state, _ = smart_on(["1", "estudante", "Ana", "84 123 4567"])
+    for i in range(flow.MAX_AI_QUESTIONS):
+        state, replies = run([f"resposta {i}"], state)
+    assert state["step"] == "cv_review"
+    assert sum(c["kind"] == "next_question" for c in fake_llm.calls) == flow.MAX_AI_QUESTIONS
+
+
+def test_tasks_are_offered_after_the_experience_answer(fake_llm):
+    fake_llm.next_qs = QS
+    fake_llm.tasks = {"role": "Data Engineer na Vodacom", "tasks": ["Criei pipelines", "Modelei dados"],
+                      "examples": {}}
+    state, _ = smart_on(["1", "ja trabalho", "Benjamim", "84 990 2174"])
+    state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)
+    assert state["step"] == "cv_tasks" and "fez alguma destas?" in texts(replies)[0]
+    state, replies = run(["1"], state)
+    assert state["answers"]["tarefas"].endswith("Criei pipelines") and texts(replies)[0] == QS[1][1]
+
+
+def test_an_ai_error_keeps_the_answer_for_a_retry(fake_llm):
+    fake_llm.next_qs = QS
+    state, _ = smart_on(["1", "estudante", "Ana", "84 123 4567"])
+    fake_llm.fail = True
+    after, replies = run(["Estágio na KPMG, 2023"], state)
+    assert after == state and replies[0].get("retry")
+
+
+def test_without_smart_the_fixed_questions_stay(fake_llm):
+    state, replies = run(["oi", "1", "estudante"])
+    assert texts(replies)[0].startswith("1/6 ") and state["interview"] == "fixed"
+
+
+# ---------- payments on: Smart is paid ----------
+
+def test_ai_helpers_need_smart_when_payments_are_on(fake_llm, paid_mode):
+    fake_llm.tasks = {"role": "Estagiária na KPMG", "tasks": ["Revi contas"], "examples": {}}
+    state, replies = run(["oi", "1", "estudante"])
+    assert texts(replies)[0].startswith("Dica: no modo *Smart*")        # one hint, then question 1
+    state, _ = run(ANSWERS, state)
+    assert not any(c["kind"] == "suggest_tasks" for c in fake_llm.calls)  # no tasks, no fitted examples
+    state, replies = run(["menu", "5"], state)                           # Refinar CV -> Smart offer
+    assert state["step"] == "pay_code" and "*300 MT*" in texts(replies)[0]
+
+
+def test_smart_costs_300_and_the_code_is_recorded_as_smart(fake_llm, paid_mode):
+    state, replies = run(["oi", "smart"])
+    body = texts(replies)[0]
+    assert "Custa *300 MT*" in body and "LENA-" in body and state["pay_plan"] == "smart"
+    state, replies = run(["9C24ABCDEF"], state)
+    pay = [r for r in replies if r["type"] == "payment"][0]
+    assert (pay["plan"], pay["amount"]) == ("smart", 300)
+
+
+def test_upgrade_after_the_package_costs_the_difference_with_a_new_reference(fake_llm, paid_mode):
+    state = {"step": "menu", "paid": True, "pay_ref": "LENA-AAAAA", "pay_status": "confirmed", "cv": {}}
+    state, replies = run(["smart"], state)
+    assert "Já tem o pacote: passar a Smart custa *150 MT*" in texts(replies)[0]
+    assert state["pay_ref"] != "LENA-AAAAA"
+    state, replies = run(["9C24ABCDEF"], state)
+    assert [r["amount"] for r in replies if r["type"] == "payment"] == [150]
+
+
+def test_package_wall_mentions_smart(fake_llm, paid_mode):
+    state, replies = run(["oi", "1", "estudante"] + ANSWERS + ["ok"])
+    assert "Ou escreva *smart* para o modo Smart (300 MT)" in texts(replies)[0]
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch, fake_llm, paid_mode):
+    import db
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
+    monkeypatch.setattr(web, "limiter", web.RateLimiter())
+    import app
+    monkeypatch.setattr(app, "STATS_TOKEN", "secret")
+    return db, TestClient(app.app, base_url="https://testserver")
+
+
+def test_owner_confirms_smart_and_it_unlocks_everything(site, fake_llm):
+    db, c = site
+    say(c, "oi")
+    body = say(c, "smart")[0]["body"]
+    ref = next(w for w in body.split() if w.strip("*").startswith("LENA-")).strip("*.,")
+    say(c, "9C24ABCDEF")
+    listed = c.get("/api/payments", headers=OWNER).json()["payments"]
+    assert [(p["ref"], p["amount"], p["plan"]) for p in listed] == [(ref, 300, "smart")]
+    c.post(f"/api/payments/{ref}", json={"action": "confirm"}, headers=OWNER)
+    fake_llm.next_qs = QS
+    replies = say(c, "1")
+    assert replies[0]["body"].startswith("✅ Pagamento confirmado: o modo Smart está activo.")
+    stats = c.get("/stats", headers=OWNER).json()
+    assert stats["payments"]["smart_confirmed"] == 1 and stats["payments"]["revenue_mt"] == 300
+
+
+def test_old_databases_get_the_plan_column(tmp_path):
+    import sqlite3
+    import db
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE payments (ref TEXT PRIMARY KEY, user_key TEXT, amount INTEGER NOT NULL, "
+                "code TEXT NOT NULL, status TEXT NOT NULL, channel TEXT, created REAL NOT NULL, "
+                "updated REAL NOT NULL)")
+    old.execute("INSERT INTO payments VALUES('LENA-OLD11','k',150,'9C24','confirmed','web',1,1)")
+    old.commit()
+    old.close()
+    conn = db.connect(path)
+    assert db.list_payments(conn)[0]["plan"] == "package"
+
+
+@pytest.mark.parametrize("msg,smart", [("smart", True), ("Smart!", True), ("modo smart", True),
+                                       ("start", False), ("oi", False)])
+def test_smart_is_an_exact_word_not_a_greeting_typo(fake_llm, msg, smart):
+    state, _ = run([msg])
+    assert bool(state.get("smart")) is smart
+
+
+def test_smart_messages_are_shown_on_the_web_too(fake_llm):
+    # Menu replies have a short web_body; these must not lose their message there.
+    _, replies = run(["oi", "smart"])
+    assert replies[0].get("web_body", replies[0]["body"]).startswith("Modo Smart activado.")

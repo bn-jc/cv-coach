@@ -48,6 +48,8 @@ services:
       PAY_EMOLA: ${PAY_EMOLA:-}
       PAY_NAME: ${PAY_NAME:-}
       PAY_PRICE_MT: ${PAY_PRICE_MT:-150}
+      # Smart mode (AI interview, tasks, Refinar CV), includes the package
+      PAY_SMART_PRICE_MT: ${PAY_SMART_PRICE_MT:-300}
 
       # WhatsApp Cloud API (leave empty for a website-only pilot)
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}

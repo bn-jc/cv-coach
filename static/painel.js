@@ -421,7 +421,7 @@
       const tr = el("tr");
       // Maputo time (UTC+2), like the rest of the page, whatever the browser's clock.
       const maputo = new Date(p.created * 1000 + 2 * 3600 * 1000).toISOString();
-      tr.append(el("td", {}, p.ref), el("td", { class: "code" }, p.code), el("td", {}, int(p.amount) + " MT"),
+      tr.append(el("td", {}, p.ref), el("td", { class: "code" }, p.code), el("td", {}, int(p.amount) + " MT" + (p.plan === "smart" ? " · Smart" : "")),
                 el("td", {}, `${day(maputo.slice(0, 10))} ${maputo.slice(11, 16)}`));
       const actions = el("td", { class: "actions" });
       const ok = el("button", { type: "button" }, "Confirmar");

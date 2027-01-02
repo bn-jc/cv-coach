@@ -414,6 +414,49 @@ def suggest_tasks(facts, profile="student", want_tasks=True, examples=None):
     return {"role": str(out.get("role", "")).strip(), "tasks": tasks[:MAX_TASKS], "examples": fitted}
 
 
+# ---------- Smart mode: the AI writes the interview ----------
+
+TOPICS = ("experiencia", "formacao", "competencias", "linguas", "resultados", "projectos",
+          "certificados", "extras")
+NEXT_Q_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "done": {"type": "boolean"},
+        "topic": {"type": "string", "enum": list(TOPICS)},
+        "question": {"type": "string"},
+    },
+    "required": ["done", "topic", "question"],
+    "additionalProperties": False,
+}
+
+
+def next_question(facts, profile="student", asked=0, max_questions=8):
+    """Smart mode: the next CV question, written for this person from what
+    they said so far. Returns {"done", "topic", "question"}."""
+    system = BASE_RULES + (
+        " Estás a entrevistar a pessoa para escrever o CV dela, uma pergunta de cada vez. "
+        + PROFILE_CV[_profile(profile)] +
+        "Já tens o nome e o contacto. Cobre, por esta ordem de prioridade: experiência (empregos; "
+        "para estudantes, estágios, projectos do curso e voluntariado), formação, competências, "
+        "línguas; depois aprofunda o que tornaria o CV mais forte para a área dela: tarefas, "
+        "resultados com números, projectos, certificados. Não voltes a perguntar o que ela já "
+        "disse, a não ser para pedir detalhe. "
+        "A pergunta: uma coisa só, máx. 30 palavras, simples, nomeia o emprego ou curso quando for "
+        "sobre ele, e termina com um exemplo curto da área dela depois de 'Ex.:'. "
+        "Nunca perguntes idade, estado civil, religião, documentos de identificação ou morada. "
+        "'topic': o tema da pergunta. "
+        f"'done': true quando já houver o suficiente para um bom CV de uma página (já fizeste "
+        f"{asked} de no máximo {max_questions} perguntas); nesse caso 'question' fica vazia."
+    )
+    out = _call(system, f"O que a pessoa disse até agora:\n{facts or '(nada ainda)'}",
+                NEXT_Q_SCHEMA, max_tokens=400, kind="next_question")
+    if not isinstance(out, dict):
+        raise LLMError("bad next_question reply")
+    topic = out.get("topic") if out.get("topic") in TOPICS else "extras"
+    question = " ".join(str(out.get("question", "")).split())
+    return {"done": bool(out.get("done")) or not question, "topic": topic, "question": question}
+
+
 # ---------- Refining a finished CV ----------
 
 REFINE_SCHEMA = {

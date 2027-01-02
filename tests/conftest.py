@@ -29,6 +29,7 @@ class FakeLLM:
         self.judge = None   # optional: function(user_prompt) -> results list
         self.tasks = None   # optional: {"role", "tasks"} offered after the experience answer
         self.refine = None  # optional: questions for "Refinar CV"
+        self.next_qs = None  # optional: Smart interview questions, as (topic, question); then done
         self.fail = False
 
     def __call__(self, system, user, schema=None, max_tokens=4000, kind="other"):
@@ -46,6 +47,12 @@ class FakeLLM:
             if self.judge:
                 return {"results": self.judge(user)}
             raise llm.LLMError("no judge configured")
+        if schema is llm.NEXT_Q_SCHEMA:
+            qs = self.next_qs or []
+            asked = sum(c["schema"] is llm.NEXT_Q_SCHEMA for c in self.calls) - 1
+            if asked < len(qs):
+                return {"done": False, "topic": qs[asked][0], "question": qs[asked][1]}
+            return {"done": True, "topic": "extras", "question": ""}
         if schema is llm.REFINE_SCHEMA:
             return {"questions": list(self.refine or [])}
         if schema is llm.TASKS_SCHEMA:
