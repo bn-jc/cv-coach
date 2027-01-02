@@ -329,9 +329,14 @@ LAYOUT_RULE = ("Usa todos os factos dados. Resultados com números vão no empre
                "experiência. ")
 
 
-def draft_cv(answers, profile="student"):
-    """answers: dict of question key -> user's text. Returns a CV dict."""
+def draft_cv(answers, profile="student", job=""):
+    """answers: dict of question key -> user's text. Returns a CV dict. With
+    `job` (the vacancy's title and requirements), the CV is aimed at it."""
     facts = _facts(answers)
+    for_job = (
+        f"O CV é para esta vaga: {job}. Dá destaque aos factos que respondem aos requisitos: no resumo, "
+        "e pondo primeiro as competências pedidas. Nunca digas que a pessoa tem um requisito que ela "
+        "não confirmou nos dados. " if job else "")
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
         "verbos de ação, sem tabelas. 'summary' tem 2 a 3 frases: quem é, o que faz melhor e o que "
@@ -340,7 +345,7 @@ def draft_cv(answers, profile="student"):
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio. "
         "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
-        + DETAILS_RULE + LAYOUT_RULE
+        + DETAILS_RULE + LAYOUT_RULE + for_job
     )
     return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 
@@ -445,7 +450,8 @@ NEXT_Q_SCHEMA = {
 }
 
 
-def next_question(facts, profile="student", asked=0, max_questions=8, last_question="", last_answer=""):
+def next_question(facts, profile="student", asked=0, max_questions=8, last_question="", last_answer="",
+                  job=""):
     """Smart mode: judge the last answer, then write the next CV question for
     this person. Returns {"answer_ok", "clarify", "done", "topic", "question"}:
     when the last answer doesn't answer its question, answer_ok is False and
@@ -458,8 +464,13 @@ def next_question(facts, profile="student", asked=0, max_questions=8, last_quest
         "a pergunta de forma mais simples, com um exemplo; e 'done' false e 'question' vazia. "
         "Se ok, 'clarify' vazio e continua, contando com essa resposta. "
         if last_question else "Ainda não há resposta a avaliar: 'answer_ok' true, 'clarify' vazio. ")
+    for_job = (
+        f"A pessoa candidata-se a esta vaga: {job}. Pergunta primeiro pelo que a vaga pede, um requisito "
+        "de cada vez, começando pelos obrigatórios (onde o usou ou aprendeu, com exemplos), sem deixar o "
+        "básico (experiência, formação); se a pessoa disser que não tem um requisito, passa ao seguinte. "
+        if job else "")
     system = BASE_RULES + (
-        " Estás a entrevistar a pessoa para escrever o CV dela, uma pergunta de cada vez. "
+        " Estás a entrevistar a pessoa para escrever o CV dela, uma pergunta de cada vez. " + for_job
         + PROFILE_CV[_profile(profile)] +
         "Já tens o nome e o contacto. Cobre, por esta ordem de prioridade: experiência (empregos; "
         "para estudantes, estágios, projectos do curso e voluntariado), formação, competências, "

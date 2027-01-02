@@ -20,7 +20,8 @@ def site(tmp_path, monkeypatch, fake_llm):
 def test_landing_is_served_at_the_root_with_the_chat_at_chat(site):
     r = site.get("/")
     assert r.status_code == 200 and 'href="/chat"' in r.text
-    assert "Responda a 6 perguntas" in r.text and "A Lena faz o seu CV" in r.text
+    assert "Leve um CV feito para ela" in r.text and "A Lena pergunta pelo que a vaga pede" in r.text
+    assert 'href="/chat?vaga">Colar uma vaga' in r.text and 'href="/chat?sem-vaga"' in r.text
     assert "__" not in r.text                                    # every placeholder filled
     assert "<script" not in r.text                               # no scripts: light on data
     assert "script-src 'self'" in r.headers["content-security-policy"]
@@ -61,7 +62,7 @@ def test_a_forged_cookie_does_not_redirect(site):
 
 def test_landing_states_the_retention(site):
     assert "apagamo-lo após" in site.get("/").text
-    assert re.search(r"<title>Lena: o seu CV em 6 perguntas</title>", site.get("/").text)
+    assert re.search(r"<title>Lena: o seu CV feito para a vaga</title>", site.get("/").text)
 
 
 # ---------- terms, privacy, contact ----------
@@ -118,7 +119,7 @@ def test_termos_in_the_chat_gives_the_refund_rule(fake_llm, word, monkeypatch):
 
 
 def test_termos_is_an_answer_inside_the_cv_questions(fake_llm):
-    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567"])
     state, replies = run(["termos"], state)
     assert state["step"] == "cv_q"                               # free text, not the command
 

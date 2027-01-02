@@ -6,7 +6,12 @@ Website and WhatsApp coach (FastAPI + Anthropic API) for **everyone looking for
 work in Mozambique, students first**: build a CV, compare it to a job or
 internship ad, and find courses for what is missing. See `PLAN.md`.
 
-"Criar CV" first asks one question: *estudante / recém-formado* or *já
+**Vacancy first.** The menu starts with *1 Candidatar a uma vaga*: the person
+pastes a job or internship ad and Lena builds the CV for it (see "Vacancy
+first" below). *2 Criar CV sem vaga* is one tap away, and a CV can still be
+pasted and compared ("Já tenho CV").
+
+Creating a CV first asks one question: *estudante / recém-formado* or *já
 trabalho*. Students (the default) get questions about the course, year,
 internships, course projects and student activities, and a CV with education
 first. People who already work get questions about their jobs first and a CV
@@ -218,7 +223,9 @@ full.
 `/` is a short landing page (`static/landing.html`, `static/landing.css`): what
 Lena does, a real piece of the conversation and of a job comparison (labelled
 as examples), what counts in a first CV, prices, privacy and a few questions.
-Every "Começar o meu CV" button opens `/chat`.
+The main button, "Colar uma vaga", opens `/chat?vaga` (the chat starts as if
+*Tenho uma vaga* was tapped); "Criar o CV na mesma" opens `/chat?sem-vaga`.
+The chat removes the parameter, so a reload does not send it again.
 
 - **Light on data:** about 7 KB of HTML and 5 KB of CSS, no scripts, no
   images, no web fonts.
@@ -393,6 +400,30 @@ US$0.10-0.20. It checks:
 It prints PASS / WARN / FAIL per check and the AI cost of the run, and exits
 with 1 if anything failed. The test student deletes their data at the end;
 its anonymous counts remain in `/stats` like any user's.
+
+## Vacancy first
+
+*1 Candidatar a uma vaga* (or any long message, or an ad pasted as the very
+first message) reads the ad with `llm.extract_requirements`, the same call the
+comparison uses, and keeps the title and requirements in the state.
+
+- **Without a CV:** the interview is about the vacancy.
+  - **AI interview** (Smart, or the pilot with payments off):
+    `next_question` gets the title and requirements and asks about the
+    required ones first, one at a time.
+  - **Fixed questions** (payments on, not Smart): name, contact, education,
+    experience, then one question per skill the ad asks for (required first,
+    at most 5): "A vaga pede *Excel avançado*. Tem isto? Diga onde o usou ou
+    aprendeu." Then languages and extras. "Não tenho" skips the requirement,
+    and nothing about it is saved, so the CV never claims it. This costs no
+    extra AI calls.
+- **The draft** is aimed at the vacancy: the summary and the order of skills
+  follow the requirements, and the AI is told never to claim one the person
+  didn't confirm. After the draft, "Ver o que falta" (`comparar`) shows the
+  comparison with the same ad, without reading it again.
+- **With a CV:** option 1 compares it with the ad, as before. *mesma* reuses
+  the last ad.
+- *2 Criar CV sem vaga* forgets the vacancy.
 
 ## A fuller CV
 

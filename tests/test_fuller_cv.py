@@ -10,7 +10,7 @@ import web
 import word
 from test_payments import paid_mode, run, texts  # noqa: F401
 
-WORKER_START = ["oi", "1", "ja trabalho", "Benjamim Chambule", "84 990 2174, Maputo"]
+WORKER_START = ["oi", "2", "ja trabalho", "Benjamim Chambule", "84 990 2174, Maputo"]
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def test_two_jobs_already_given_skip_the_earlier_job_question(fake_llm, follow_u
 
 
 def test_student_gets_only_the_result_question_and_none_without_experience(fake_llm, follow_ups, paid_mode):
-    start = ["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM, 3º ano"]
+    start = ["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM, 3º ano"]
     state, replies = run(start + ["Estágio na KPMG, 2023"])
     assert "nota 17 no trabalho final" in texts(replies)[0]
     state, replies = run(["saltar"], state)
@@ -75,25 +75,24 @@ def test_follow_ups_come_after_the_tasks_step(fake_llm, follow_ups):
 
 def test_pilot_uses_the_ai_interview_by_default(fake_llm, monkeypatch):
     monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", True)
-    state, replies = run(["oi", "1", "ja trabalho"])
+    state, replies = run(["oi", "2", "ja trabalho"])
     assert state["interview"] == "ai" and texts(replies)[0] == "Qual é o seu nome completo?"
 
 
 def test_with_payments_on_the_free_path_keeps_the_6_questions(fake_llm, monkeypatch, paid_mode):
     monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", True)
-    state, replies = run(["oi", "1", "ja trabalho"])
+    state, replies = run(["oi", "2", "ja trabalho"])
     assert state["interview"] == "fixed" and texts(replies)[1].startswith("1/6 ")   # after the Smart hint
 
 
-def test_landing_copy_follows_the_interview(tmp_path, monkeypatch, fake_llm):
+def test_landing_promises_no_fixed_number_of_questions(tmp_path, monkeypatch, fake_llm):
     import db
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "t.db"))
     import app
     c = TestClient(app.app, base_url="https://lena.example")
-    assert "Responda a 6 perguntas" in c.get("/").text
+    assert "6 perguntas" not in c.get("/").text      # the ad decides how many questions
     monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", True)
-    html = c.get("/").text
-    assert "Converse com a Lena" in html and "6 perguntas" not in html
+    assert "6 perguntas" not in c.get("/").text
 
 
 # ---------- fuller layout ----------

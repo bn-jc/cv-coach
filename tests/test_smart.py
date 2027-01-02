@@ -26,14 +26,14 @@ def smart_on(messages=()):
 
 def test_smart_switches_on_for_free_without_payments(fake_llm):
     state, replies = run(["oi", "smart"])
-    assert state["smart"] and texts(replies)[0].startswith("Modo Smart activado.")
+    assert state["smart"] and texts(replies)[0].startswith("Modo Smart activado")
     state, replies = run(["smart"], state)
-    assert texts(replies)[0].startswith("O modo Smart já está activo.")
+    assert texts(replies)[0].startswith("O modo Smart já está activo")
 
 
 def test_ai_writes_the_questions_after_name_and_contact(fake_llm):
     fake_llm.next_qs = QS
-    state, replies = smart_on(["1", "ja trabalho"])
+    state, replies = smart_on(["2", "ja trabalho"])
     assert texts(replies)[0] == "Qual é o seu nome completo?"          # no "1/6" in Smart
     state, replies = run(["Benjamim Chambule", "84 990 2174, Maputo"], state)
     assert state["step"] == "ai_q" and texts(replies)[0] == QS[0][1]
@@ -54,14 +54,14 @@ def test_ai_writes_the_questions_after_name_and_contact(fake_llm):
 
 def test_ja_chega_drafts_at_once(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "estudante", "Ana Machava", "84 123 4567", "Estágio na KPMG, 2023"])
+    state, _ = smart_on(["2", "estudante", "Ana Machava", "84 123 4567", "Estágio na KPMG, 2023"])
     state, replies = run(["já chega"], state)
     assert state["step"] == "cv_review"
 
 
 def test_interview_stops_at_the_question_limit(fake_llm):
     fake_llm.next_qs = [("extras", f"Pergunta {i}? Ex.: x") for i in range(20)]
-    state, _ = smart_on(["1", "estudante", "Ana Machava", "84 123 4567"])
+    state, _ = smart_on(["2", "estudante", "Ana Machava", "84 123 4567"])
     for i in range(flow.MAX_AI_QUESTIONS):
         state, replies = run([f"resposta {i}"], state)
     assert state["step"] == "cv_review"
@@ -73,7 +73,7 @@ def test_tasks_are_offered_after_the_experience_answer(fake_llm):
     fake_llm.next_qs = QS
     fake_llm.tasks = {"role": "Data Engineer na Vodacom", "tasks": ["Criei pipelines", "Modelei dados"],
                       "examples": {}}
-    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
     state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)
     assert state["step"] == "cv_tasks" and "fez alguma destas?" in texts(replies)[0]
     state, replies = run(["1"], state)
@@ -82,14 +82,14 @@ def test_tasks_are_offered_after_the_experience_answer(fake_llm):
 
 def test_an_ai_error_keeps_the_answer_for_a_retry(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "estudante", "Ana Machava", "84 123 4567"])
+    state, _ = smart_on(["2", "estudante", "Ana Machava", "84 123 4567"])
     fake_llm.fail = True
     after, replies = run(["Estágio na KPMG, 2023"], state)
     assert after == state and replies[0].get("retry")
 
 
 def test_without_smart_the_fixed_questions_stay(fake_llm):
-    state, replies = run(["oi", "1", "estudante"])
+    state, replies = run(["oi", "2", "estudante"])
     assert texts(replies)[0].startswith("1/6 ") and state["interview"] == "fixed"
 
 
@@ -97,7 +97,7 @@ def test_without_smart_the_fixed_questions_stay(fake_llm):
 
 def test_ai_helpers_need_smart_when_payments_are_on(fake_llm, paid_mode):
     fake_llm.tasks = {"role": "Estagiária na KPMG", "tasks": ["Revi contas"], "examples": {}}
-    state, replies = run(["oi", "1", "estudante"])
+    state, replies = run(["oi", "2", "estudante"])
     assert texts(replies)[0].startswith("Dica: no modo *Smart*")        # one hint, then question 1
     state, _ = run(ANSWERS, state)
     assert not any(c["kind"] == "suggest_tasks" for c in fake_llm.calls)  # no tasks, no fitted examples
@@ -129,7 +129,7 @@ def test_upgrade_after_the_package_costs_the_difference_with_a_new_reference(fak
 
 
 def test_package_wall_mentions_smart(fake_llm, paid_mode):
-    state, replies = run(["oi", "1", "estudante"] + ANSWERS + ["ok"])
+    state, replies = run(["oi", "2", "estudante"] + ANSWERS + ["ok"])
     assert "Ou escreva *smart* para o modo Smart (300 MT)" in texts(replies)[0]
 
 
@@ -185,14 +185,14 @@ def test_smart_is_an_exact_word_not_a_greeting_typo(fake_llm, msg, smart):
 def test_smart_messages_are_shown_on_the_web_too(fake_llm):
     # Menu replies have a short web_body; these must not lose their message there.
     _, replies = run(["oi", "smart"])
-    assert replies[0].get("web_body", replies[0]["body"]).startswith("Modo Smart activado.")
+    assert replies[0].get("web_body", replies[0]["body"]).startswith("Modo Smart activado")
 
 
 # ---------- checking answers ----------
 
 def test_smart_asks_again_when_the_ai_says_the_answer_misses_the_question(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
     real = fake_llm.next_qs
     fake_llm.verdict = {"answer_ok": False, "clarify": "Falta o nome da empresa. Onde trabalhou? Ex.: Vodacom"}
     state, replies = run(["Gosto muito de futebol"], state)
@@ -208,7 +208,7 @@ def test_smart_asks_again_when_the_ai_says_the_answer_misses_the_question(fake_l
 
 def test_smart_takes_the_answer_after_two_clarifications(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
     fake_llm.verdict = {"answer_ok": False, "clarify": "Pode dar mais detalhe?"}
     for _ in range(flow.MAX_CLARIFY):
         state, replies = run(["Trabalhei em vários sítios"], state)
@@ -219,7 +219,7 @@ def test_smart_takes_the_answer_after_two_clarifications(fake_llm):
 
 def test_instant_checks_in_smart_cost_no_ai_call(fake_llm):
     fake_llm.next_qs = QS
-    state, _ = smart_on(["1", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
     calls = len(fake_llm.calls)
     state, replies = run(["asdfgh"], state)
     assert texts(replies)[0].startswith("Não percebi") and QS[0][1] in texts(replies)[0]
@@ -232,5 +232,5 @@ def test_agora_nao_goes_back_without_a_reference(fake_llm, paid_mode):
 
 
 def test_a_menu_number_after_the_offer_still_works(fake_llm, paid_mode):
-    state, replies = run(["oi", "smart", "1"])
+    state, replies = run(["oi", "smart", "2"])
     assert state["step"] == "cv_profile" and "pay_ref" not in state

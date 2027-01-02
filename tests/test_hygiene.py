@@ -116,7 +116,7 @@ def test_each_step_names_its_kind(fake_llm):
     fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "course_ids": []}
                                    for r in ["a", "b", "c", "d"]]
     state = None
-    for m in ["oi", "1", "estudante"] + ANSWERS + ["mais curto", "menu", "2", AD, "3", "mesma", "4", "x", "y", "z"]:
+    for m in ["oi", "2", "estudante"] + ANSWERS + ["mais curto", "menu", "1", AD, "3", "mesma", "4", "x", "y", "z"]:
         state, _ = flow.handle(state, m)
     assert {c["kind"] for c in fake_llm.calls} == {
         "suggest_tasks", "draft_cv", "revise_cv", "extract_requirements", "judge_requirements",
@@ -126,7 +126,7 @@ def test_each_step_names_its_kind(fake_llm):
 # ---------- /stats ----------
 
 def test_stats_show_tokens_cost_and_unit_costs(app_db, client_api):
-    for m in ["oi", "1", "estudante"] + ANSWERS + ["menu", "2", AD]:
+    for m in ["oi", "2", "estudante"] + ANSWERS + ["menu", "1", AD]:
         app_db.process("258840000001", m, channel="web")
     s = stats(app_db)["llm"]
     # examples (after the course) + tasks (after experience) + draft + extract + judge
@@ -142,7 +142,7 @@ def test_stats_show_tokens_cost_and_unit_costs(app_db, client_api):
 
 
 def test_usage_rows_have_no_user_link(app_db, client_api):
-    for m in ["oi", "1", "estudante"] + ANSWERS:
+    for m in ["oi", "2", "estudante"] + ANSWERS:
         app_db.process("258840000002", m)
     conn = db.connect()
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(llm_usage)")}
@@ -150,7 +150,7 @@ def test_usage_rows_have_no_user_link(app_db, client_api):
 
 
 def test_llm_errors_are_counted_and_still_billed(app_db, client_api):
-    for m in ["oi", "1", "estudante"] + ANSWERS[:-1]:
+    for m in ["oi", "2", "estudante"] + ANSWERS[:-1]:
         app_db.process("258840000003", m)
     client_api.mode = "refusal"
     replies, _ = app_db.process("258840000003", ANSWERS[-1])

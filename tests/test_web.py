@@ -40,7 +40,7 @@ def bodies(replies):
 
 
 def make_cv(c):
-    for m in ["oi", "1", "estudante"] + ANSWERS + ["ok"]:
+    for m in ["oi", "2", "estudante"] + ANSWERS + ["ok"]:
         say(c, m)
     return say(c, "2")   # layout: Moderno
 
@@ -63,7 +63,7 @@ def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
     assert cookie.startswith(f"{web.COOKIE}=") and "HttpOnly" in cookie and "Secure" in cookie
     assert "samesite=lax" in cookie.lower()
     # same browser continues the conversation
-    assert bodies(say(c, "1"))[0] == flow.PROFILE_QUESTION
+    assert bodies(say(c, "2"))[0] == flow.PROFILE_QUESTION
     assert bodies(say(c, "estudante"))[0].startswith("1/6")
     assert bodies(say(c, "Ana Machava"))[0].startswith("2/6")
 
@@ -72,7 +72,7 @@ def test_forged_cookie_gets_a_new_session(app_db):
     app, _ = app_db
     c = client(app)
     say(c, "oi")
-    say(c, "1")
+    say(c, "2")
     sid = web.read_session(type("R", (), {"cookies": dict(c.cookies)})())
     c.cookies.set(web.COOKIE, f"{sid}.{'0' * 32}")  # wrong signature
     r = c.post("/api/message", json={"text": "Ana Machava"})
@@ -84,7 +84,7 @@ def test_two_browsers_are_isolated(app_db):
     app, _ = app_db
     a, b = client(app), client(app)
     say(a, "oi")
-    say(a, "1")
+    say(a, "2")
     say(a, "estudante")
     assert bodies(say(b, "Ana Machava"))[0] == flow.MENU_WEB   # b is not inside a's CV builder
     assert bodies(say(a, "Ana Machava"))[0].startswith("2/6")
@@ -119,7 +119,7 @@ def test_rate_limit(app_db, monkeypatch):
     app, _ = app_db
     monkeypatch.setattr(web, "RATE_SESSION_PER_MIN", 4)
     c = client(app)
-    for m in ["oi", "1", "estudante", "Ana Machava"]:
+    for m in ["oi", "2", "estudante", "Ana Machava"]:
         say(c, m)
     r = c.post("/api/message", json={"text": "84 123"})
     assert r.status_code == 429

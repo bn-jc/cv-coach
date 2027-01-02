@@ -56,7 +56,7 @@ def events(replies):
 
 
 def build_cv(fake_llm):
-    return run(["oi", "1", "estudante"] + ANSWERS)
+    return run(["oi", "2", "estudante"] + ANSWERS)
 
 
 # ---------- menu and global commands ----------
@@ -64,12 +64,12 @@ def build_cv(fake_llm):
 def test_new_user_gets_menu(fake_llm):
     state, replies = flow.handle({}, "qualquer coisa")
     assert state["step"] == "menu"
-    assert "1 Criar CV" in texts(replies)[0]
+    assert "1 Candidatar a uma vaga" in texts(replies)[0] and "2 Criar CV sem vaga" in texts(replies)[0]
 
 
 @pytest.mark.parametrize("cmd", ["menu", "Oi", "  MENU  ", "olá"])
 def test_menu_from_any_step(fake_llm, cmd):
-    state, _ = run(["oi", "1", "estudante", "Ana Machava"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava"])
     state, replies = flow.handle(state, cmd)
     assert state["step"] == "menu"
 
@@ -91,7 +91,7 @@ def test_blank_message_not_sent_to_llm(fake_llm):
 # ---------- 1. CV builder, edits, PDF ----------
 
 def test_cv_builder_asks_six_questions_then_drafts(fake_llm):
-    state, replies = run(["oi", "1", "estudante"])
+    state, replies = run(["oi", "2", "estudante"])
     asked = [texts(replies)[0]]
     for a in ANSWERS[:-1]:
         state, replies = flow.handle(state, a)
@@ -187,7 +187,7 @@ def test_modelo_without_cv_is_not_a_command(fake_llm):
 
 def test_layout_kept_after_editing(fake_llm, fake_word):
     state, _ = build_cv(fake_llm)
-    state, _ = run(["ok", "2", "menu", "1", "estudante"] + ANSWERS, state)   # build a new CV
+    state, _ = run(["ok", "2", "menu", "2", "estudante"] + ANSWERS, state)   # build a new CV
     state, replies = flow.handle(state, "ok")
     assert any(r["type"] == "document" for r in replies)
     assert fake_word == ["moderno", "moderno"]
@@ -264,7 +264,7 @@ def test_mais_curto_from_layout_step_edits_the_cv(fake_llm, monkeypatch):
 
 
 def test_llm_failure_on_last_answer_can_be_retried(fake_llm):
-    state, _ = run(["oi", "1", "estudante"] + ANSWERS[:-1])
+    state, _ = run(["oi", "2", "estudante"] + ANSWERS[:-1])
     fake_llm.fail = True
     state, replies = flow.handle(state, ANSWERS[-1])
     assert texts(replies) == [flow.ERROR_MSG]
@@ -283,7 +283,7 @@ def test_grounding_removes_invented_facts(fake_llm, monkeypatch):
         "education": [{"title": "Licenciatura", "org": "UEM", "dates": "2019-2024", "details": []}],
         "skills": ["Excel"], "languages": [], "extras": ["Certificado ACCA 2021"]}
     monkeypatch.setattr(llm, "_call", lambda *a, **k: copy.deepcopy(invented))
-    state, replies = run(["oi", "1", "estudante"] + ANSWERS)
+    state, replies = run(["oi", "2", "estudante"] + ANSWERS)
     cv = state["cv"]
     assert [e["org"] for e in cv["experience"]] == ["KPMG Moçambique"]
     assert cv["education"][0]["dates"] == ""          # 2024 never given
@@ -302,7 +302,7 @@ def test_gap_report_after_cv(fake_llm):
                           ("SQL", "missing", [])]]
     state, _ = build_cv(fake_llm)
     state, _ = flow.handle(state, "menu")
-    state, replies = flow.handle(state, "2")
+    state, replies = flow.handle(state, "1")
     assert state["step"] == "gap_ad"
     state, replies = flow.handle(state, AD)
     report = texts(replies)[0]
@@ -316,14 +316,14 @@ def test_gap_report_after_cv(fake_llm):
 
 def test_gap_report_falls_back_when_judge_fails(fake_llm):
     state, _ = build_cv(fake_llm)              # fake judge not configured -> raises
-    state, _ = run(["menu", "2", AD], state)
+    state, _ = run(["menu", "1", AD], state)
     state, replies = flow.handle(state, "menu")
-    state, replies = run(["2", AD], state)
+    state, replies = run(["1", "mesma"], state)
     assert "Cumpre" in texts(replies)[0]
 
 
 def test_gap_without_cv_asks_for_pasted_cv(fake_llm):
-    state, replies = run(["oi", "2"])
+    state, replies = run(["oi", "1", "já tenho CV"])      # option 1 with no CV: "Já tenho CV" button
     assert state["step"] == "gap_cv"
     state, replies = flow.handle(state, "curto")
     assert state["step"] == "gap_cv"
@@ -335,7 +335,7 @@ def test_gap_without_cv_asks_for_pasted_cv(fake_llm):
 
 def test_gap_rejects_short_ad(fake_llm):
     state, _ = build_cv(fake_llm)
-    state, replies = run(["menu", "2", "vaga"], state)
+    state, replies = run(["menu", "1", "vaga"], state)
     assert state["step"] == "gap_ad"
     assert fake_llm.count(llm.REQ_SCHEMA) == 0
 
@@ -345,14 +345,14 @@ def test_gap_rejects_short_ad(fake_llm):
 def test_cover_letter_needs_cv(fake_llm):
     state, replies = run(["oi", "3"])
     assert state["step"] == "menu"
-    assert "1" in texts(replies)[0]
+    assert "*2*" in texts(replies)[0]
 
 
 def test_cover_letter_reuses_last_ad(fake_llm):
     fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "",
                                     "course_ids": []} for r in ["a", "b", "c", "d"]]
     state, _ = build_cv(fake_llm)
-    state, _ = run(["menu", "2", AD, "3"], state)
+    state, _ = run(["menu", "1", AD, "3"], state)
     state, replies = flow.handle(state, "mesma")
     assert texts(replies)[0] == "Texto gerado."
     assert AD in fake_llm.calls[-1]["user"]
@@ -405,7 +405,7 @@ def client(tmp_path, monkeypatch):
 def test_chat_endpoint_full_flow_and_stats(fake_llm, client):
     c, db = client
     say = lambda t: c.post("/chat", json={"user": "258840000000", "text": t}).json()  # noqa: E731
-    for m in ["oi", "1", "estudante"] + ANSWERS:
+    for m in ["oi", "2", "estudante"] + ANSWERS:
         out = say(m)
     say("ok")
     out = say("2")
@@ -451,7 +451,7 @@ def test_webhook_verify_and_dedupe(fake_llm, client, monkeypatch):
     wa_post(c, payload)
     wa_post(c, payload)   # Meta retry: same id
     assert len(sent) == 1
-    assert "1 Criar CV" in sent[0][1][0]["body"]
+    assert "1 Candidatar a uma vaga" in sent[0][1][0]["body"]
 
 
 # ---------- Lena is only for students ----------
@@ -524,7 +524,7 @@ def test_review_tip_when_a_job_has_no_tasks():
 OFFER = {"role": "Data Engineer na Vodacom",
          "tasks": ["Criei pipelines de dados", "Automatizei relatórios", "Modelei bases de dados",
                    "Trabalhei com dados na cloud", "Melhorei a qualidade dos dados"]}
-WORKER = ["oi", "1", "trabalho", "Benjamim Chambule", "849902174, Maputo", "Data Engineer, Vodacom, 2019-2026"]
+WORKER = ["oi", "2", "trabalho", "Benjamim Chambule", "849902174, Maputo", "Data Engineer, Vodacom, 2019-2026"]
 
 
 def test_tasks_are_offered_after_experience_and_confirmed_ones_reach_the_draft(fake_llm):
@@ -553,7 +553,7 @@ def test_no_tasks_picked_moves_on(fake_llm):
 
 def test_no_offer_without_experience_or_when_the_ai_fails(fake_llm, monkeypatch):
     fake_llm.tasks = OFFER
-    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
     assert state["step"] == "cv_q" and "task_offer" not in state
     # One call, after the course answer, for examples only: none for "nenhuma".
     assert [c["kind"] for c in fake_llm.calls] == ["suggest_tasks"]
@@ -585,7 +585,7 @@ def test_gap_report_offers_to_improve_the_cv_and_reopens_it(fake_llm):
     fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "tip": "", "course_ids": []}
                                    for r in REQS]
     state, _ = build_cv(fake_llm)
-    state, replies = run(["ok", "1", "menu", "2", AD], state)
+    state, replies = run(["ok", "1", "menu", "1", AD], state)
     assert _buttons(replies[1])[0] == "Melhorar o CV"
     state, replies = flow.handle(state, "editar")
     assert state["step"] == "cv_review" and events(replies) == ["cv_reopened"]
@@ -597,7 +597,7 @@ def test_gap_report_offers_to_improve_the_cv_and_reopens_it(fake_llm):
 
 def test_menu_create_asks_before_replacing_an_existing_cv(fake_llm):
     state, _ = build_cv(fake_llm)
-    state, replies = run(["menu", "1"], state)
+    state, replies = run(["menu", "2"], state)
     assert state["step"] == "menu" and _buttons(replies[0]) == ["Editar este CV", "Criar um novo"]
     state, replies = flow.handle(state, "criar novo")
     assert state["step"] == "cv_profile"
@@ -609,7 +609,7 @@ def test_edit_without_a_cv_offers_to_create_one(fake_llm):
 
 
 def test_pasted_cv_report_has_no_edit_button(fake_llm):
-    state, replies = run(["oi", "2", "João Cossa. Técnico de vendas na Vodacom 2021-2023. Excel, atendimento.", AD])
+    state, replies = run(["oi", "1", "ja tenho cv", "João Cossa. Técnico de vendas na Vodacom 2021-2023. Excel, atendimento.", AD])
     assert "Melhorar o CV" not in _buttons(replies[1])
 
 

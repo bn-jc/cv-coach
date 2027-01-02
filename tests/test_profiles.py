@@ -29,7 +29,7 @@ def texts(replies):
 
 
 def test_criar_cv_asks_student_or_worker_first(fake_llm):
-    state, replies = run(["oi", "1"])
+    state, replies = run(["oi", "2"])
     assert state["step"] == "cv_profile"
     assert texts(replies) == [flow.PROFILE_QUESTION]
     assert [b["send"] for b in replies[0]["buttons"]] == ["estudante", "ja trabalho"]
@@ -42,19 +42,19 @@ def test_criar_cv_asks_student_or_worker_first(fake_llm):
     ("tenho experiência", "worker"), ("profissional", "worker"), ("2", "worker"),
 ])
 def test_profile_answers_are_understood(fake_llm, answer, profile):
-    state, replies = run(["oi", "1", answer])
+    state, replies = run(["oi", "2", answer])
     assert state["profile"] == profile and state["step"] == "cv_q"
     assert {"type": "event", "name": f"profile_{profile}"} in replies
 
 
 def test_unclear_answer_asks_again_with_buttons(fake_llm):
-    state, replies = run(["oi", "1", "Carlos Sitoe"])
+    state, replies = run(["oi", "2", "Carlos Sitoe"])
     assert state["step"] == "cv_profile"
     assert "estudante" in texts(replies)[0] and replies[0]["buttons"] == flow.PROFILE_BUTTONS
 
 
 def test_worker_gets_job_questions_first(fake_llm):
-    state, replies = run(["oi", "1", "ja trabalho"])
+    state, replies = run(["oi", "2", "ja trabalho"])
     asked = [texts(replies)[0]]
     for a in WORKER[:-1]:
         state, replies = flow.handle(state, a)
@@ -67,7 +67,7 @@ def test_worker_gets_job_questions_first(fake_llm):
 
 
 def test_worker_cv_puts_experience_first_everywhere(fake_llm):
-    state, replies = run(["oi", "1", "ja trabalho"] + WORKER)
+    state, replies = run(["oi", "2", "ja trabalho"] + WORKER)
     cv = state["cv"]
     assert cv["education_first"] is False
     preview = texts(replies)[0]
@@ -80,21 +80,21 @@ def test_worker_cv_puts_experience_first_everywhere(fake_llm):
 
 
 def test_student_cv_keeps_education_first(fake_llm):
-    state, replies = run(["oi", "1", "estudante"] + STUDENT)
+    state, replies = run(["oi", "2", "estudante"] + STUDENT)
     assert state["cv"]["education_first"] is True
     preview = texts(replies)[0]
     assert preview.index("*Formação*") < preview.index("*Experiência*")
 
 
 def test_order_survives_an_edit(fake_llm):
-    state, _ = run(["oi", "1", "ja trabalho"] + WORKER + ["mais curto"])
+    state, _ = run(["oi", "2", "ja trabalho"] + WORKER + ["mais curto"])
     assert state["cv"]["education_first"] is False
     # the edit request sends only CV content to the AI, not the order flag
     assert '"education_first"' not in fake_llm.calls[-1]["user"]
 
 
 def test_ai_writes_for_the_profile(fake_llm):
-    state, _ = run(["oi", "1", "ja trabalho"] + WORKER)
+    state, _ = run(["oi", "2", "ja trabalho"] + WORKER)
     draft = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["system"]
     assert "já trabalha" in draft and "trabalho final" not in draft
     state, _ = run(["menu", "3", "Procuramos contabilista sénior com 5 anos de experiência em Primavera e Excel."], state)

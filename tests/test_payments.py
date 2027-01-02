@@ -47,22 +47,22 @@ def test_payments_are_off_without_a_number(fake_llm, monkeypatch):
     monkeypatch.setattr(payments, "MPESA", "")
     monkeypatch.setattr(payments, "EMOLA", "")
     monkeypatch.setattr(word, "render_docx", lambda cv, layout=pdf.DEFAULT_LAYOUT: b"PK-fake")
-    _, replies = run(["oi", "1", "estudante"] + ANSWERS + ["ok", "1"])
+    _, replies = run(["oi", "2", "estudante"] + ANSWERS + ["ok", "1"])
     assert docs(replies)                                   # free, as before
 
 
 def test_cv_in_the_chat_and_job_comparison_stay_free(fake_llm, paid_mode):
-    state, replies = run(["oi", "1", "estudante"] + ANSWERS)
+    state, replies = run(["oi", "2", "estudante"] + ANSWERS)
     assert "*Ana Machava*" in texts(replies)[0]           # the CV preview
     state, replies = run(["mais curto"], state)
     assert "Revisto" in texts(replies)[0]                  # edits are free
-    state, replies = run(["menu", "2", AD], state)
+    state, replies = run(["menu", "1", AD], state)
     assert "Cumpre" in texts(replies)[0]                   # comparison is free
 
 
 @pytest.mark.parametrize("ask", [["ok"], ["menu", "word"], ["menu", "pdf"], ["menu", "3"], ["menu", "4"]])
 def test_files_letter_and_interview_ask_for_payment(fake_llm, paid_mode, ask):
-    state, _ = run(["oi", "1", "estudante"] + ANSWERS)
+    state, _ = run(["oi", "2", "estudante"] + ANSWERS)
     state, replies = run(ask, state)
     assert not docs(replies)
     body = texts(replies)[0]
@@ -72,14 +72,14 @@ def test_files_letter_and_interview_ask_for_payment(fake_llm, paid_mode, ask):
 
 
 def test_the_reference_stays_the_same(fake_llm, paid_mode):
-    state, _ = run(["oi", "1", "estudante"] + ANSWERS + ["ok"])
+    state, _ = run(["oi", "2", "estudante"] + ANSWERS + ["ok"])
     ref = state["pay_ref"]
     state, _ = run(["menu", "3"], state)
     assert state["pay_ref"] == ref
 
 
 def test_code_is_checked_and_recorded_as_pending(fake_llm, paid_mode):
-    state, _ = run(["oi", "1", "estudante"] + ANSWERS + ["ok"])
+    state, _ = run(["oi", "2", "estudante"] + ANSWERS + ["ok"])
     state, replies = flow.handle(state, "obrigada")
     assert "não parece um código" in texts(replies)[0] and state["step"] == "pay_code"
     state, replies = flow.handle(state, " 9c24 abcdef ")
@@ -118,7 +118,7 @@ def say(c, t):
 
 
 def pay(c):
-    for m in ["oi", "1", "estudante"] + ANSWERS + ["ok"]:
+    for m in ["oi", "2", "estudante"] + ANSWERS + ["ok"]:
         replies = say(c, m)
     ref = next(w for w in replies[0]["body"].split() if w.strip("*").startswith("LENA-")).strip("*.,")
     say(c, "9C24ABCDEF")

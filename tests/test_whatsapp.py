@@ -126,9 +126,9 @@ def hook(client, monkeypatch):
 def test_a_tap_runs_like_typing_its_command(hook):
     post, handled, texts = hook
     post({"type": "interactive", "interactive": {"type": "list_reply",
-                                                 "list_reply": {"id": "1", "title": "Criar CV"}}})
+                                                 "list_reply": {"id": "2", "title": "Criar CV sem vaga"}}})
     post({"type": "sticker", "sticker": {"id": "9"}})
-    assert handled == [("2588", "1")]
+    assert handled == [("2588", "2")]
     assert texts == [("2588", "Por agora só leio mensagens de texto.")]
 
 
@@ -156,7 +156,7 @@ def test_daily_limit(hook, monkeypatch):
 def test_the_website_does_not_get_the_whatsapp_label(client):
     c, _ = client
     c.post("/api/message", json={"text": "oi"})
-    r = c.post("/api/message", json={"text": "1"}).json()
+    r = c.post("/api/message", json={"text": "2"}).json()
     buttons = r["replies"][-1]["buttons"]
     assert buttons[0] == {"label": "Estudante / recém-formado", "send": "estudante"}
 
@@ -172,7 +172,7 @@ def test_whole_path_hello_to_profile_buttons(client, graph, monkeypatch):
             dict({"from": "25884", "id": f"wamid.p{i}"}, **message)]}}]}]})
     send(1, {"type": "text", "text": {"body": "oi"}})
     send(2, {"type": "interactive", "interactive": {"type": "list_reply",
-                                                    "list_reply": {"id": "1", "title": "Criar CV"}}})
+                                                    "list_reply": {"id": "2", "title": "Criar CV sem vaga"}}})
     kinds = [(call[1]["type"], call[1].get("interactive", {}).get("type")) for call in graph]
     assert kinds == [("interactive", "list"), ("interactive", "button")]
     assert graph[1][1]["interactive"]["body"]["text"] == flow.PROFILE_QUESTION

@@ -170,7 +170,7 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
     # --- create a CV ---
     menu = chat.say("oi", "greeting")
     rep.ok(any(x.get("buttons") for x in menu), "menu has buttons")
-    chat.say("1", "start CV")
+    chat.say("2", "start CV (no vacancy)")
     chat.say("estudante", "profile: student")
     # The fixed questions ("3/6 ...") or, with payments off, the AI interview:
     # answer whatever Lena asks from ANSWERS, skip follow-ups that would need
@@ -249,7 +249,7 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
 
     # --- compare with a job ---
     chat.say("menu", "back to menu")
-    chat.say("2", "start comparison")
+    chat.say("1", "start comparison")
     report = text_of(chat.say(JOB_AD, "gap report"))
     rep.ok(re.search(r"Cumpre \d+ de \d+", report) is not None, "report counts requirements")
     urls = set(re.findall(r"https?://\S+", report))

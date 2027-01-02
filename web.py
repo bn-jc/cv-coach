@@ -235,12 +235,9 @@ def landing(request: Request):
         "uma referência; depois de pagar, envia o código do SMS no chat e nós confirmamos."
         if payments.enabled() else "Durante o piloto não paga nada.")
     pay_faq += f" Dúvidas: {legal.contact_html()}."
-    if flow.AI_INTERVIEW_WHEN_FREE and not payments.enabled():   # the AI interview: no fixed count
-        hero, end, title_q = ("Converse com a Lena. Leve um CV pronto para a vaga.",
-                              "Comece agora: a primeira pergunta é o seu nome.", "o seu CV em conversa")
-    else:
-        hero, end, title_q = ("Responda a 6 perguntas. Leve um CV pronto para a vaga.",
-                              "São 6 perguntas. Comece agora.", "o seu CV em 6 perguntas")
+    # Vacancy first: the questions come from the ad, so there is no fixed count to promise.
+    hero, end, title_q = ("Tem uma vaga em vista? Leve um CV feito para ela.",
+                          "Tem o anúncio? Cole-o e comece.", "o seu CV feito para a vaga")
     hero = hero.replace("a Lena", f"{brand.ARTICLE} {brand.AGENT}")
     page = (_fill(_LANDING.replace("__FOOTER__", legal.footer_html())
                   .replace("__HERO__", html.escape(hero)).replace("__END__", html.escape(end))
