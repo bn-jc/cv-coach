@@ -751,3 +751,44 @@ def test_choices_helper():
     c = flow.choices(["Excel", "Word", "Excel", " "])
     assert [p["send"] for p in c["pick"]] == ["Excel", "Word"] and c["pick_join"] == ", "
     assert flow.choices([]) == {}
+
+
+def _at_review(fake_llm):
+    from conftest import FAKE_CV
+    state = {"step": "cv_review", "cv": dict(FAKE_CV, skills=["Excel"], languages=["Português"]),
+             "answers": {}, "profile": "student"}
+    return state
+
+
+def test_add_skills_from_the_finished_cv_without_the_ai(fake_llm):
+    state = _at_review(fake_llm)
+    calls = len(fake_llm.calls)
+    state, replies = run(["adicionar competencias"], state)
+    assert state["step"] == "cv_add" and "Excel" not in [p["label"] for p in replies[0]["pick"]]
+    state, replies = run(["Word, Trabalho em equipa, excel"], state)
+    assert state["cv"]["skills"] == ["Excel", "Word", "Trabalho em equipa"]
+    assert state["step"] == "cv_review" and "Acrescentado: Word, Trabalho em equipa" in texts(replies)[1]
+    assert len(fake_llm.calls) == calls                           # no AI for a plain list
+
+
+def test_add_education_goes_through_the_ai_as_said(fake_llm):
+    state = _at_review(fake_llm)
+    state, _ = run(["adicionar formacao"], state)
+    state, _ = run(["Curso de Excel, INEFP, 2024"], state)
+    assert state["step"] == "cv_review"
+    assert "Curso de Excel, INEFP, 2024" in state["edits"][-1]
+
+
+def test_add_other_offers_the_kinds_and_a_language_is_added(fake_llm):
+    state = _at_review(fake_llm)
+    state, replies = run(["adicionar outro"], state)
+    assert [b["label"] for b in replies[0]["buttons"]] == ["Experiência", "Língua", "Certificado", "Actividade", "Cancelar"]
+    state, _ = run(["adicionar linguas"], state)
+    state, _ = run(["Inglês (intermédio)"], state)
+    assert state["cv"]["languages"] == ["Português", "Inglês (intermédio)"]
+
+
+def test_cancel_an_addition(fake_llm):
+    state = _at_review(fake_llm)
+    state, _ = run(["adicionar formacao", "nao acrescentar"], state)
+    assert state["step"] == "cv_review" and "add_kind" not in state

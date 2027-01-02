@@ -195,7 +195,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "iv_pick", "pay_code"}
+FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "iv_pick", "cv_add", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -229,10 +229,11 @@ def _review_buttons(state):
     else:
         base = list(REVIEW_BUTTONS)
     top = next((s.split(":")[0].split("(")[0].strip() for s in (state.get("cv") or {}).get("skills", []) if s), "")
-    more = ([btn(f"Destacar {top}", f"destacar {top}")] if top and len(top) <= 30 else []) + [btn("Mudar modelo", "modelo")]
+    more = ADD_BUTTONS + ([btn(f"Destacar {top}", f"destacar {top}")] if top and len(top) <= 30 else [])
     if state.get("for_job") and state.get("job_ad"):
         more.append(btn("Ver o que falta", "comparar"))
     return base + more
+
 
 
 FOR_JOB_TIP = " Para ver o que ainda falta para a vaga, escreva *comparar*."
@@ -1103,6 +1104,8 @@ def _handle(state, message):
             return _interview_answer(state, msg)
         if step == "iv_pick":
             return _interview_pick(state, msg)
+        if step == "cv_add":
+            return _add_answer(state, msg)
     except llm.LLMError:
         return original, [text(ERROR_MSG, [B_MENU], retry=True), event("llm_error")]
     return _go_menu(state)
@@ -1779,9 +1782,93 @@ def _edit_cv(state):
                    event("cv_reopened")]
 
 
+# ---------- Adding to a finished CV ----------
+
+ADD_BUTTONS = [btn("+ Competências", "adicionar competencias"), btn("+ Formação", "adicionar formacao"),
+               btn("+ Outro", "adicionar outro")]
+ADD_CMDS = {"adicionar competencias": "competencias", "adicionar competencia": "competencias",
+            "acrescentar competencias": "competencias", "adicionar formacao": "formacao",
+            "acrescentar formacao": "formacao", "adicionar outro": "outro", "acrescentar outro": "outro"}
+B_CANCEL_ADD = btn("Cancelar", "nao acrescentar")   # "cancelar" alone goes to the menu
+ADD_OTHER = {   # kind: (button, question, choices, CV section for the AI)
+    "experiencia": ("Experiência", "Que experiência quer acrescentar? Função, empresa ou lugar, datas e o que fazia.\n"
+                    "Ex.: Vendedora, loja Vodacom Maputo, 2023, atendia clientes e vendia recargas",
+                    ["Estágio", "Voluntariado", "Part-time", "Até hoje", "Menos de 1 ano", "1 a 2 anos"], "Experiência"),
+    "linguas": ("Língua", "Que línguas fala, e a que nível?",
+                ["Português (nativo)", "Inglês (básico)", "Inglês (intermédio)", "Inglês (fluente)", "Francês (básico)",
+                 "Changana (nativo)", "Emakhuwa (nativo)", "Sena (nativo)", "Ronga (nativo)"], None),
+    "certificado": ("Certificado", "Que certificado ou curso curto quer acrescentar? Nome, onde e ano.\n"
+                    "Ex.: Curso de Excel, INEFP, 2024", templates.CERTS, "Formação (certificados e cursos)"),
+    "actividade": ("Actividade", "Que actividade quer acrescentar? Ex.: Associação de estudantes, futebol, igreja",
+                   ["Voluntariado", "Associação de estudantes", "Desporto", "Igreja", "Música", "Clube de debate"], "Outros"),
+}
+
+
+def _add_start(state, kind):
+    """'+ Competências', '+ Formação', '+ Outro' on the finished CV."""
+    state.update(step="cv_add", add_kind=kind)
+    cv = state.get("cv") or {}
+    if kind == "competencias":
+        have = {norm(s.split(":")[0].split("(")[0]) for s in cv.get("skills", [])}
+        from_job = [r["text"] for r in _req_items(state.get("job_reqs") or [], limit=99)]
+        opts = [o for o in from_job + list(state.get("job_extra") or []) + SKILL_CHOICES[_profile(state)]
+                if norm(o) not in have and not any(norm(o) in h or h in norm(o) for h in have if len(h) > 3)]
+        return state, [tappable("Que competências quer acrescentar? Só as que tem mesmo.", opts,
+                                buttons=[B_CANCEL_ADD])]
+    if kind == "formacao":
+        return state, [tappable("Que formação quer acrescentar? Curso, escola ou universidade e ano.\n"
+                                "Ex.: Licenciatura em Contabilidade, UEM, 2024", EDU_CHOICES, buttons=[B_CANCEL_ADD])]
+    if kind == "outro":
+        return state, [text("O que quer acrescentar?", [btn(v[0], f"adicionar {k}") for k, v in ADD_OTHER.items()]
+                            + [B_CANCEL_ADD])]
+    label, question, opts, _ = ADD_OTHER[kind]
+    return state, [tappable(question, opts, buttons=[B_CANCEL_ADD])]
+
+
+def _split_items(msg):
+    return [p.strip(" .") for p in re.split(r"[,;\n]| e (?=[A-ZÁÉÍÓÚ])", msg) if len(p.strip(" .")) >= 2]
+
+
+def _add_answer(state, msg):
+    kind = state.get("add_kind")
+    n = norm(msg)
+    if n.startswith("adicionar ") and n[len("adicionar "):] in ADD_OTHER:
+        return _add_start(state, n[len("adicionar "):])
+    if n in ("nao acrescentar", "nada") or msg in SKIP or kind not in ("competencias", "formacao", *ADD_OTHER):
+        state.pop("add_kind", None)
+        state["step"] = "cv_review"
+        return state, [text(_review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state))]
+    if len(n) < 2 or answers.gibberish(msg):
+        return _add_start(state, kind)
+    cv = state["cv"]
+    if kind in ("competencias", "linguas"):          # plain lists: added as said, no AI
+        key = "skills" if kind == "competencias" else "languages"
+        have = {norm(x) for x in cv.get(key, [])}
+        new = [x[:60] for x in _split_items(msg) if norm(x) not in have]
+        cv[key] = list(cv.get(key, [])) + new
+        what = ", ".join(new) or "nada de novo"
+    else:
+        section = "Formação" if kind == "formacao" else ADD_OTHER[kind][3]
+        instruction = f"Acrescenta à secção {section}, sem mudar o resto: {msg[:MAX_EDIT_CHARS]}"
+        edits = state.get("edits", [])
+        state["cv"] = _with_order(_keep_honest(llm.revise_cv(cv, instruction, state.get("answers", {}),
+                                                             earlier_edits=edits, profile=_profile(state)),
+                                               state, also_said=msg), state)
+        state["edits"] = edits + [instruction]
+        what = msg[:60]
+    state.pop("add_kind", None)
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(state["cv"]), fold=True),
+                   text(f"Acrescentado: {what}. Quer acrescentar mais alguma coisa? "
+                        + _review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state)),
+                   event("cv_added")]
+
+
 def _cv_review(state, msg):
     if msg in OK:
         return _request_cv(state)
+    if norm(msg) in ADD_CMDS:
+        return _add_start(state, ADD_CMDS[norm(msg)])
     if state.get("job_ad") and msg in GAP_NOW:
         return _gap_report(state, state["job_ad"], state.get("job_reqs"), state.get("job_title", ""))
     if norm(msg) in {"1", "2", "3", "4"}:
