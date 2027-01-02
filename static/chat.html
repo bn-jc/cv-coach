@@ -35,16 +35,13 @@
         <p>__SUBTITLE__</p>
       </div>
     </div>
-    <div class="top-actions">
-      <button type="button" class="ghost icon-btn" id="opts-btn" aria-label="Opções" aria-haspopup="menu"
-              aria-expanded="false" aria-controls="opts">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
-      </button>
-      <button type="button" class="ghost" id="menu-btn">Menu</button>
-    </div>
-    <div id="opts" class="opts" role="menu" aria-label="Opções" hidden>
+    <button type="button" class="ghost" id="opts-btn" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="opts">Menu</button>
+    <div id="opts" class="opts" role="menu" aria-label="Menu" hidden>
+      <button type="button" role="menuitem" data-act="menu">
+        Menu principal<small>Vaga, CV, carta, entrevista</small></button>
       <button type="button" role="menuitem" data-act="download" hidden>
-        Descarregar o meu CV<small>Word ou PDF</small></button>
+        Descarregar o meu CV<small>Em Word; o PDF a seguir</small></button>
       <button type="button" role="menuitem" data-act="clear">
         Limpar conversa<small>Só o ecrã: nada se apaga</small></button>
       <button type="button" role="menuitem" data-act="restart">

@@ -333,7 +333,7 @@ def message(body: MessageIn, request: Request, response: Response):
         elif r["type"] == "preview":
             out.append({k: r[k] for k in ("type", "name", "contact", "job", "sections")})
         elif r["type"] == "status":
-            out.append({"type": "status", "has_cv": r["has_cv"]})
+            out.append({"type": "status", "has_cv": r["has_cv"], "busy": r["busy"]})
         elif r["type"] == "document":
             token = store_pdf(sid, r["filename"], r["bytes"])
             out.append({"type": "document", "filename": r["filename"],
@@ -343,6 +343,17 @@ def message(body: MessageIn, request: Request, response: Response):
         forget_pdfs(sid)
         _set_cookie(response, new_session_id())
     return {"replies": out}
+
+
+@router.get("/api/status")
+def chat_status(request: Request):
+    """On page load: is there a CV to download, is something half done? Reads
+    only; a visitor without a session gets the empty answer."""
+    sid = read_session(request)
+    if not sid:
+        return {"has_cv": False, "busy": False}
+    import app  # late import: app imports this module
+    return app.status(f"web:{sid}")
 
 
 @router.get("/api/pdf/{token}")

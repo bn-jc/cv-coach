@@ -220,7 +220,19 @@ def test_the_website_gets_a_live_preview_whatsapp_does_not(app_db, monkeypatch):
 def test_the_website_is_told_whether_there_is_a_cv(app_db):
     c = client(app_db[0])
     status = [r for r in say(c, "oi") if r["type"] == "status"]
-    assert status == [{"type": "status", "has_cv": False}]          # no "Descarregar o meu CV" yet
+    assert status == [{"type": "status", "has_cv": False, "busy": False}]   # no "Descarregar o meu CV" yet
+    status = [r for r in say(c, "2") if r["type"] == "status"]
+    assert status[0]["busy"] is True                                 # Recomeçar would lose something: ask
+
+
+def test_the_page_asks_for_the_status_on_load(app_db):
+    c = client(app_db[0])
+    assert c.get("/api/status").json() == {"has_cv": False, "busy": False}   # no session yet
+    for m in ["2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM", "nenhuma", "Excel", "nenhum"]:
+        say(c, m)
+    assert c.get("/api/status").json() == {"has_cv": True, "busy": False}    # a return visit: Descarregar shown
+    c2 = client(app_db[0])                                                   # someone else
+    assert c2.get("/api/status").json() == {"has_cv": False, "busy": False}
 
 
 def test_the_panel_commands_work_in_the_middle_of_a_question(app_db):

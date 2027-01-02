@@ -37,7 +37,8 @@ MENU = (
     "3 Carta de apresentação\n"
     "4 Simular entrevista\n"
     "5 Refinar CV\n"
-    "Escreva *menu* para voltar aqui. Para apagar tudo: *apagar os meus dados*."
+    "Escreva *menu* para voltar aqui, *recomeçar* para começar de novo, *pdf* para receber o seu CV, "
+    "ou *apagar os meus dados* para apagar tudo."
 )
 # The web page already says hello (static/chat.js), so its menu does not repeat it.
 MENU_WEB = "O que quer fazer?"
@@ -799,6 +800,17 @@ def _menu_reply(body=MENU, web_body=MENU_WEB):
 def _go_menu(state):
     state["step"] = "menu"
     return state, [_menu_reply()]
+
+
+# Steps where nothing is half done: "recomeçar" needs no warning there.
+RESTING_STEPS = {None, "menu", "cv_review", "cv_layout"}
+
+
+def status(state):
+    """For the website's Menu panel: is there a CV to download, and is
+    something half done (so Recomeçar asks first)?"""
+    state = state or {}
+    return {"has_cv": bool(state.get("cv")), "busy": state.get("step") not in RESTING_STEPS}
 
 
 def _restart(state):

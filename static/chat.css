@@ -15,6 +15,8 @@
      buttons are pills. The 4px corner is the bubble's tail. */
   --r-sm: 10px; --r-md: 16px; --r-lg: 24px; --r-pill: 999px; --r-tail: 4px;
   --ring: rgb(31 143 107 / .25);
+  --danger: #b3261e;
+  --link: #0f6b4f;
   --m-in: 140ms; --m-out: 200ms; --m-press: 90ms; --m-ease: cubic-bezier(.2, .8, .2, 1);
 }
 @media (prefers-color-scheme: dark) {
@@ -32,13 +34,15 @@
     --focus: #4cc79c;
     --shadow: none;
     --ring: rgb(76 199 156 / .3);
+    --danger: #f2b8b5;
+    --link: #6fd3ad;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0e1412; --surface: #151d1a; --text: #e6eeea; --muted: #9aaba3;
   --brand: #2fa37c; --brand-ink: #06110c; --bot: #1b2622; --me: #1d4a3a;
   --border: #26332e; --chip: #1e2a26; --focus: #4cc79c; --shadow: none;
-  --ring: rgb(76 199 156 / .3);
+  --ring: rgb(76 199 156 / .3); --danger: #f2b8b5; --link: #6fd3ad;
 }
 
 * { box-sizing: border-box; }
@@ -60,8 +64,7 @@ body {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 16px; border-bottom: 1px solid var(--border);
 }
-.top-actions { display: flex; gap: 8px; flex-shrink: 0; }
-.icon-btn { display: grid; place-items: center; width: 44px; padding: 0; }
+#opts-btn { flex-shrink: 0; }
 /* Opções: a small panel under the header (clean chat, start again, files, delete) */
 .opts {
   position: absolute; top: calc(100% - 4px); right: 12px; z-index: 20;
@@ -78,8 +81,8 @@ body {
 .opts > button[hidden] { display: none; }
 .opts > button small { font-weight: 400; font-size: 13px; color: var(--muted); }
 .opts > button:hover, .opts > button:focus-visible { background: var(--chip); }
-.opts > button.danger { color: #b3261e; }
-:root[data-theme="dark"] .opts > button.danger { color: #f2b8b5; }
+.opts > button.danger { color: var(--danger); }
+.privacy a { color: var(--link); }
 .opts-confirm { padding: 8px 12px; border-top: 1px solid var(--border); margin-top: 4px; }
 .opts-confirm p { margin: 0 0 8px; font-size: 14px; }
 .opts-confirm div { display: flex; gap: 8px; }

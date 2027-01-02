@@ -125,8 +125,17 @@ def process(user_id, message, channel="whatsapp"):
             if shown:
                 replies = replies + [shown]
         if channel == "web":     # the Opções panel offers "Descarregar o meu CV" only when there is one
-            replies = replies + [{"type": "status", "has_cv": bool(state and state.get("cv"))}]
+            replies = replies + [{"type": "status", **flow.status(state)}]
         return [r for r in replies if r["type"] not in ("event", "payment")], state is None
+    finally:
+        conn.close()
+
+
+def status(user_id):
+    """What the website's Menu panel needs, read-only: flow.status() of the saved state."""
+    conn = db.connect()
+    try:
+        return flow.status(db.load_state(conn, db.user_key(user_id)))
     finally:
         conn.close()
 
