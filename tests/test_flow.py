@@ -483,3 +483,37 @@ def test_education_comes_before_experience():
     assert text.index("*Formação*") < text.index("*Experiência*")
     html = pdf.render_html(FAKE_CV)
     assert html.index(">Formação<") < html.index(">Experiência<")
+
+
+# ---------- CV clean-up found in a live test (Data Engineer, Vodacom) ----------
+
+def test_filler_bullets_that_repeat_the_job_are_dropped():
+    cv = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "dates": "2019 - 2026",
+                          "details": ["Desempenho da função de Data Engineer na Vodacom.",
+                                      "Exercício das funções de Data Engineer na Vodacom.",
+                                      "Criação de pipelines de dados em AWS Glue."]}]}
+    assert llm.drop_filler(cv)["experience"][0]["details"] == ["Criação de pipelines de dados em AWS Glue."]
+
+
+def test_course_ending_this_year_or_later_is_marked_expected():
+    cv = {"education": [{"dates": "2027"}, {"dates": "2026"}, {"dates": "2015 - 2019"}]}
+    dates = [e["dates"] for e in llm.mark_expected(cv, this_year=2027)["education"]]
+    assert dates == ["Conclusão prevista: 2027", "2026", "2015 - 2019"]
+
+
+@pytest.mark.parametrize("contact,expected", [
+    ("849902174, a@b.mz, Maputo", "84 990 2174, a@b.mz, Maputo"),
+    ("Tel: +258849902174", "Tel: +258 84 990 2174"),
+    ("84 123 4567 | Beira", "84 123 4567 | Beira"),
+    ("NUIT 123849902174", "NUIT 123849902174"),
+])
+def test_mozambican_mobiles_are_grouped(contact, expected):
+    assert llm.format_phones({"contact": contact})["contact"] == expected
+
+
+def test_review_tip_when_a_job_has_no_tasks():
+    bare = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "details": []}]}
+    assert flow._review_prompt(bare).startswith("Dica: o CV fica mais forte com o que fez como Data Engineer")
+    full = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "details": ["Pipelines"]}]}
+    assert flow._review_prompt(full) == flow.REVIEW_PROMPT
+    assert flow._review_prompt({"experience": []}) == flow.REVIEW_PROMPT

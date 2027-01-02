@@ -143,6 +143,16 @@ LAYOUT_NAMES = {k: Vocab(k, v["name"]) for k, v in pdf.LAYOUTS.items()}
 
 REVIEW_PROMPT = ("Responda *está bom* para receber o CV em Word (editável), ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
+DETAILS_TIP = ("Dica: o CV fica mais forte com o que fez como {title}: tarefas, projectos, "
+               "resultados. Escreva, por exemplo: *acrescenta: criei relatórios semanais em Excel*.")
+
+
+def _review_prompt(cv):
+    """The review question, with a tip when a job has no tasks yet."""
+    bare = next((e for e in cv.get("experience", []) if e.get("title") and not e.get("details")), None)
+    if bare is None:
+        return REVIEW_PROMPT
+    return DETAILS_TIP.format(title=bare["title"]) + "\n\n" + REVIEW_PROMPT
 
 
 # ---------- reply helpers ----------
@@ -376,7 +386,7 @@ def _cv_answer(state, msg):
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(cv), fold=True), text(REVIEW_PROMPT, REVIEW_BUTTONS),
+    return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv), REVIEW_BUTTONS),
                    event("cv_completed")]
 
 
@@ -394,8 +404,8 @@ def _cv_review(state, msg):
                                             earlier_edits=edits, profile=_profile(state)), state)
     state["edits"] = edits + [instruction]
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(state["cv"]), fold=True), text(REVIEW_PROMPT, REVIEW_BUTTONS),
-                   event("cv_edited")]
+    return state, [text(cv_to_text(state["cv"]), fold=True),
+                   text(_review_prompt(state["cv"]), REVIEW_BUTTONS), event("cv_edited")]
 
 
 def _ask_layout(state):

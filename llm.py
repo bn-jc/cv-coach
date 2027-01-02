@@ -210,6 +210,49 @@ def ground_cv(cv, source):
     return cv
 
 
+# Words that say nothing about what the person did ("Desempenho da função de
+# Data Engineer na Vodacom" only repeats the job title and employer).
+_FILLER = set("""
+a o as os um uma de do da dos das em no na nos nas e com para por como ao
+desempenho desempenhar desempenhei exercicio exercer exerci exercendo funcao funcoes
+cargo responsavel responsabilidades trabalho trabalhei trabalhar atuacao actuacao atuar
+actuar empresa posicao papel servico servicos actividades atividades
+""".split())
+
+
+def drop_filler(cv):
+    """Remove experience bullets that only restate the job title or employer."""
+    for e in cv.get("experience", []):
+        own = set(normalize(f"{e.get('title', '')} {e.get('org', '')}").split())
+        e["details"] = [d for d in e.get("details", [])
+                        if set(normalize(d).split()) - _FILLER - own]
+    return cv
+
+
+def mark_expected(cv, this_year=None):
+    """A course that ends this year or later is still under way: '2027'
+    becomes 'Conclusão prevista: 2027' instead of looking finished."""
+    this_year = this_year or time.localtime().tm_year
+    for e in cv.get("education", []):
+        year = (e.get("dates") or "").strip()
+        if re.fullmatch(r"\d{4}", year) and int(year) >= this_year:
+            e["dates"] = f"Conclusão prevista: {year}"
+    return cv
+
+
+def format_phones(cv):
+    """Group Mozambican mobile numbers so they read easily: 849902174 ->
+    84 990 2174 (same digits, only spaces added; +258 kept)."""
+    cv["contact"] = re.sub(r"(?<![\d+])(\+?258\s?)?(8[2-7])(\d{3})(\d{4})(?!\d)",
+                           lambda m: f"{'+258 ' if m[1] else ''}{m[2]} {m[3]} {m[4]}",
+                           cv.get("contact", ""))
+    return cv
+
+
+def _clean_cv(cv, facts):
+    return format_phones(mark_expected(drop_filler(ground_cv(cv, facts))))
+
+
 def _facts(answers):
     return "\n".join(f"{k}: {v}" for k, v in answers.items())
 
@@ -241,6 +284,11 @@ def _profile(p):
     return p if p in PROFILE_CV else "student"
 
 
+DETAILS_RULE = ("Em 'details' da experiência, escreve só tarefas, projectos ou resultados dados "
+                "pelo utilizador. Nunca escrevas uma frase que só repete o cargo ou a empresa "
+                "(ex.: 'Desempenho da função de Contabilista na Mcel'); sem factos, deixa 'details' vazio. ")
+
+
 def draft_cv(answers, profile="student"):
     """answers: dict of question key -> user's text. Returns a CV dict."""
     facts = _facts(answers)
@@ -249,9 +297,9 @@ def draft_cv(answers, profile="student"):
         "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
         + PROFILE_CV[_profile(profile)] +
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
-        "Se o utilizador não tem experiência, 'experience' fica vazio."
+        "Se o utilizador não tem experiência, 'experience' fica vazio. " + DETAILS_RULE
     )
-    return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
+    return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
@@ -264,11 +312,11 @@ def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
         " Revê o CV segundo o pedido do utilizador. Mantém os factos; "
         "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
         "que não estejam nos dados originais. Se o pedido trouxer factos novos "
-        "escritos pelo utilizador, podes usá-los. " + PROFILE_CV[_profile(profile)]
+        "escritos pelo utilizador, podes usá-los. " + PROFILE_CV[_profile(profile)] + DETAILS_RULE
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
-    return ground_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
+    return _clean_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
 
 
 # ---------- Job ad ----------
@@ -343,8 +391,10 @@ def judge_requirements(requirements, cv_text, catalogue):
     reqs = "\n".join(f"{i + 1}. {r}" for i, r in enumerate(requirements))
     system = BASE_RULES + (
         " Compara cada requisito da vaga com o CV. "
-        "matched = o CV mostra claramente o requisito (aceita sinónimos, equivalentes em inglês "
-        "e formação superior à pedida). "
+        "matched = o CV mostra claramente o requisito (aceita sinónimos, equivalentes em inglês, "
+        "formação superior à pedida e competências claramente superiores: um programador ou "
+        "engenheiro de dados cumpre 'informática' e 'internet'; uma ferramenta concreta como "
+        "Office só conta se aparecer ou for evidente). "
         "partial = o CV mostra algo relacionado mas mais fraco (nível, anos ou área diferente). "
         "Para comunicação, negociação, vendas ou organização, conta como partial uma experiência "
         "que as use (atendimento, vendas, apresentações, liderança de grupo, voluntariado). "
