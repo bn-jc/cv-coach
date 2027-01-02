@@ -276,6 +276,22 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Importance and compatibility**: each requirement in the tick list is
+  labelled *essencial* (importance 5), *importante* (3–4), *útil* (1–2) or
+  *vantagem* (from the ad reading's `importance`; a tag on the website chip).
+  After the ticks and other skills: "Compatibilidade com a vaga: 47%, pelo que
+  marcou", plus the essential requirements they lack. `gap.score` weighs each
+  skill requirement by importance (advantages at half; partly met = half),
+  and *comparar* shows the same score from the written CV, essentials first.
+- **Tap, don't type**: most questions offer options to tap, several at once,
+  then *Confirmar*; anything typed in the box goes along ("Excel, CRM, Canva").
+  Contact: cities. Education, experience, skills, languages: common answers
+  by profile. Vacancy: the ad's other skills plus skills typical of the job
+  (`extra_skills` in the ad reading). AI interview: the AI gives 3–8 tap
+  answers per question (`options`; never facts it wasn't told). Tasks to
+  confirm are taps too; the review adds *Destacar <top skill>* and *Mudar
+  modelo*. Only name, phone and email must be typed. (The WhatsApp wording is
+  no longer kept in step: the website comes first for now.)
 - **Menu panel** (the *Menu* button in the header; keyboard: arrows,
   Home/End, Escape; Tab out closes it):
   - *Menu principal*: the main menu, as before.

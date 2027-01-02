@@ -12,6 +12,7 @@ import hmac
 import html
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -153,6 +154,33 @@ _PAGE = (STATIC / "chat.html").read_text(encoding="utf-8")
 _LANDING = (STATIC / "landing.html").read_text(encoding="utf-8")
 
 
+_ASSET = re.compile(r'((?:href|src)="/static/)([\w.-]+\.(?:css|js))"')
+
+
+def _content_version(name):
+    """A short hash of the file: it changes only when the file does."""
+    try:
+        return hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:10]
+    except OSError:
+        return ""
+
+
+_VERSIONS = {}
+
+
+def versioned(page):
+    """/static/chat.js -> /static/chat.js?v=<hash>. Cloudflare keeps static
+    files for hours; a new version is a new address, so a deploy shows at
+    once, and an unchanged file stays cached."""
+    def add(m):
+        name = m[2]
+        if name not in _VERSIONS:
+            _VERSIONS[name] = _content_version(name)
+        v = _VERSIONS[name]
+        return f'{m[1]}{name}?v={v}"' if v else m[0]
+    return _ASSET.sub(add, page)
+
+
 def _fill(page, request):
     """Placeholders shared by the landing page and the chat."""
     # Link previews (WhatsApp, Facebook) need absolute URLs. Behind Coolify's
@@ -161,7 +189,7 @@ def _fill(page, request):
     import app  # late import: app imports this module
     days = app.RETENTION_DAYS
     note = f" e apagamo-lo após {days} dias sem uso" if days > 0 else ""
-    return (page.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note)
+    return (versioned(page).replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note)
             .replace("__BRAND__", html.escape(brand.NAME))
             .replace("__AGENT__", html.escape(brand.AGENT))
             .replace("__ARTICLE_CAP__", brand.ARTICLE.upper())
@@ -284,7 +312,7 @@ _PANEL = (STATIC / "painel.html").read_text(encoding="utf-8")
 def panel():
     """Usage dashboard. The page itself holds no data: its script asks for the
     STATS_TOKEN and reads /stats with it."""
-    page = (_PANEL.replace("__BRAND__", html.escape(brand.NAME))
+    page = (versioned(_PANEL).replace("__BRAND__", html.escape(brand.NAME))
             .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
@@ -327,8 +355,12 @@ def message(body: MessageIn, request: Request, response: Response):
                 item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in shown]
             if r.get("pick_extra"):  # what's typed in the box goes along with Confirmar
                 item["pick_extra"] = True
+            if r.get("pick_single"):  # one choice only (a city)
+                item["pick_single"] = True
+            if r.get("pick_join"):   # ", " for words ("Excel, Word"); numbers default to " "
+                item["pick_join"] = r["pick_join"]
             if r.get("pick"):      # tick several, then Confirmar (WhatsApp types the numbers)
-                item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group", "on") if k in b} for b in r["pick"]]
+                item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group", "on", "tag") if k in b} for b in r["pick"]]
             out.append(item)
         elif r["type"] == "preview":
             out.append({k: r[k] for k in ("type", "name", "contact", "job", "sections")})

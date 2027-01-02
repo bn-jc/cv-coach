@@ -7,6 +7,7 @@ import json
 import pytest
 
 import flow
+import gap
 import llm
 from conftest import FAKE_CV
 from test_flow import AD
@@ -102,15 +103,16 @@ def test_the_tick_list_has_only_the_most_important_requirements_grouped(fake_llm
     state, replies = run(["oi", "1", AD])
     assert state["step"] == "vaga_pick"
     msg = replies[0]
-    assert msg["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga:\n")
+    assert msg["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga (*essencial* é o centro da função):\n")
     # a heading only where a group has two or more: a small phone isn't filled with headings
-    assert ("1 Licenciatura em Contabilidade\n2 Experiência em contabilidade (2 anos)\n"
-            "*Informática*\n3 Excel (avançado)\n4 Primavera\n5 Inglês (fluente) · vantagem") in msg["body"]
+    assert ("1 Licenciatura em Contabilidade · essencial\n2 Experiência em contabilidade (2 anos) · importante\n"
+            "*Informática*\n3 Excel (avançado) · essencial\n4 Primavera · importante\n5 Inglês (fluente) · vantagem"
+            ) in msg["body"]
     for minor in ("Carta de condução", "Pontualidade", "Residir"):     # low importance, or a condition
         assert minor not in msg["body"]
     assert msg["body"].endswith("Responda com os números do que tem mesmo (ex.: *1 3*), ou *nenhuma*. "
                                 "Só o que é verdade entra no CV; as suas outras competências vêm a seguir.")
-    assert msg["web_body"] == ("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo e depois em *Confirmar*. "
+    assert msg["web_body"] == ("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga (*essencial* é o centro da função). Toque no que tem mesmo e depois em *Confirmar*. "
                                "Só o que é verdade entra no CV; as suas outras competências vêm a seguir.")
     # website: toggles, the two Informática ones under their heading, then Confirmar
     assert [(p["send"], p.get("group")) for p in msg["pick"]] == [
@@ -123,7 +125,7 @@ def test_one_group_needs_no_headings(fake_llm, monkeypatch):
         "is_job_ad": True, "job_title": "Analista", "requirements": [
             req("Excel", 5, "Informática", LEVELS), req("SQL", 4, "Informática", LEVELS)]})
     state, replies = run(["oi", "1", AD])
-    assert "*Informática*" not in replies[0]["body"] and "1 Excel\n2 SQL" in replies[0]["body"]
+    assert "*Informática*" not in replies[0]["body"] and "1 Excel · essencial\n2 SQL · importante" in replies[0]["body"]
     assert "group" not in replies[0]["pick"][0]
 
 
@@ -269,7 +271,7 @@ def test_the_draft_is_aimed_at_the_vacancy_and_offers_the_comparison(fake_llm, a
     assert "NÃO tem: Licenciatura em Contabilidade; Experiência em contabilidade; Primavera; Inglês" in draft["system"]
     assert "Carta de condução" not in draft["system"].split("NÃO tem")[1]   # never shown: not a "no"
     assert "*comparar*" in bodies(replies)[-1]
-    assert buttons(last_text(replies)) == ["Está bom", "Mais curto", "Ver o que falta"]
+    assert buttons(last_text(replies)) [:3] == ["Está bom", "Mais curto", "Mais formal"] and buttons(last_text(replies))[-1] == "Ver o que falta"
     state, replies = run(["comparar"], state)
     assert "Cumpre" in bodies(replies)[0]
 
@@ -311,7 +313,7 @@ def test_a_plain_cv_interview_has_no_vacancy_in_the_prompt(fake_llm):
     assert state["step"] == "cv_review"
     draft = [c for c in fake_llm.calls if c["schema"] is llm.CV_SCHEMA][-1]
     assert "O CV é para esta vaga" not in draft["system"]
-    assert buttons(last_text(replies)) == ["Está bom", "Mais curto", "Mais formal"]
+    assert buttons(last_text(replies))[:3] == ["Está bom", "Mais curto", "Mais formal"]
 
 
 def test_the_ai_interview_asks_about_what_was_ticked(fake_llm, ad_read, monkeypatch):
@@ -379,8 +381,10 @@ def test_a_category_question_and_no_count_for_a_single_question(fake_llm, monkey
     assert bodies(replies)[0].startswith("Que outras competências")      # one question: no "1/1"
 
 
-@pytest.mark.parametrize("step_msgs", [["3 5"], ["3 5", "avançado", "fluente"]])
-def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_msgs):
+@pytest.mark.parametrize("step_msgs, first", [
+    (["3 5"], "Agora 2 perguntas rápidas"),                          # Excel not answered yet: asked
+    (["3 5", "avançado", "fluente"], "Que outras competências")])     # Excel answered: kept, not asked again
+def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_msgs, first):
     state, _ = run(["oi", "1", AD] + step_msgs)
     assert state["step"] in ("vaga_level", "vaga_other")
     state, replies = run(["mudar"], state)
@@ -389,7 +393,7 @@ def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_m
     assert "Antes marcou: 3 5." in replies[0]["body"]
     state, replies = run(["3"], state)                                   # now only Excel
     assert [p["text"] for p in state["picked"]] == ["Excel"]
-    assert bodies(replies)[0].startswith("Agora 2 perguntas rápidas")
+    assert bodies(replies)[0].startswith(first)
 
 
 def test_a_wrong_choice_mentions_how_to_change(fake_llm, ad_read):
@@ -411,3 +415,37 @@ def test_the_preview_adds_what_they_told_the_ai_about_skills(fake_llm, ad_read, 
     state, _ = run(["Word e PowerPoint"], state)
     lines = flow.preview(state)["sections"][0]["lines"]
     assert lines == ["Excel (Avançado)", "Word e PowerPoint"]
+
+
+def test_mudar_keeps_the_answers_already_given(fake_llm, ad_read):
+    """Reported: adding one skill after 'mudar' asked every quick question again."""
+    state, _ = run(["oi", "1", AD, "3 5", "avançado", "fluente"])
+    assert state["step"] == "vaga_other"
+    state, _ = run(["mudar"], state)
+    state, replies = run(["3 4 5"], state)                      # Primavera added
+    assert bodies(replies)[0].startswith("Agora 2 perguntas rápidas")   # Primavera + other skills
+    assert "*Primavera*" in bodies(replies)[0]
+    assert {p["text"]: p["level"] for p in state["picked"]}["Excel"] == "Avançado"   # kept
+
+
+def test_after_the_ticks_a_compatibility_score_weighted_by_importance(fake_llm, ad_read):
+    """Licenciatura (5) and Excel (5) ticked of Licenciatura 5, Excel 5, Primavera 4,
+    Experiência 4, Inglês 3 (advantage: 1.5), Carta 2 (advantage: 1), Pontualidade 1."""
+    state, _ = run(["oi", "1", AD, "1 3", "concluída", "avançado"])
+    state, replies = run(["saltar"], state)
+    body = bodies(replies)[0]
+    assert body.startswith("*Compatibilidade com a vaga: 47%*, pelo que marcou.")   # 10 of 21.5
+    assert "Falta o essencial" not in body
+    state, _ = run(["oi", "1", AD, "2"])
+    state, _ = run(["1 a 2 anos", "saltar"], state)
+    assert state["step"] == "cv_profile"
+    pct, lacking = flow._self_score(state)
+    assert lacking == ["Licenciatura em Contabilidade", "Excel"]
+
+
+def test_the_importance_labels():
+    assert [gap.importance_label(w) for w in (5, 4, 3, 2, 1)] == ["essencial", "importante", "importante", "útil", "útil"]
+    assert gap.importance_label(5, "advantage") == "vantagem"
+    assert gap.score([{"importance": 5, "kind": "required", "status": "matched"},
+                      {"importance": 5, "kind": "required", "status": "partial"}]) == 75
+    assert gap.score([]) is None

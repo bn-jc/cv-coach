@@ -10,6 +10,7 @@
   const RETRY_LABEL = "Tentar de novo";
   let busy = false;
   let lastSent = null;
+  let pickSend = null;   // while options show and some are ticked: sends ticks + typed text
 
   // ---- rendering (WhatsApp-style *bold* and links, everything else escaped) ----
   const escape = (s) => s.replace(/[&<>"']/g, (c) =>
@@ -126,9 +127,14 @@
 
   // ---- quick replies: the server says which buttons go with each message ----
   const LONG_LIST = 6;
-  function showButtons(buttons, retryText, pick, pickExtra) {
+  function showButtons(buttons, retryText, pick, pickExtra, pickJoin, pickSingle) {
     chips.innerHTML = "";
-    const refresh = pick && pick.length ? showPicks(pick, pickExtra) : null;
+    input.oninput = null;
+    pickSend = null;
+    // While options show, the box says they can be tapped (several, or one).
+    input.placeholder = !(pick && pick.length) ? "Escreva aqui…"
+      : pickSingle ? "Toque numa e/ou escreva…" : "Toque em várias e/ou escreva…";
+    const refresh = pick && pick.length ? showPicks(pick, pickExtra, pickJoin, pickSingle) : null;
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
@@ -157,14 +163,15 @@
 
   // Several choices at once ("which of these skills do you have?"): each chip
   // toggles, Confirmar sends the numbers ("2 4") and shows the labels.
-  function showPicks(pick, pickExtra) {
+  function showPicks(pick, pickExtra, pickJoin, pickSingle) {
     const chosen = new Set();
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.className = "chip chip-confirm";
     confirm.disabled = true;
+    if (pickExtra) input.oninput = () => update();
     const update = () => {
-      confirm.disabled = chosen.size === 0;
+      confirm.disabled = chosen.size === 0 && !(pickExtra && input.value.trim());
       confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
       // "Nenhuma" while something is ticked would throw the ticks away
       for (const b of chips.querySelectorAll(".chip-plain")) b.hidden = chosen.size > 0;
@@ -173,6 +180,12 @@
     // question stays in view and Confirmar is always reachable below.
     const list = document.createElement("div");
     list.className = "pick-list";
+    list.setAttribute("role", "group");   // named after the question, for screen readers
+    const q = [...log.querySelectorAll(".msg.bot")].pop();
+    const lines = q ? q.innerText.split("\n").filter(Boolean) : [];
+    const qText = lines.find((l) => l.includes("?")) || lines[0] || "";
+    list.setAttribute("aria-label", (qText.slice(0, 100) || "Opções")
+      + (pickSingle ? " (escolha uma)" : " (pode escolher várias)"));
     chips.appendChild(list);
     let group = null;
     let box = list;
@@ -196,22 +209,41 @@
       if (p.on) chosen.add(p);                  // ticked before: they came back to change it
       el.setAttribute("aria-pressed", String(chosen.has(p)));
       el.textContent = p.label;
+      if (p.tag) {                              // "essencial", "importante", "útil", "vantagem"
+        const tag = document.createElement("span");
+        tag.className = `chip-tag tag-${p.tag.normalize("NFD").replace(/[^a-z]/g, "")}`;
+        tag.textContent = p.tag;
+        el.append(" ", tag);
+      }
       el.addEventListener("click", () => {
-        if (chosen.has(p)) chosen.delete(p); else chosen.add(p);
+        if (chosen.has(p)) chosen.delete(p);
+        else {
+          if (pickSingle) {                       // one only: the new one replaces the old
+            chosen.clear();
+            for (const b of list.querySelectorAll(".chip-pick")) b.setAttribute("aria-pressed", "false");
+          }
+          chosen.add(p);
+        }
         el.setAttribute("aria-pressed", String(chosen.has(p)));
         update();
       });
       box.appendChild(el);
     }
-    confirm.addEventListener("click", () => {
+    const send = () => {
       const picked = pick.filter((p) => chosen.has(p));
       // Their own, typed in the box first ("passo a ferro fatos"), goes along.
       const own = pickExtra ? input.value.trim() : "";
       if (own) { input.value = ""; autosize(); }
-      const nums = picked.map((p) => p.send).join(" ");
+      const nums = picked.map((p) => p.send).join(pickJoin || " ");
       const labels = picked.map((p) => p.shown || p.label);
-      sendText(own ? `${nums}, ${own}` : nums, { shown: [...labels, ...(own ? [own] : [])].join(", ") });
-    });
+      // What they typed comes first ("84 123 4567, Maputo"), then the ticks.
+      const joined = own && nums ? (pickJoin === ", " ? `${own}, ${nums}` : `${nums}, ${own}`) : own || nums;
+      const shownParts = pickJoin === ", " ? [...(own ? [own] : []), ...labels] : [...labels, ...(own ? [own] : [])];
+      sendText(joined, { shown: shownParts.join(", ") });
+    };
+    confirm.addEventListener("click", send);
+    // The arrow and Enter send the ticks too, not just the box (they used to be lost).
+    pickSend = () => (chosen.size ? (send(), true) : false);
     chips.appendChild(confirm);
     update();
     return update;
@@ -267,7 +299,7 @@
       if (!deleted) remember(r);
     }
     const last = [...replies].reverse().find((r) => r.type === "text") || {};
-    showButtons(last.buttons, last.retry ? lastSent : null, last.pick, last.pick_extra);
+    showButtons(last.buttons, last.retry ? lastSent : null, last.pick, last.pick_extra, last.pick_join, last.pick_single);
 
     busy = false;
     send.disabled = false;
@@ -278,6 +310,7 @@
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (pickSend && pickSend()) return;
     const text = input.value;
     input.value = "";
     autosize();
@@ -354,7 +387,7 @@
       clearScreen();
       note(hasCv() ? "Conversa limpa. O seu CV continua guardado." : "Conversa limpa. As suas respostas continuam guardadas.");
       if (last) { render(last); remember(last); }
-      showButtons(last ? last.buttons : START, null, last && last.pick, last && last.pick_extra);
+      showButtons(last ? last.buttons : START, null, last && last.pick, last && last.pick_extra, last && last.pick_join, last && last.pick_single);
     },
     restart: () => {
       const go = () => { clearScreen(); sendText("recomeçar", { shown: "Recomeçar" }); };
@@ -400,7 +433,7 @@
     history.forEach(render);
     try { showPreview(JSON.parse(sessionStorage.getItem(PREVIEW_KEY))); } catch { /* ignore */ }
     const last = [...history].reverse().find((h) => h.who !== "me");
-    showButtons(last && last.buttons, null, last && last.pick, last && last.pick_extra);
+    showButtons(last && last.buttons, null, last && last.pick, last && last.pick_extra, last && last.pick_join, last && last.pick_single);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
     const start = new URLSearchParams(location.search);

@@ -197,7 +197,7 @@ def test_buttons_through_the_whole_cv(fake_llm):
     state, replies = flow.handle(state, "nenhum")
     draft, prompt = texts(replies)[0], texts(replies)[1]
     assert draft.get("fold") is True and "fold" not in prompt
-    assert last_buttons(replies) == ["Está bom", "Mais curto", "Mais formal"]
+    assert last_buttons(replies)[:3] == ["Está bom", "Mais curto", "Mais formal"]
     state, replies = flow.handle(state, "ok")
     assert last_buttons(replies) == ["Clássico", "Moderno", "Compacto"]
     state, replies = flow.handle(state, "2")

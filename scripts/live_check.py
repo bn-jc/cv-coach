@@ -188,7 +188,8 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
         low = reply.lower()
         if "fez alguma destas?" in low:
             # After the experience answer: typical tasks to confirm. Pick the first.
-            rep.ok(re.search(r"\n1 \S.*\n2 \S", reply) is not None, "tasks offered to confirm")
+            rep.ok(re.search(r"\n1 \S.*\n2 \S", reply) is not None or "toque nas que fez" in low,
+                   "tasks offered to confirm")
             answer, label = "1", "confirm a suggested task"
         elif "um resultado concreto" in low or "teve outro emprego" in low:
             answer, label = ("saltar" if "resultado" in low else "não"), "skip a follow-up"

@@ -745,3 +745,9 @@ def test_descarregar_sends_the_cv_from_any_step(fake_llm):
                     "Excel", "nenhum"])
     state, replies = flow.handle(state, "descarregar o meu cv")
     assert state["step"] == "cv_layout" and replies[0]["body"].startswith("Escolha o modelo do CV")
+
+
+def test_choices_helper():
+    c = flow.choices(["Excel", "Word", "Excel", " "])
+    assert [p["send"] for p in c["pick"]] == ["Excel", "Word"] and c["pick_join"] == ", "
+    assert flow.choices([]) == {}

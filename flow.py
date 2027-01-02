@@ -224,11 +224,15 @@ DETAILS_TIP = ("Dica: o CV fica mais forte com o que fez como {title}: tarefas, 
 def _review_buttons(state):
     """For a CV made for a vacancy, 'Ver o que falta' replaces 'Mais formal'
     (WhatsApp shows at most 3 buttons); for a practical job, 'Mais simples'."""
-    if state.get("for_job") and state.get("job_ad"):
-        return REVIEW_BUTTONS[:2] + [btn("Ver o que falta", "comparar")]
     if state.get("interview") == "tpl":
-        return REVIEW_BUTTONS[:2] + [btn("Mais simples", "mais simples")]
-    return REVIEW_BUTTONS
+        base = REVIEW_BUTTONS[:2] + [btn("Mais simples", "mais simples")]
+    else:
+        base = list(REVIEW_BUTTONS)
+    top = next((s.split(":")[0].split("(")[0].strip() for s in (state.get("cv") or {}).get("skills", []) if s), "")
+    more = ([btn(f"Destacar {top}", f"destacar {top}")] if top and len(top) <= 30 else []) + [btn("Mudar modelo", "modelo")]
+    if state.get("for_job") and state.get("job_ad"):
+        more.append(btn("Ver o que falta", "comparar"))
+    return base + more
 
 
 FOR_JOB_TIP = " Para ver o que ainda falta para a vaga, escreva *comparar*."
@@ -288,6 +292,57 @@ def text(body, buttons=None, **extra):
     return reply
 
 
+MAX_CHOICES = 12
+
+
+def choices(options, extra=True, single=False):
+    """Website: tap several, then Confirmar, which sends the labels joined by
+    ', ' plus anything typed in the box ('Excel, Word, atendimento'). Typing
+    alone still works. Empty when there are no options."""
+    opts = list(dict.fromkeys(o.strip() for o in options if o and o.strip()))[:MAX_CHOICES]
+    if not opts:
+        return {}
+    out = {"pick": [{"label": o, "send": o, "shown": o} for o in opts], "pick_extra": extra, "pick_join": ", "}
+    if single:
+        out["pick_single"] = True
+    return out
+
+
+# Fixed choices for questions every CV has.
+CITIES = ["Maputo", "Matola", "Beira", "Nampula", "Quelimane", "Tete", "Chimoio", "Xai-Xai", "Inhambane",
+          "Pemba", "Lichinga", "Maxixe"]
+SKILL_CHOICES = {
+    "student": ["Excel", "Word", "PowerPoint", "Apresentações", "Trabalho em equipa", "Pesquisa",
+                "Redes sociais", "Atendimento ao cliente", "Organização", "Python"],
+    "worker": ["Excel", "Word", "Gestão de equipas", "Atendimento ao cliente", "Negociação", "Vendas",
+               "Relatórios", "Organização", "Gestão de tempo", "Resolução de problemas"],
+}
+EDU_CHOICES = ["12ª classe", "Curso técnico-profissional", "Licenciatura", "Mestrado", "Em curso", "Concluída",
+               "1º ano", "2º ano", "3º ano", "4º ano", "UEM", "UP", "ISCTEM", "UCM"]
+EXP_CHOICES = {
+    "student": ["Estágio", "Voluntariado", "Projecto do curso", "Trabalho final", "Part-time",
+                "Associação de estudantes", "Este ano", "No ano passado", "Em curso"],
+    # Areas, not job titles: no "Vendedor(a)" with its "(a)" going into the answer
+    "worker": ["Vendas", "Administração", "Contabilidade", "Área técnica", "Condução", "Atendimento ao cliente",
+               "Supervisão de equipas", "Menos de 1 ano", "1 a 2 anos", "3 a 5 anos", "Mais de 5 anos", "Até hoje"],
+}
+EXTRA_CHOICES = ["Português (nativo)", "Inglês", "Francês", "Changana", "Emakhuwa", "Sena",
+                 "Carta de condução", "Primeiros socorros", "Voluntariado", "Desporto"]
+
+
+TAP_HINT = ""   # the website says it in the text box while options show
+
+
+def tappable(body, options, single=False, **kw):
+    """A question with tap choices (several, or one with single=True)."""
+    c = choices(options, single=single)
+    return text(body + (TAP_HINT if c else ""), **kw, **c)
+
+
+def _contact_reply(body):
+    return tappable(body, CITIES, single=True)
+
+
 def event(name):
     return {"type": "event", "name": name}
 
@@ -328,7 +383,7 @@ PICK_NONE = Vocab("nenhuma", "nenhum", "nada", "nenhuma destas", "nao tenho nenh
 SKIP = Vocab("saltar", "passar", "pular", "nao sei", "nao tenho", "nao", "prefiro nao dizer",
              "nenhuma", "nenhum", "nada")
 B_SKIP = btn("Saltar", "saltar")
-OTHER_SKILLS = ("Que outras competências tem e quer no CV? Escreva à sua maneira.\n"
+OTHER_SKILLS = ("Que outras competências tem e quer no CV?\n"
                 "Ex.: Word, atendimento ao cliente, carta de condução")
 # Levels a person can pick. Rank: a CV may never show a higher one than picked.
 LEVELS = {
@@ -347,7 +402,7 @@ _LEVEL_WORD = re.compile(r"\b(b[áa]sic[oa]|interm[ée]di[oa]|avan[çc]ad[oa]|fl
 
 def _forget_job(state):
     for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "vitems", "picked", "unpicked", "lvl",
-              "other_skills", "proof_done", "vq_total", "vq_n") + TPL_KEYS:
+              "other_skills", "proof_done", "vq_total", "vq_n", "lvl_memory", "job_extra") + TPL_KEYS:
         state.pop(k, None)
 
 
@@ -404,12 +459,48 @@ def _req_items(reqs, limit=MAX_PICK):
     return top
 
 
-def _pick_label(item):
+def _pick_label(item, with_importance=True):
     tag = f" ({item['ad_level']})" if item["ad_level"] and item["ad_level"].lower() not in item["text"].lower() else ""
-    return item["text"] + tag + (" · vantagem" if item["kind"] == gap.ADVANTAGE else "")
+    imp = " · " + _importance(item) if with_importance else ""
+    return item["text"] + tag + imp
+
+
+def _importance(item):
+    return gap.importance_label(item.get("weight", 3), item["kind"])
 
 
 HONEST = "Só o que é verdade entra no CV; as suas outras competências vêm a seguir."
+IMPORTANCE_KEY = "*essencial* é o centro da função"
+
+
+def _self_score(state):
+    """Compatibility from what they ticked and tapped (not yet a CV): every
+    skill requirement of the ad, by importance. (pct, essentials they lack)."""
+    have = {norm(r["text"]) for r in state.get("picked") or []}
+    other = norm(state.get("other_skills") or "")
+    rows, lacking = [], []
+    for raw in state.get("job_reqs") or []:
+        r = gap._as_item(raw)
+        if r["type"] != gap.SKILL or not r["requirement"]:
+            continue
+        key = norm(r["requirement"])
+        met = key in have or (len(key) > 3 and key in other)
+        rows.append({**r, "status": gap.MATCHED if met else "missing"})
+        if not met and r["kind"] == gap.REQUIRED and r["importance"] >= 5:
+            lacking.append(r["requirement"])
+    return gap.score(rows), lacking
+
+
+def _score_line(state):
+    pct, lacking = _self_score(state)
+    if pct is None:
+        return ""
+    line = f"*Compatibilidade com a vaga: {pct}%*, pelo que marcou."
+    if lacking:
+        line += " Falta o essencial: " + "; ".join(lacking[:3]) + "."
+    elif pct >= 70:
+        line += " Bom perfil para esta vaga."
+    return line + " Depois do CV, escreva *comparar* para ver o detalhe.\n\n"
 
 
 def _pick_reply(state, head="", marked=()):
@@ -426,11 +517,12 @@ def _pick_reply(state, head="", marked=()):
         last = r["group"]
         lines.append(f"{i} {_pick_label(r)}")
     before = f" Antes marcou: {' '.join(str(i) for i in marked)}." if marked else ""
-    body = (f"{head}O mais importante para esta vaga:\n" + "\n".join(lines)
+    body = (f"{head}O mais importante para esta vaga ({IMPORTANCE_KEY}):\n" + "\n".join(lines)
             + f"\n\nResponda com os números do que tem mesmo (ex.: *1 3*), ou *nenhuma*.{before} {HONEST}")
-    web = f"{head}Toque no que tem mesmo e depois em *Confirmar*. {HONEST}"
+    web = (f"{head}O mais importante para esta vaga ({IMPORTANCE_KEY}). "
+           f"Toque no que tem mesmo e depois em *Confirmar*. {HONEST}")
     return text(body, [btn("Nenhuma", "nenhuma")], web_body=web,
-                pick=[{"label": _pick_label(r), "send": str(i), "shown": r["text"],
+                pick=[{"label": _pick_label(r, False), "tag": _importance(r), "send": str(i), "shown": r["text"],
                        **({"group": r["group"]} if headed(r) else {}),
                        **({"on": True} if i in marked else {})}
                       for i, r in enumerate(items, 1)])
@@ -446,10 +538,13 @@ def _vaga_pick(state, msg):
             return state, [text(f"Escolha números de 1 a {len(items)}, ou *nenhuma*."), _pick_reply(state)]
     else:
         return state, [_pick_reply(state)]
-    state["picked"] = [dict(items[i], level="") for i in chosen]
+    # After "mudar": a requirement answered before keeps its choice, so only new ones are asked.
+    done = state.get("lvl_memory", {})
+    state["picked"] = [dict(items[i], level=done.get(items[i]["text"], ""),
+                            **({"level_asked": True} if items[i]["text"] in done else {})) for i in chosen]
     state["unpicked"] = [r["text"] for i, r in enumerate(items) if i not in chosen]
     state["vitems"] = state.pop("vpick")            # kept, so "mudar" can reopen the list
-    state["vq_total"] = sum(1 for r in state["picked"] if r["options"]) + 1   # + other skills
+    state["vq_total"] = sum(1 for r in state["picked"] if r["options"] and not r.get("level_asked")) + 1  # + other skills
     state["vq_n"] = 0
     return _next_level(state)
 
@@ -515,7 +610,21 @@ def _next_level(state):
             return state, [text(_quick(state, _choice_question(item)), _choice_buttons(item))]
     state.pop("lvl", None)
     state["step"] = "vaga_other"
-    return state, [text(_quick(state, OTHER_SKILLS), [B_SKIP, B_CHANGE]), event("vaga_picked")]
+    return state, [_other_reply(state, _quick(state, OTHER_SKILLS)), event("vaga_picked")]
+
+
+
+
+def _other_choices(state):
+    """For 'other skills': the ad's skills that weren't in the tick list, then
+    skills typical of this job that the ad doesn't name (from the same ad reading)."""
+    shown = {norm(r["text"]) for r in state.get("vitems") or []}
+    rest = [r["text"] for r in _req_items(state.get("job_reqs") or [], limit=99) if norm(r["text"]) not in shown]
+    return rest + list(state.get("job_extra") or [])
+
+
+def _other_reply(state, body):
+    return tappable(body, _other_choices(state), buttons=[B_SKIP, B_CHANGE])
 
 
 SHORT_TIME = re.compile(r"\b(dias?|semanas?|meses|mes|pouco tempo)\b")
@@ -551,6 +660,7 @@ def _vaga_level(state, msg):
                             "para mudar o que marcou, *mudar*.", _choice_buttons(item))]
     item["level"] = choice or ""
     item["level_asked"] = True
+    state.setdefault("lvl_memory", {})[item["text"]] = item["level"]
     return _next_level(state)
 
 
@@ -559,10 +669,10 @@ def _vaga_other(state, msg):
         return _vaga_change(state)
     if msg not in SKIP and not answers.says_nothing(msg):
         if len(norm(msg)) < 2 or answers.gibberish(msg):
-            return state, [text("Não percebi. " + OTHER_SKILLS, [B_SKIP, B_CHANGE])]
+            return state, [_other_reply(state, "Não percebi. " + OTHER_SKILLS)]
         state["other_skills"] = msg[:MAX_EDIT_CHARS]
     state["step"] = "cv_profile"
-    return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
+    return state, [text(_score_line(state) + PROFILE_QUESTION, PROFILE_BUTTONS)]
 
 
 def _with_choice(item):
@@ -648,7 +758,8 @@ def _vaga_ad(state, msg):
     title = (reqs.get("job_title") or "").strip()
     _forget_job(state)
     state.update(job_ad=msg[:MAX_AD_CHARS], job_reqs=reqs["requirements"], job_title=title,
-                 for_job=True, answers={})
+                 for_job=True, answers={},
+                 job_extra=[str(s).strip()[:40] for s in reqs.get("extra_skills") or [] if str(s).strip()][:8])
     head = f"Vaga: *{title}*.\n" if title else "Li o anúncio.\n"
     items = _req_items(reqs["requirements"])
     if not items:                                # nothing a CV can show: straight to the interview
@@ -849,9 +960,13 @@ def _question(state, q):
         body = _EXAMPLE.sub(lambda m: m[1] + fitted, body, count=1)
     if key.startswith(REQ_PREFIX):
         return text(body, [B_SKIP])
+    if key == "contacto":
+        return _contact_reply(body)
     buttons = WORKER_QUESTION_BUTTONS if _profile(state) == "worker" else CV_QUESTION_BUTTONS
     extra = buttons.get(key)
-    return text(body, [btn(extra.capitalize(), extra)] if extra else None)
+    opts = {"competencias": SKILL_CHOICES[_profile(state)], "formacao": EDU_CHOICES,
+            "experiencia": EXP_CHOICES[_profile(state)], "linguas_extras": EXTRA_CHOICES}.get(key, [])
+    return tappable(body, opts, buttons=[btn(extra.capitalize(), extra)] if extra else None)
 
 
 def _with_order(cv, state):
@@ -1059,7 +1174,7 @@ def _cv_profile(state, msg):
         state["vq"] = _vaga_questions(state)
     state.pop("more", None)
     state.pop("examples", None)
-    for k in ("earlier_n", "tasks1_done", "tasks2_done"):
+    for k in ("earlier_n", "tasks1_done", "tasks2_done", "tasks1_role"):
         state.pop(k, None)
     state.pop("ai", None)
     replies = [_question(state, 0), event(f"profile_{profile}")]
@@ -1176,7 +1291,9 @@ def _tpl_question(state):
     if key == "experiencia":
         return text(head, [btn("Ainda não trabalhei", "nenhum", wa="Ainda não trabalhei")])
     if key == "certificados":
-        return text(head, [btn("Não", "nao")])
+        return tappable(head, templates.CERTS, buttons=[btn("Não", "nao")])
+    if key == "contacto":
+        return _contact_reply(head)
     return text(head)
 
 
@@ -1268,9 +1385,7 @@ def _cv_answer(state, msg):
     if offer:
         state["task_offer"] = offer
         state["step"] = "cv_tasks"
-        options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
-        return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
-                            [btn("Nenhuma", "nenhuma")])]
+        return state, [_tasks_reply(offer)]
     if key == "experiencia":
         return _after_experience(state)
     return _next_question(state)
@@ -1352,13 +1467,47 @@ def _second_job(state):
     return earlier[0] if earlier else ""
 
 
-def _second_tasks(state):
+_MONTHS = {"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro",
+           "outubro", "novembro", "dezembro", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set",
+           "out", "nov", "dez"}
+_TIME_WORDS = {"a", "de", "do", "da", "desde", "ate", "em", "e", "ao", "hoje", "agora", "actual", "atual",
+               "presente", "ano", "anos", "mes", "meses", "semanas", "durante", "cerca", "mais", "menos"}
+
+
+def _other_job(state, job):
+    """Is this a job other than the one whose tasks they just confirmed? Not
+    if it names the same employer ('Na Vodacom, de 2022 a 2023') or is only
+    dates and a city ('Março a Outubro de 2023, Maputo')."""
+    role = state.get("tasks1_role", "")
+    org = re.split(r"\s(?:na|no|nos|nas|em|da|do)\s", f" {role} ", maxsplit=1)
+    org = norm(org[1]).strip() if len(org) > 1 else ""
+    if org and org in norm(job):
+        return False
+    core = job.rsplit(",", 1)[0] if "," in job else job      # "…, Maputo": the city is not a job
+    return any(w not in _MONTHS and w not in _TIME_WORDS and not w.isdigit()
+               for w in re.findall(r"[a-z0-9]+", norm(core)))
+
+
+def _tasks_reply(offer):
+    """'Como X, fez alguma destas?' The website taps them (sends '1 3', plus
+    anything typed in the box)."""
+    options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
+    return text(TASKS_PROMPT.format(role=offer["role"], options=options), [btn("Nenhuma", "nenhuma")],
+                web_body=f"Como {offer['role']}, fez alguma destas? Toque nas que fez, escreva outras na "
+                         "caixa se quiser, e depois em *Confirmar*.",
+                pick=[{"label": task, "send": str(i), "shown": task} for i, task in enumerate(offer["tasks"], 1)],
+                pick_extra=True)
+
+
+def _second_tasks(state, job=None):
     """Tasks to confirm for the job before the latest, so it isn't a bare
-    title in the CV. Once, with Smart; None if there is nothing to offer."""
+    title in the CV. Once, with Smart; None if there is nothing to offer.
+    `job`: in the AI interview, the new answer (a follow-up about the same
+    job is not a second job)."""
     if not _smart(state) or state.get("tasks2_done") or not state.get("tasks1_done"):
         return None
-    job = _second_job(state)
-    if not job:
+    job = _second_job(state) if job is None else job
+    if not job or not _other_job(state, job):
         return None
     state["tasks2_done"] = True
     facts = "\n".join(f"{k}: {v}" for k, v in state["answers"].items() if k in CONTEXT_KEYS + ("anterior",))
@@ -1370,8 +1519,7 @@ def _second_tasks(state):
         return None
     state["task_offer"] = {"role": help_["role"], "tasks": help_["tasks"], "earlier": True}
     state["step"] = "cv_tasks"
-    options = "\n".join(f"{i} {task}" for i, task in enumerate(help_["tasks"], 1))
-    return state, [text(TASKS_PROMPT.format(role=help_["role"], options=options), [btn("Nenhuma", "nenhuma")])]
+    return state, [_tasks_reply(state["task_offer"])]
 
 
 def _then_next(state):
@@ -1451,6 +1599,7 @@ def _cv_tasks(state, msg):
         state["answers"][key] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
     if not offer.get("earlier"):
         state["tasks1_done"] = True                   # the latest job's turn is over
+        state["tasks1_role"] = offer["role"]
     if offer.get("earlier"):
         return _next_question(state)
     return _after_experience(state)
@@ -1508,12 +1657,13 @@ def _ai_next(state):
     if nxt["done"] or not nxt.get("question"):   # never draft from a name alone
         nxt = {"topic": "experiencia",
                "question": re.sub(r"^\d+/\d+ ", "", dict(QUESTION_SETS[_profile(state)])["experiencia"])}
-    ai["pending"] = {"topic": nxt["topic"], "question": nxt["question"]}
+    ai["pending"] = {"topic": nxt["topic"], "question": nxt["question"], "options": nxt.get("options", [])}
     ai["clarified"] = 0
     state["step"] = "ai_q"
     # A count, so nobody thinks they're nearly done: "até 8", since the AI may finish sooner.
     intro = f"Agora até {MAX_AI_QUESTIONS} perguntas sobre si.\n" if ai["n"] == 0 else ""
-    return state, [text(f"{intro}{ai['n'] + 1}/{MAX_AI_QUESTIONS} {nxt['question']}", _ai_buttons(ai))]
+    return state, [tappable(f"{intro}{ai['n'] + 1}/{MAX_AI_QUESTIONS} {nxt['question']}",
+                            nxt.get("options", []), buttons=_ai_buttons(ai))]
 
 
 def _ai_buttons(ai):
@@ -1545,7 +1695,8 @@ def _ai_answer(state, msg):
     if nxt["answer_ok"]:
         ai["next"] = nxt          # already written: no second call
     if topic == "experiencia" and state.get("tasks1_done"):
-        second = _second_tasks(state)
+        jobs = _split_jobs(msg)
+        second = _second_tasks(state, jobs[0] if jobs else "")
         if second:
             return second
     elif topic == "experiencia":
@@ -1553,9 +1704,7 @@ def _ai_answer(state, msg):
         if offer:
             state["task_offer"] = offer
             state["step"] = "cv_tasks"
-            options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
-            return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
-                                [btn("Nenhuma", "nenhuma")])]
+            return state, [_tasks_reply(offer)]
     return _ai_next(state)
 
 

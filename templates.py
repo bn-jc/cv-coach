@@ -21,6 +21,8 @@ import re
 from textmatch import norm
 
 SCHOOLING = ["Até à 7ª classe", "10ª classe", "12ª classe", "Curso técnico / médio", "Ensino superior"]
+CERTS = ["Carta de condução", "Curso no INEFP", "Curso profissional", "Primeiros socorros",
+         "Curso de informática", "Higiene e segurança no trabalho"]
 LANGUAGES = ["Português", "Inglês", "Changana", "Ronga", "Emakhuwa", "Sena", "Ndau", "Chuwabo"]
 
 TEMPLATES = {

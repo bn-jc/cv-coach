@@ -191,8 +191,9 @@ def test_the_skill_tick_list_reaches_the_website(app_db, monkeypatch):
     assert [(p["label"], p.get("group")) for p in reply["pick"]][:3] == [
         ("Licenciatura em Contabilidade", None), ("Experiência em contabilidade (2 anos)", None),
         ("Excel (avançado)", "Informática")]
+    assert [p["tag"] for p in reply["pick"]][:3] == ["essencial", "importante", "essencial"]
     assert reply["pick"][2]["shown"] == "Excel"
-    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo")
+    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga")
     assert [b["label"] for b in reply["buttons"]] == ["Nenhuma"]
     assert "1/2 Qual é o seu nível de *Excel*?" in bodies(say(c, "3"))[0]
     say(c, "avançado")
@@ -244,3 +245,37 @@ def test_the_panel_commands_work_in_the_middle_of_a_question(app_db):
     assert bodies_[0] == "Recomeçámos." and "1" in [b["send"] for b in replies[1]["buttons"]]
     replies = say(c, "descarregar o meu cv")
     assert [r["body"] for r in replies if r["type"] == "text"][0].startswith("Primeiro preciso do seu CV")
+
+
+def test_static_files_get_a_version_so_a_deploy_shows_at_once(app_db):
+    """Cloudflare caches /static for hours: the page links each file with a
+    hash of its content, so a changed file gets a new address."""
+    import hashlib
+    c = client(app_db[0])
+    page = c.get("/chat").text
+    js = hashlib.sha256((web.STATIC / "chat.js").read_bytes()).hexdigest()[:10]
+    css = hashlib.sha256((web.STATIC / "chat.css").read_bytes()).hexdigest()[:10]
+    assert f'src="/static/chat.js?v={js}"' in page and f'href="/static/chat.css?v={css}"' in page
+    assert c.get(f"/static/chat.js?v={js}").status_code == 200
+    assert 'href="/static/landing.css?v=' in c.get("/?inicio").text
+
+
+def test_more_answers_are_tappable_on_the_website(app_db):
+    """Contact (city), skills, languages and the review all offer taps."""
+    c = client(app_db[0])
+    def last(data):
+        return [r for r in data["replies"] if r["type"] == "text"][-1]
+    c.post("/api/message", json={"text": "oi"})
+    c.post("/api/message", json={"text": "2"})
+    c.post("/api/message", json={"text": "estudante"})
+    contact = last(c.post("/api/message", json={"text": "Ana Machava"}).json())
+    assert "Maputo" in [p["label"] for p in contact["pick"]] and contact["pick_extra"]
+    assert contact["pick_join"] == ", "
+
+
+def test_the_city_is_one_choice(app_db):
+    c = client(app_db[0])
+    for t in ("oi", "2", "estudante"):
+        c.post("/api/message", json={"text": t})
+    contact = [r for r in c.post("/api/message", json={"text": "Ana Machava"}).json()["replies"] if r["type"] == "text"][-1]
+    assert contact.get("pick_single") is True

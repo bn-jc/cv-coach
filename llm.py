@@ -457,8 +457,9 @@ NEXT_Q_SCHEMA = {
         "done": {"type": "boolean"},
         "topic": {"type": "string", "enum": list(TOPICS)},
         "question": {"type": "string"},
+        "options": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["answer_ok", "clarify", "done", "topic", "question"],
+    "required": ["answer_ok", "clarify", "done", "topic", "question", "options"],
     "additionalProperties": False,
 }
 
@@ -495,6 +496,13 @@ def next_question(facts, profile="student", asked=0, max_questions=8, last_quest
         "sobre ele, e termina com um exemplo curto da área dela depois de 'Ex.:'. "
         "Nunca perguntes idade, estado civil, religião, documentos de identificação ou morada. "
         "'topic': o tema da pergunta. "
+        "'options': 3 a 8 respostas curtas (máx. 30 caracteres) que a pessoa pode tocar, várias de uma "
+        "vez, para responder: ferramentas, línguas, níveis, tarefas típicas, tipos de projecto, duração "
+        "(ex.: 'Menos de 1 ano', '1 a 2 anos', 'Até hoje'; nunca anos soltos, que tocados juntos ficam "
+        "ambíguos), cidades; sem '(a)' nas palavras; da área dela e da vaga. São escolhas que ela confirma, "
+        "nunca factos sobre ela: nomes de empresas, escolas ou cursos só se ela já os disse. Vazio quando "
+        "só ela pode escrever a resposta (ex.: o nome da empresa, um resultado com números) ou "
+        "quando 'question' está vazia. "
         f"'done': true quando já houver o suficiente para um bom CV de uma página (já fizeste "
         f"{asked} de no máximo {max_questions} perguntas); nesse caso 'question' fica vazia. "
         + judge
@@ -509,7 +517,8 @@ def next_question(facts, profile="student", asked=0, max_questions=8, last_quest
     question = " ".join(str(out.get("question", "")).split())
     ok = out.get("answer_ok", True) is not False
     return {"answer_ok": ok, "clarify": " ".join(str(out.get("clarify", "")).split()),
-            "done": ok and (bool(out.get("done")) or not question), "topic": topic, "question": question}
+            "done": ok and (bool(out.get("done")) or not question), "topic": topic, "question": question,
+            "options": [" ".join(str(o).split())[:40] for o in out.get("options") or [] if str(o).strip()][:8]}
 
 
 # ---------- Refining a finished CV ----------
@@ -553,6 +562,7 @@ REQ_SCHEMA = {
     "properties": {
         "is_job_ad": {"type": "boolean"},
         "job_title": {"type": "string"},
+        "extra_skills": {"type": "array", "items": {"type": "string"}},
         "requirements": {
             "type": "array",
             "items": {
@@ -571,7 +581,7 @@ REQ_SCHEMA = {
             },
         },
     },
-    "required": ["is_job_ad", "job_title", "requirements"],
+    "required": ["is_job_ad", "job_title", "requirements", "extra_skills"],
     "additionalProperties": False,
 }
 
@@ -602,6 +612,9 @@ def extract_requirements(job_ad):
         "'group': Formação (cursos, classes, graus, certificados), Experiência (anos ou áreas de "
         "trabalho), Informática (programas, sistemas, ferramentas digitais), Línguas, Competências "
         "(comunicação, liderança, técnicas da profissão), Outros (carta de condução, condições). "
+        "'extra_skills': até 8 competências curtas (máx. 4 palavras) típicas desta função que o anúncio "
+        "não pede, para a pessoa tocar se as tiver (ex.: para vendas: 'Atendimento ao cliente', "
+        "'CRM', 'Apresentações'). "
         "'is_job_ad': false se o texto não for um anúncio de emprego, estágio ou bolsa (ex.: um CV, "
         "uma conversa, texto sem sentido); nesse caso 'requirements' vazio."
     )

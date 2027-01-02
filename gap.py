@@ -107,14 +107,46 @@ REQUIRED, ADVANTAGE = "required", "advantage"
 SKILL, CONDITION = "skill", "condition"
 
 
+def importance(req):
+    """1 to 5, from the ad reading (5: the centre of the job); 3 when unknown."""
+    try:
+        w = int(req.get("importance") or 3) if isinstance(req, dict) else 3
+    except (TypeError, ValueError):
+        w = 3
+    return min(max(w, 1), 5)
+
+
+def importance_label(weight, kind=REQUIRED):
+    """What the client sees: essencial (5), importante (3-4), útil (1-2).
+    An advantage is never essential, whatever the weight."""
+    if kind == ADVANTAGE:
+        return "vantagem"
+    return "essencial" if weight >= 5 else "importante" if weight >= 3 else "útil"
+
+
 def _as_item(req):
-    """A requirement from the LLM ({text, kind, type}) or a plain string
-    (older callers, tests): plain strings are required skills."""
+    """A requirement from the LLM ({text, kind, type, importance}) or a plain
+    string (older callers, tests): plain strings are required skills."""
     if isinstance(req, dict):
         kind = req.get("kind") if req.get("kind") in (REQUIRED, ADVANTAGE) else REQUIRED
         rtype = req.get("type") if req.get("type") in (SKILL, CONDITION) else SKILL
-        return {"requirement": str(req.get("text", "")).strip(), "kind": kind, "type": rtype}
-    return {"requirement": str(req).strip(), "kind": REQUIRED, "type": SKILL}
+        return {"requirement": str(req.get("text", "")).strip(), "kind": kind, "type": rtype,
+                "importance": importance(req)}
+    return {"requirement": str(req).strip(), "kind": REQUIRED, "type": SKILL, "importance": 3}
+
+
+def score(rows):
+    """Compatibility, 0-100: each skill requirement counts by its importance
+    (advantages at half); met = 1, in part = 0.5. rows: {importance, kind,
+    status}. None when there is nothing to score."""
+    total = got = 0.0
+    for r in rows:
+        if r.get("type", SKILL) != SKILL:
+            continue
+        w = r.get("importance", 3) * (0.5 if r.get("kind") == ADVANTAGE else 1)
+        total += w
+        got += w * {MATCHED: 1, PARTIAL: 0.5}.get(r.get("status"), 0)
+    return round(100 * got / total) if total else None
 
 
 def _keyword_result(req, cv_text, catalogue):
@@ -230,7 +262,8 @@ def _courses_in_order(gaps, by_id):
 
 def _line(r):
     reason = f": {r['reason']}" if r["reason"] and r["status"] == PARTIAL else ""
-    line = f"{ICON[r['status']]} {r['requirement']}{reason}"
+    tag = f" · {importance_label(r.get('importance', 3))}" if r.get("kind", REQUIRED) == REQUIRED else ""
+    line = f"{ICON[r['status']]} {r['requirement']}{tag}{reason}"
     if r.get("tip") and r["status"] != MATCHED:
         line += f"\n   → {r['tip']}"
     return line
@@ -246,6 +279,10 @@ def format_report(report, catalogue, job_title=""):
     lines = []
     if job_title:
         lines.append(f"*Vaga: {job_title}*")
+    pct = score(skills)
+    if pct is not None:
+        lines.append(f"*Compatibilidade: {pct}%* (o essencial pesa mais)")
+    required.sort(key=lambda r: -r.get("importance", 3))          # essential first
     if required:
         n_ok = sum(r["status"] == MATCHED for r in required)
         n_part = sum(r["status"] == PARTIAL for r in required)
