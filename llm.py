@@ -156,12 +156,14 @@ CV_SCHEMA = {
         "summary": {"type": "string"},
         "experience": {"type": "array", "items": _ENTRY},
         "education": {"type": "array", "items": _ENTRY},
+        "projects": {"type": "array", "items": _ENTRY},
         "skills": {"type": "array", "items": {"type": "string"}},
+        "certifications": {"type": "array", "items": {"type": "string"}},
         "languages": {"type": "array", "items": {"type": "string"}},
         "extras": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["name", "contact", "summary", "experience", "education",
-                 "skills", "languages", "extras"],
+    "required": ["name", "contact", "summary", "experience", "education", "projects",
+                 "skills", "certifications", "languages", "extras"],
     "additionalProperties": False,
 }
 
@@ -223,7 +225,7 @@ def ground_cv(cv, source):
     def clean(line):
         return line if _numbers(line) <= src_nums else ""
 
-    for key in ("experience", "education"):
+    for key in ("experience", "education", "projects"):
         kept = []
         for e in cv.get(key, []):
             if not known(e.get("org", "")):
@@ -234,7 +236,7 @@ def ground_cv(cv, source):
         cv[key] = kept
     sentences = re.split(r"(?<=[.!?])\s+", cv.get("summary", ""))
     cv["summary"] = " ".join(x for x in sentences if clean(x))
-    for key in ("skills", "languages", "extras"):
+    for key in ("skills", "certifications", "languages", "extras"):
         cv[key] = [x for x in cv.get(key, []) if clean(x)]
     return cv
 
@@ -316,6 +318,15 @@ def _profile(p):
 DETAILS_RULE = ("Em 'details' da experiência, escreve só tarefas, projectos ou resultados dados "
                 "pelo utilizador. Nunca escrevas uma frase que só repete o cargo ou a empresa "
                 "(ex.: 'Desempenho da função de Contabilista na Mcel'); sem factos, deixa 'details' vazio. ")
+# Structure that uses every fact the person gave, without adding any.
+LAYOUT_RULE = ("Usa todos os factos dados. Resultados com números vão no emprego ou estágio a que "
+               "pertencem, em 'details'. Projectos (pessoais, do curso ou do emprego) com "
+               "detalhe vão em 'projects' (título, onde, quando, o que fez). Certificados e cursos "
+               "certificados vão em 'certifications', não em 'extras'. Com 6 ou mais competências de "
+               "tipos diferentes, agrupa-as em 'skills', uma linha por grupo no formato 'Grupo: a, b, c' "
+               "(ex.: 'Linguagens: Python, SQL', 'Cloud: AWS'), sem acrescentar nenhuma. Não traduzas "
+               "cargos, nomes de empresas nem tecnologias, e usa no resumo o mesmo cargo escrito na "
+               "experiência. ")
 
 
 def draft_cv(answers, profile="student"):
@@ -323,12 +334,13 @@ def draft_cv(answers, profile="student"):
     facts = _facts(answers)
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
-        "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
+        "verbos de ação, sem tabelas. 'summary' tem 2 a 3 frases: quem é, o que faz melhor e o que "
+        "traz, só com factos dados. "
         + PROFILE_CV[_profile(profile)] +
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio. "
         "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
-        + DETAILS_RULE
+        + DETAILS_RULE + LAYOUT_RULE
     )
     return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 
@@ -344,6 +356,7 @@ def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
         "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
         "que não estejam nos dados originais. Se o pedido trouxer factos novos "
         "escritos pelo utilizador, podes usá-los. " + PROFILE_CV[_profile(profile)] + DETAILS_RULE
+        + LAYOUT_RULE
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")

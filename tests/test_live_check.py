@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import flow
 import llm
 import pdf
 import web
@@ -112,3 +113,18 @@ def test_a_run_with_payments_on_needs_the_token(site, monkeypatch):
     client, _ = site
     rep = live_check.run(client, "https://testserver", out=lambda _: None, min_gap=0)
     assert [r[1] for r in rep.failed] == ["payments are on"]
+
+
+@pytest.mark.parametrize("ai_default,follow_ups", [(True, False), (False, True)])
+def test_a_run_handles_the_ai_interview_and_the_follow_ups(site, monkeypatch, ai_default, follow_ups):
+    client, fake = site
+    monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", ai_default)
+    monkeypatch.setattr(flow, "ASK_FOLLOW_UPS", follow_ups)
+    fake.next_qs = [("formacao", "O que estudou? Ex.: Contabilidade, UEM"),
+                    ("experiencia", "Fez algum estágio? Ex.: Estágio na KPMG"),
+                    ("competencias", "Que ferramentas usa? Ex.: Excel"),
+                    ("linguas", "Que línguas fala? Ex.: inglês")]
+    lines = []
+    rep = live_check.run(client, "https://testserver", stats_token="secret", out=lines.append, min_gap=0)
+    assert rep.failed == [], "\n".join(lines)
+    assert any(r[1] == "the interview reached a draft" and r[0] == "PASS" for r in rep.rows)

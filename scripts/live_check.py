@@ -172,13 +172,40 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
     rep.ok(any(x.get("buttons") for x in menu), "menu has buttons")
     chat.say("1", "start CV")
     chat.say("estudante", "profile: student")
-    for i, answer in enumerate(ANSWERS[:-1], 1):
-        reply = text_of(chat.say(answer, f"CV question {i}"))
-        if "fez alguma destas?" in reply:
+    # The fixed questions ("3/6 ...") or, with payments off, the AI interview:
+    # answer whatever Lena asks from ANSWERS, skip follow-ups that would need
+    # new facts, and stop at the draft.
+    draft, reply, fixed, used = "", "", 0, set()
+    topics = [(("curso", "estud", "forma", "universidade", "escola"), 2),
+              (("estágio", "estagio", "experiência", "experiencia", "trabalh", "emprego"), 3),
+              (("sabe fazer", "competência", "competencia", "ferrament", "programa", "usa"), 4),
+              (("língua", "lingua", "fala"), 5)]
+    reply = text_of(chat.say(ANSWERS[0], "CV question: name"))
+    for turn in range(14):
+        if "Ana Machava" in reply and "está bom" in reply:
+            draft = reply
+            break
+        low = reply.lower()
+        if "fez alguma destas?" in low:
             # After the experience answer: typical tasks to confirm. Pick the first.
             rep.ok(re.search(r"\n1 \S.*\n2 \S", reply) is not None, "tasks offered to confirm")
-            chat.say("1", "confirm a suggested task")
-    draft = text_of(chat.say(ANSWERS[-1], "CV draft"))
+            answer, label = "1", "confirm a suggested task"
+        elif "um resultado concreto" in low or "teve outro emprego" in low:
+            answer, label = ("saltar" if "resultado" in low else "não"), "skip a follow-up"
+        elif re.search(r"\b\d/6\b", reply):
+            fixed = int(re.search(r"\b(\d)/6\b", reply)[1])
+            answer, label = ANSWERS[fixed - 1], f"CV question {fixed}/6"
+        elif "contacto" in low:
+            answer, label = ANSWERS[1], "CV question: contact"
+        else:                                                  # an AI-written question
+            pick = next((i for words, i in topics if i not in used and any(w in low for w in words)), None)
+            if pick is None:
+                pick = next((i for i in (2, 3, 4, 5) if i not in used), None)
+            answer, label = (ANSWERS[pick], f"AI question {turn}") if pick else ("já chega", "enough")
+            if pick:
+                used.add(pick)
+        reply = text_of(chat.say(answer, label))
+    rep.ok(bool(draft), "the interview reached a draft", "no draft after 14 answers")
     rep.ok("Ana Machava" in draft, "draft has the name")
     for fact in ("UEM", "KPMG", "Excel", "Primavera"):
         rep.ok(fact.lower() in draft.lower(), f"draft keeps '{fact}'")

@@ -13,6 +13,7 @@ deleted. Replies:
 - {"type": "event", "name": str}  usage tracking only, never sent
 """
 import copy
+import os
 import re
 
 import answers
@@ -71,9 +72,31 @@ CV_QUESTIONS_WORKER = [
                        "(ex.: inglês fluente, carta de condução). Se nada, escreva *nenhum*."),
 ]
 QUESTION_SETS = {"student": CV_QUESTIONS, "worker": CV_QUESTIONS_WORKER}
+# Optional follow-ups after the experience answer (not counted in "6
+# perguntas"): a result, and for workers an earlier job. More facts, fuller CV.
+FOLLOW_UPS = {
+    "resultados": {
+        "worker": ("Um resultado concreto nesse trabalho, com números se puder?\n"
+                   "Ex.: reduzi o tempo dos relatórios de 2 dias para 2 horas"),
+        "student": ("Um resultado concreto nisso, com números se puder?\n"
+                    "Ex.: nota 17 no trabalho final; organizei uma feira com 200 visitantes"),
+    },
+    "anterior": {
+        "worker": ("Teve outro emprego antes deste? Cargo, empresa e anos.\n"
+                   "Ex.: Assistente, BCI, 2016-2019"),
+    },
+}
+# Tests turn this off to keep the plain 6-question path; on in production.
+ASK_FOLLOW_UPS = True
+NO_MORE = Vocab("nao", "nao tive", "nao tenho", "nenhum", "nenhuma", "so esse", "so este", "e o unico",
+                "foi o unico", "primeiro emprego")
 # Smart mode: name and contact are fixed; the AI writes every later question.
 SMART_QUESTIONS = [(k, re.sub(r"^\d/\d ", "", body)) for k, body in CV_QUESTIONS[:2]]
 MAX_AI_QUESTIONS = 8
+# While payments are off (the pilot: everything free), "Criar CV" uses the AI
+# interview, which gets more facts and so a fuller CV. AI_INTERVIEW_WHEN_FREE=0
+# keeps the 6 fixed questions.
+AI_INTERVIEW_WHEN_FREE = os.getenv("AI_INTERVIEW_WHEN_FREE", "1") == "1"
 ENOUGH = Vocab("ja chega", "chega", "terminar", "termina", "acabar", "acabei", "e tudo", "so isso",
                "pronto", "ja esta")
 SMART_YES = Vocab("sim", "quero", "quero o smart", "quero smart", "pagar", "activar", "ativar", "aceito")
@@ -157,7 +180,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -234,9 +257,10 @@ def cv_to_text(cv):
                 head = " - ".join(x for x in (e["title"], e["org"]) if x)
                 out.append(f"{head} ({e['dates']})" if e.get("dates") else head)
                 out += [f"• {d}" for d in e.get("details", [])]
-    for title, key in (("Competências", "skills"), ("Línguas", "languages"), ("Outros", "extras")):
-        if cv.get(key):
-            out += ["", f"*{title}*", ", ".join(cv[key])]
+    for title, lines in pdf.list_sections(cv):
+        out += ["", f"*{title}*"] + lines
+    if cv.get("extras"):
+        out += ["", "*Outros*", ", ".join(cv["extras"])]
     return "\n".join(out)
 
 
@@ -383,6 +407,8 @@ def _handle(state, message):
             return _refine_answer(state, msg)
         if step == "ai_q":
             return _ai_answer(state, msg)
+        if step == "cv_more":
+            return _cv_more(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg)
         if step == "cv_layout":
@@ -450,8 +476,9 @@ def _cv_profile(state, msg):
         profile = "student"
     else:
         return state, [text("Toque num botão, ou escreva *estudante* ou *já trabalho*.", PROFILE_BUTTONS)]
-    state.update(profile=profile, step="cv_q", q=0, answers={},
-                 interview="ai" if state.get("smart") else "fixed")
+    ai = state.get("smart") or (AI_INTERVIEW_WHEN_FREE and not payments.enabled())
+    state.update(profile=profile, step="cv_q", q=0, answers={}, interview="ai" if ai else "fixed")
+    state.pop("more", None)
     state.pop("examples", None)
     state.pop("ai", None)
     replies = [_question(state, 0), event(f"profile_{profile}")]
@@ -494,6 +521,8 @@ def _cv_answer(state, msg):
         options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
         return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
                             [btn("Nenhuma", "nenhuma")])]
+    if key == "experiencia":
+        return _after_experience(state)
     return _next_question(state)
 
 
@@ -537,6 +566,48 @@ def _picked_tasks(msg, tasks):
     return picked, m[2].strip()
 
 
+def _after_experience(state):
+    """After the experience answer (and the tasks step): the follow-ups, then
+    the next question. Only in the fixed interview; the AI interview asks its own."""
+    if state.get("interview") == "ai" or not ASK_FOLLOW_UPS:
+        return _next_question(state)
+    exp = state["answers"].get("experiencia", "")
+    if not exp or answers.says_nothing(exp):
+        return _next_question(state)
+    profile = _profile(state)
+    more = [k for k, by in FOLLOW_UPS.items() if profile in by]
+    if ";" in exp:                       # already listed more than one job
+        more = [k for k in more if k != "anterior"]
+    state["more"] = more
+    return _more_question(state)
+
+
+def _more_question(state):
+    if not state.get("more"):
+        state.pop("more", None)
+        return _next_question(state)
+    key = state["more"][0]
+    state["step"] = "cv_more"
+    button = btn("Não", "nao") if key == "anterior" else B_SKIP
+    return state, [text(FOLLOW_UPS[key][_profile(state)], [button])]
+
+
+def _cv_more(state, msg):
+    key = state["more"][0]
+    if msg in SKIP or msg in NO_MORE:
+        state["more"].pop(0)
+        return _more_question(state)
+    issue = answers.problem(key, msg, allow_nothing=False)
+    if issue:
+        tail = " Se não tiver, toque em *Saltar*." if key == "resultados" else " Se não, escreva *não*."
+        return state, _rejected(issue.split(" Se não tiver")[0] + tail + "\n\n"
+                                + FOLLOW_UPS[key][_profile(state)],
+                                [btn("Não", "nao") if key == "anterior" else B_SKIP])
+    state["answers"][key] = msg[:1500]
+    state["more"].pop(0)
+    return _more_question(state)
+
+
 def _cv_tasks(state, msg):
     offer = state.get("task_offer") or {"role": "", "tasks": []}
     picked, own = _picked_tasks(msg, offer["tasks"])
@@ -547,7 +618,7 @@ def _cv_tasks(state, msg):
     done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
     if done:
         state["answers"]["tarefas"] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
-    return _next_question(state)
+    return _after_experience(state)
 
 
 def _next_question(state):

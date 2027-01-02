@@ -394,6 +394,28 @@ It prints PASS / WARN / FAIL per check and the AI cost of the run, and exits
 with 1 if anything failed. The test student deletes their data at the end;
 its anonymous counts remain in `/stats` like any user's.
 
+## A fuller CV
+
+Lena only writes facts the person gave, so a fuller CV needs more facts:
+
+- **Follow-ups in the 6 questions** (everyone): after the experience answer
+  (and the tasks step), "Um resultado concreto, com números se puder?" and,
+  for people who work, "Teve outro emprego antes deste?". Both are optional
+  ("Saltar" / "Não"), are not counted in the 6, and are skipped when there's
+  no experience; the earlier-job question is skipped when two jobs were
+  already given. They go to the draft as `resultados` and `anterior`.
+- **The AI interview by default in the pilot:** while payments are off,
+  "Criar CV" starts the AI interview (name, contact, then up to 8 questions
+  written for the person). `AI_INTERVIEW_WHEN_FREE=0` keeps the 6 fixed
+  questions. The landing page then says "Converse com a Lena" instead of
+  "Responda a 6 perguntas".
+- **Fuller layout from the same facts:** a 2–3 sentence summary; new
+  **Projectos** and **Certificações** sections; skills grouped one line per
+  group ("Linguagens: Python, SQL") when there are 6 or more of different
+  kinds. Projects and certificates go through the same grounding as the rest.
+  Job titles, employers and technologies are never translated, and the
+  summary uses the job title as written.
+
 ## Checking answers
 
 Lena checks each answer before it goes into the CV, and asks again when it

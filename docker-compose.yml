@@ -50,6 +50,8 @@ services:
       PAY_PRICE_MT: ${PAY_PRICE_MT:-150}
       # Smart mode (AI interview, tasks, Refinar CV), includes the package
       PAY_SMART_PRICE_MT: ${PAY_SMART_PRICE_MT:-300}
+      # Payments off: "Criar CV" uses the AI interview (0 = the 6 fixed questions)
+      AI_INTERVIEW_WHEN_FREE: ${AI_INTERVIEW_WHEN_FREE:-1}
       # Terms, privacy and contact (shown on the site and in the chat)
       LEGAL_NAME: ${LEGAL_NAME:-}
       CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}

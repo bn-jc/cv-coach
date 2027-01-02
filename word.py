@@ -30,7 +30,6 @@ TEAL = RGBColor(0x0F, 0x5C, 0x6E)
 BLACK = RGBColor(0x11, 0x11, 0x11)
 GREY = RGBColor(0x55, 0x55, 0x55)
 
-LISTS = [("Competências", "skills"), ("Línguas", "languages")]
 
 
 def filename(cv):
@@ -142,10 +141,10 @@ def render_docx(cv, layout=pdf.DEFAULT_LAYOUT):
             for detail in e.get("details") or []:
                 doc.add_paragraph(detail, style="List Bullet")
 
-    for title, key in LISTS:
-        if cv.get(key):
-            heading(title)
-            doc.add_paragraph(", ".join(cv[key]))
+    for title, lines in pdf.list_sections(cv):
+        heading(title)
+        for line in lines:
+            doc.add_paragraph(line)
     if cv.get("extras"):
         heading("Outros")
         for x in cv["extras"]:

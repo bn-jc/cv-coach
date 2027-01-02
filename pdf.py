@@ -34,14 +34,31 @@ def sections(cv):
     """Education first for students (the default), experience first for people
     who already work. Flow sets cv["education_first"] from the profile."""
     order = [("Formação", "education"), ("Experiência", "experience")]
-    return order if cv.get("education_first", True) else order[::-1]
+    order = order if cv.get("education_first", True) else order[::-1]
+    return order + [("Projectos", "projects")]
+
+
+LISTS = [("Competências", "skills"), ("Certificações", "certifications"), ("Línguas", "languages")]
+
+
+def list_sections(cv):
+    """(title, lines) for the short lists. Grouped skills ('Linguagens: Python,
+    SQL') and certificates get a line each; anything else is one comma line."""
+    out = []
+    for title, key in LISTS:
+        items = [x for x in cv.get(key) or [] if x]
+        if not items:
+            continue
+        one_each = key == "certifications" or any(":" in x for x in items)
+        out.append((title, items if one_each else [", ".join(items)]))
+    return out
 
 
 def render_html(cv, font_pt=None, layout=DEFAULT_LAYOUT):
     layout = _layout(layout)
     font_pt = font_pt or LAYOUTS[layout]["sizes"][0]
     return _env.get_template("cv.html").render(cv=cv, font_pt=font_pt, layout=layout,
-                                               sections=sections(cv))
+                                               sections=sections(cv), lists=list_sections(cv))
 
 
 def render_pdf(cv, layout=DEFAULT_LAYOUT):
