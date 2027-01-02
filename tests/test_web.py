@@ -244,3 +244,16 @@ def test_the_panel_commands_work_in_the_middle_of_a_question(app_db):
     assert bodies_[0] == "Recomeçámos." and "1" in [b["send"] for b in replies[1]["buttons"]]
     replies = say(c, "descarregar o meu cv")
     assert [r["body"] for r in replies if r["type"] == "text"][0].startswith("Primeiro preciso do seu CV")
+
+
+def test_static_files_get_a_version_so_a_deploy_shows_at_once(app_db):
+    """Cloudflare caches /static for hours: the page links each file with a
+    hash of its content, so a changed file gets a new address."""
+    import hashlib
+    c = client(app_db[0])
+    page = c.get("/chat").text
+    js = hashlib.sha256((web.STATIC / "chat.js").read_bytes()).hexdigest()[:10]
+    css = hashlib.sha256((web.STATIC / "chat.css").read_bytes()).hexdigest()[:10]
+    assert f'src="/static/chat.js?v={js}"' in page and f'href="/static/chat.css?v={css}"' in page
+    assert c.get(f"/static/chat.js?v={js}").status_code == 200
+    assert 'href="/static/landing.css?v=' in c.get("/?inicio").text
