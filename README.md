@@ -276,6 +276,14 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Validation**: after every CV is written or revised (`draft_cv`,
+  `revise_cv`, so also lengths, additions and edits), `llm.validate_cv` has
+  the AI check it against the person's data: invented facts, notes to the
+  person, duplicates, wrong sections, mixed voice, a level above the one
+  chosen, an unconfirmed vacancy requirement. No issues: the CV is kept word
+  for word; issues: the corrected CV is cleaned again and used. If the check
+  fails the CV stands. Logs name only the issue kinds. One extra AI call per
+  CV; `CV_VALIDATION=0` turns it off.
 - **Length**: *Mais curto*, *Médio* and *Mais longo* on the review step (the
   row shows the two the CV isn't now; médio is the default). Each is a fixed
   instruction to `revise_cv` over the same facts; *Mais longo* asks for more than
