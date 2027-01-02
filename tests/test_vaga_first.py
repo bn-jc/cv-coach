@@ -7,6 +7,7 @@ import json
 import pytest
 
 import flow
+import gap
 import llm
 from conftest import FAKE_CV
 from test_flow import AD
@@ -102,15 +103,16 @@ def test_the_tick_list_has_only_the_most_important_requirements_grouped(fake_llm
     state, replies = run(["oi", "1", AD])
     assert state["step"] == "vaga_pick"
     msg = replies[0]
-    assert msg["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga:\n")
+    assert msg["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga (*essencial* é o centro da função):\n")
     # a heading only where a group has two or more: a small phone isn't filled with headings
-    assert ("1 Licenciatura em Contabilidade\n2 Experiência em contabilidade (2 anos)\n"
-            "*Informática*\n3 Excel (avançado)\n4 Primavera\n5 Inglês (fluente) · vantagem") in msg["body"]
+    assert ("1 Licenciatura em Contabilidade · essencial\n2 Experiência em contabilidade (2 anos) · importante\n"
+            "*Informática*\n3 Excel (avançado) · essencial\n4 Primavera · importante\n5 Inglês (fluente) · vantagem"
+            ) in msg["body"]
     for minor in ("Carta de condução", "Pontualidade", "Residir"):     # low importance, or a condition
         assert minor not in msg["body"]
     assert msg["body"].endswith("Responda com os números do que tem mesmo (ex.: *1 3*), ou *nenhuma*. "
                                 "Só o que é verdade entra no CV; as suas outras competências vêm a seguir.")
-    assert msg["web_body"] == ("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo e depois em *Confirmar*. "
+    assert msg["web_body"] == ("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga (*essencial* é o centro da função). Toque no que tem mesmo e depois em *Confirmar*. "
                                "Só o que é verdade entra no CV; as suas outras competências vêm a seguir.")
     # website: toggles, the two Informática ones under their heading, then Confirmar
     assert [(p["send"], p.get("group")) for p in msg["pick"]] == [
@@ -123,7 +125,7 @@ def test_one_group_needs_no_headings(fake_llm, monkeypatch):
         "is_job_ad": True, "job_title": "Analista", "requirements": [
             req("Excel", 5, "Informática", LEVELS), req("SQL", 4, "Informática", LEVELS)]})
     state, replies = run(["oi", "1", AD])
-    assert "*Informática*" not in replies[0]["body"] and "1 Excel\n2 SQL" in replies[0]["body"]
+    assert "*Informática*" not in replies[0]["body"] and "1 Excel · essencial\n2 SQL · importante" in replies[0]["body"]
     assert "group" not in replies[0]["pick"][0]
 
 
@@ -424,3 +426,26 @@ def test_mudar_keeps_the_answers_already_given(fake_llm, ad_read):
     assert bodies(replies)[0].startswith("Agora 2 perguntas rápidas")   # Primavera + other skills
     assert "*Primavera*" in bodies(replies)[0]
     assert {p["text"]: p["level"] for p in state["picked"]}["Excel"] == "Avançado"   # kept
+
+
+def test_after_the_ticks_a_compatibility_score_weighted_by_importance(fake_llm, ad_read):
+    """Licenciatura (5) and Excel (5) ticked of Licenciatura 5, Excel 5, Primavera 4,
+    Experiência 4, Inglês 3 (advantage: 1.5), Carta 2 (advantage: 1), Pontualidade 1."""
+    state, _ = run(["oi", "1", AD, "1 3", "concluída", "avançado"])
+    state, replies = run(["saltar"], state)
+    body = bodies(replies)[0]
+    assert body.startswith("*Compatibilidade com a vaga: 47%*, pelo que marcou.")   # 10 of 21.5
+    assert "Falta o essencial" not in body
+    state, _ = run(["oi", "1", AD, "2"])
+    state, _ = run(["1 a 2 anos", "saltar"], state)
+    assert state["step"] == "cv_profile"
+    pct, lacking = flow._self_score(state)
+    assert lacking == ["Licenciatura em Contabilidade", "Excel"]
+
+
+def test_the_importance_labels():
+    assert [gap.importance_label(w) for w in (5, 4, 3, 2, 1)] == ["essencial", "importante", "importante", "útil", "útil"]
+    assert gap.importance_label(5, "advantage") == "vantagem"
+    assert gap.score([{"importance": 5, "kind": "required", "status": "matched"},
+                      {"importance": 5, "kind": "required", "status": "partial"}]) == 75
+    assert gap.score([]) is None

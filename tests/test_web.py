@@ -191,8 +191,9 @@ def test_the_skill_tick_list_reaches_the_website(app_db, monkeypatch):
     assert [(p["label"], p.get("group")) for p in reply["pick"]][:3] == [
         ("Licenciatura em Contabilidade", None), ("Experiência em contabilidade (2 anos)", None),
         ("Excel (avançado)", "Informática")]
+    assert [p["tag"] for p in reply["pick"]][:3] == ["essencial", "importante", "essencial"]
     assert reply["pick"][2]["shown"] == "Excel"
-    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo")
+    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga")
     assert [b["label"] for b in reply["buttons"]] == ["Nenhuma"]
     assert "1/2 Qual é o seu nível de *Excel*?" in bodies(say(c, "3"))[0]
     say(c, "avançado")

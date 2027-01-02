@@ -209,6 +209,12 @@
       if (p.on) chosen.add(p);                  // ticked before: they came back to change it
       el.setAttribute("aria-pressed", String(chosen.has(p)));
       el.textContent = p.label;
+      if (p.tag) {                              // "essencial", "importante", "útil", "vantagem"
+        const tag = document.createElement("span");
+        tag.className = `chip-tag tag-${p.tag.normalize("NFD").replace(/[^a-z]/g, "")}`;
+        tag.textContent = p.tag;
+        el.append(" ", tag);
+      }
       el.addEventListener("click", () => {
         if (chosen.has(p)) chosen.delete(p);
         else {

@@ -218,3 +218,13 @@ textarea {
 .pv-muted, .pv-note { color: var(--muted); }
 .pv-title { margin-top: 8px !important; font-weight: 600; }
 .pv-note { margin-top: 8px !important; font-size: 12px; }
+
+/* Tick list: long requirements wrap inside the chip; importance as a small tag */
+.chip-pick { max-width: 100%; text-align: left; white-space: normal; line-height: 1.3; }
+.chip-tag {
+  display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: var(--r-pill);
+  font-size: 12px; font-weight: 600; vertical-align: 1px; white-space: nowrap;
+  border: 1px solid currentColor; opacity: .85;
+}
+.chip-tag.tag-essencial { background: var(--brand); color: var(--brand-ink, #fff); border-color: var(--brand); opacity: 1; }
+.chip-pick[aria-pressed="true"] .chip-tag { border-color: currentColor; background: transparent; color: inherit; }

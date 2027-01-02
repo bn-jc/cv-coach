@@ -276,6 +276,13 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Importance and compatibility**: each requirement in the tick list is
+  labelled *essencial* (importance 5), *importante* (3–4), *útil* (1–2) or
+  *vantagem* (from the ad reading's `importance`; a tag on the website chip).
+  After the ticks and other skills: "Compatibilidade com a vaga: 47%, pelo que
+  marcou", plus the essential requirements they lack. `gap.score` weighs each
+  skill requirement by importance (advantages at half; partly met = half),
+  and *comparar* shows the same score from the written CV, essentials first.
 - **Tap, don't type**: most questions offer options to tap, several at once,
   then *Confirmar*; anything typed in the box goes along ("Excel, CRM, Canva").
   Contact: cities. Education, experience, skills, languages: common answers

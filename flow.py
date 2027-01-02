@@ -459,12 +459,48 @@ def _req_items(reqs, limit=MAX_PICK):
     return top
 
 
-def _pick_label(item):
+def _pick_label(item, with_importance=True):
     tag = f" ({item['ad_level']})" if item["ad_level"] and item["ad_level"].lower() not in item["text"].lower() else ""
-    return item["text"] + tag + (" · vantagem" if item["kind"] == gap.ADVANTAGE else "")
+    imp = " · " + _importance(item) if with_importance else ""
+    return item["text"] + tag + imp
+
+
+def _importance(item):
+    return gap.importance_label(item.get("weight", 3), item["kind"])
 
 
 HONEST = "Só o que é verdade entra no CV; as suas outras competências vêm a seguir."
+IMPORTANCE_KEY = "*essencial* é o centro da função"
+
+
+def _self_score(state):
+    """Compatibility from what they ticked and tapped (not yet a CV): every
+    skill requirement of the ad, by importance. (pct, essentials they lack)."""
+    have = {norm(r["text"]) for r in state.get("picked") or []}
+    other = norm(state.get("other_skills") or "")
+    rows, lacking = [], []
+    for raw in state.get("job_reqs") or []:
+        r = gap._as_item(raw)
+        if r["type"] != gap.SKILL or not r["requirement"]:
+            continue
+        key = norm(r["requirement"])
+        met = key in have or (len(key) > 3 and key in other)
+        rows.append({**r, "status": gap.MATCHED if met else "missing"})
+        if not met and r["kind"] == gap.REQUIRED and r["importance"] >= 5:
+            lacking.append(r["requirement"])
+    return gap.score(rows), lacking
+
+
+def _score_line(state):
+    pct, lacking = _self_score(state)
+    if pct is None:
+        return ""
+    line = f"*Compatibilidade com a vaga: {pct}%*, pelo que marcou."
+    if lacking:
+        line += " Falta o essencial: " + "; ".join(lacking[:3]) + "."
+    elif pct >= 70:
+        line += " Bom perfil para esta vaga."
+    return line + " Depois do CV, escreva *comparar* para ver o detalhe.\n\n"
 
 
 def _pick_reply(state, head="", marked=()):
@@ -481,11 +517,12 @@ def _pick_reply(state, head="", marked=()):
         last = r["group"]
         lines.append(f"{i} {_pick_label(r)}")
     before = f" Antes marcou: {' '.join(str(i) for i in marked)}." if marked else ""
-    body = (f"{head}O mais importante para esta vaga:\n" + "\n".join(lines)
+    body = (f"{head}O mais importante para esta vaga ({IMPORTANCE_KEY}):\n" + "\n".join(lines)
             + f"\n\nResponda com os números do que tem mesmo (ex.: *1 3*), ou *nenhuma*.{before} {HONEST}")
-    web = f"{head}Toque no que tem mesmo e depois em *Confirmar*. {HONEST}"
+    web = (f"{head}O mais importante para esta vaga ({IMPORTANCE_KEY}). "
+           f"Toque no que tem mesmo e depois em *Confirmar*. {HONEST}")
     return text(body, [btn("Nenhuma", "nenhuma")], web_body=web,
-                pick=[{"label": _pick_label(r), "send": str(i), "shown": r["text"],
+                pick=[{"label": _pick_label(r, False), "tag": _importance(r), "send": str(i), "shown": r["text"],
                        **({"group": r["group"]} if headed(r) else {}),
                        **({"on": True} if i in marked else {})}
                       for i, r in enumerate(items, 1)])
@@ -635,7 +672,7 @@ def _vaga_other(state, msg):
             return state, [_other_reply(state, "Não percebi. " + OTHER_SKILLS)]
         state["other_skills"] = msg[:MAX_EDIT_CHARS]
     state["step"] = "cv_profile"
-    return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
+    return state, [text(_score_line(state) + PROFILE_QUESTION, PROFILE_BUTTONS)]
 
 
 def _with_choice(item):

@@ -245,7 +245,7 @@ def test_conditions_are_not_judged_and_advantages_not_counted():
                      "Comunicação e influência", "Inglês"]]
     out = gap.format_report(report, CATALOGUE, "Representante de Vendas")
     assert "Cumpre 1 de 3 requisitos obrigatórios (1 em parte)." in out
-    assert "🟡 Informática (Office e Internet): Office não aparece\n   → Se usa Word, acrescente-o." in out
+    assert "🟡 Informática (Office e Internet) · importante: Office não aparece\n   → Se usa Word, acrescente-o." in out
     assert "*Vantagens (não obrigatórias)*\n❌ Inglês\n   → Se fala inglês" in out
     assert "• Possuir computador e smartphone" in out and "• Residência em Maputo" in out
     assert "❌ Possuir" not in out and "❌ Residência" not in out
@@ -275,4 +275,4 @@ def test_all_required_met_even_with_missing_advantages():
 
 def test_bad_kind_or_type_from_the_model_means_required_skill():
     item = gap._as_item({"text": "SQL", "kind": "must", "type": "?"})
-    assert item == {"requirement": "SQL", "kind": "required", "type": "skill"}
+    assert item == {"requirement": "SQL", "kind": "required", "type": "skill", "importance": 3}

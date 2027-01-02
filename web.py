@@ -360,7 +360,7 @@ def message(body: MessageIn, request: Request, response: Response):
             if r.get("pick_join"):   # ", " for words ("Excel, Word"); numbers default to " "
                 item["pick_join"] = r["pick_join"]
             if r.get("pick"):      # tick several, then Confirmar (WhatsApp types the numbers)
-                item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group", "on") if k in b} for b in r["pick"]]
+                item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group", "on", "tag") if k in b} for b in r["pick"]]
             out.append(item)
         elif r["type"] == "preview":
             out.append({k: r[k] for k in ("type", "name", "contact", "job", "sections")})
