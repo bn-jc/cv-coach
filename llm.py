@@ -353,12 +353,26 @@ def draft_cv(answers, profile="student", job="", trade=""):
 
 # Ready-made CVs for practical jobs (templates.py): the person ticked tasks from a list.
 TRADE_RULE = (
-    "O CV é para um trabalho prático: {trade}. Linguagem simples e concreta, sem palavras de escritório. "
-    "O resumo diz o trabalho, os anos de experiência (só a partir das datas dadas) e dois pontos fortes "
-    "tirados das tarefas confirmadas. Em 'details' de cada emprego põe as tarefas confirmadas que lhe "
-    "cabem, e em 'skills' as mesmas como competências curtas (ex.: 'Assentamento de blocos'). Usa só as "
-    "tarefas que a pessoa confirmou: nunca acrescentes outras típicas do trabalho. A escolaridade vai em "
-    "'education'; carta de condução e cursos em 'certifications'. Não escrevas referências. ")
+    "O CV é para um trabalho prático: {trade}. Linguagem simples e concreta, sem palavras de escritório, "
+    "mas um CV completo e cheio, nunca uma lista seca de palavras. "
+    "'summary': 3 a 4 frases: o trabalho que procura; os anos de experiência (só a partir das datas dadas) "
+    "ou, se ainda não trabalhou nesta função, que procura o primeiro emprego; dois ou três pontos fortes "
+    "tirados das tarefas confirmadas e das qualidades que a pessoa escolheu; e a disponibilidade, se a deu. "
+    "Se trabalhou: em 'details' de cada emprego, cada tarefa confirmada vira uma frase completa de 10 a 18 "
+    "palavras, na primeira pessoa, que explica como e para quê a faz (ex.: 'Transportar pessoas' -> "
+    "'Transporto passageiros com conforto e segurança, cumprindo os horários e os percursos combinados'). "
+    "Se ainda não trabalhou nesta função: 'experience' fica VAZIO (nunca um emprego sem empresa nem datas); "
+    "as tarefas confirmadas vão em 'skills', uma por linha no formato 'Tema: frase de 8 a 14 palavras' "
+    "(ex.: 'Condução: segura e pontual, também em longas distâncias e com carga'). "
+    "Se trabalhou, 'skills' tem as tarefas como competências curtas diferentes das frases dos empregos "
+    "(ex.: 'Assentamento de blocos', 'Leitura de plantas simples'). Em ambos os casos junta a 'skills' as "
+    "qualidades escolhidas (ex.: 'Pontualidade', 'Honestidade'). "
+    "Elaborar é explicar melhor o que a pessoa confirmou; nunca acrescentes tarefas, empresas, números, "
+    "veículos ou lugares que ela não deu. "
+    "A escolaridade vai em 'education'; carta de condução (com o que a categoria permite conduzir, ex.: "
+    "'Carta de condução - Categoria C: veículos pesados de mercadorias') e cursos em 'certifications'. "
+    "Em 'extras': a disponibilidade numa linha ('Disponibilidade: imediata, turnos, viagens'), o regime e "
+    "outras escolhas dadas. Não escrevas referências. ")
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):

@@ -792,3 +792,8 @@ def test_cancel_an_addition(fake_llm):
     state = _at_review(fake_llm)
     state, _ = run(["adicionar formacao", "nao acrescentar"], state)
     assert state["step"] == "cv_review" and "add_kind" not in state
+
+
+def test_a_city_alone_then_a_phone_keeps_both(fake_llm):
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "Maputo", "84 123 4567"])
+    assert state["answers"]["contacto"] == "84 123 4567, Maputo"

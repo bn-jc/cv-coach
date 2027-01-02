@@ -1249,7 +1249,9 @@ def _tpl_questions(state):
         ("certificados", "text", f"Tem algum curso ou certificado?\nEx.: {tpl['cert_ex']}. "
                                  "Se não, toque em *Não*.", None),
     ] + [(k, "choice", q, opts) for k, _label, q, opts in tpl["extras"]]
-      + [("linguas", "tick", "Que línguas fala?", templates.LANGUAGES)])
+      + [("qualidades", "tick", f"Que qualidades tem como {job}? Só as que são mesmo suas.", templates.QUALITIES),
+         ("disponibilidade", "tick", "Que disponibilidade tem para trabalhar?", templates.AVAILABILITY),
+         ("linguas", "tick", "Que línguas fala?", templates.LANGUAGES)])
 
 
 def _tpl_labels(state):
@@ -1260,8 +1262,12 @@ def _tpl_labels(state):
 def _tpl_facts(state):
     """What the AI gets: the answers, the extras under their labels."""
     labels = {**_tpl_labels(state), "formacao": "Escolaridade", "certificados": "Cursos e certificados",
-              "linguas": "Línguas"}
-    return {labels.get(k, k): v for k, v in state["answers"].items()}
+              "linguas": "Línguas", "qualidades": "Qualidades pessoais", "disponibilidade": "Disponibilidade"}
+    out = {labels.get(k, k): v for k, v in state["answers"].items()}
+    if not state["answers"].get("experiencia"):        # "ainda não trabalhei": no job to invent
+        out["Experiência profissional"] = (f"Ainda não trabalhou como {_tpl_title(state)}: 'experience' vazio; "
+                                           "as tarefas são o que sabe fazer.")
+    return out
 
 
 def _tpl_start(state, key, g=None):
@@ -1284,12 +1290,14 @@ def _tpl_question(state):
     if kind == "tick":
         tasks = key == "tarefas"
         lines = "\n".join(f"{i} {o}" for i, o in enumerate(opts, 1))
-        more = templates.TEMPLATES[state["tpl"]]["own_ex"] if tasks else "francês"
+        more = (templates.TEMPLATES[state["tpl"]]["own_ex"] if tasks else
+                {"linguas": "francês", "qualidades": "paciência", "disponibilidade": "só de manhã"}.get(key, "outra"))
         marked = state.get("tpl_ticked", []) if tasks else []
         before = f" Antes marcou: {' '.join(map(str, marked))}." if marked else ""
         honest = " Só o que é verdade entra no CV." if tasks else ""
         body_wa = f"{head}\n{lines}\n\nResponda com os números e junte outras (ex.: *1 3, {more}*).{before}{honest}"
-        web = (f"{head} Toque no que {'faz' if tasks else 'fala'} mesmo. "
+        verb = {"tarefas": "no que faz mesmo", "linguas": "no que fala mesmo"}.get(key, "nas que se aplicam")
+        web = (f"{head} Toque {verb}. "
                f"{'Outras tarefas' if tasks else 'Outra'}? Escreva na caixa antes de *Confirmar*.{honest}")
         none = btn("Nenhuma", "nenhuma") if tasks else B_SKIP
         return text(body_wa, [none], web_body=web, pick_extra=True,
@@ -1302,6 +1310,14 @@ def _tpl_question(state):
     if key == "contacto":
         return _contact_reply(head)
     return text(head)
+
+
+def _with_earlier_contact(state, msg):
+    """'Maputo' was refused (no phone), then '842217064': the CV gets both."""
+    part = state.pop("contact_part", "")
+    if part and norm(part) not in norm(msg):
+        return f"{msg}, {part}"
+    return msg
 
 
 def _tpl_with_change_hint(state, reply):
@@ -1323,7 +1339,11 @@ def _tpl_answer(state, msg):
     if kind == "text":
         nothing = msg in SKIP or msg in NO_MORE or msg in NO_WORK or answers.says_nothing(msg)
         if not (key in ("experiencia", "certificados") and nothing):
+            if key == "contacto":
+                msg = _with_earlier_contact(state, msg)
             issue = answers.problem(key if key in ("nome", "contacto") else "extras", msg)
+            if issue and key == "contacto":
+                state["contact_part"] = msg[:120]               # "Maputo": kept for the phone that follows
             if issue:
                 q = _tpl_question(state)
                 return state, _rejected(issue if key in ("nome", "contacto") else f"{issue}\n\n{q['body']}",
@@ -1381,7 +1401,11 @@ def _cv_answer(state, msg):
     key = _questions(state)[q][0]
     if key.startswith(REQ_PREFIX) and (answers.says_nothing(msg) or msg in NO_MORE or msg in SKIP):
         return _next_question(state)            # optional: the skill stays, without an example
+    if key == "contacto":
+        msg = _with_earlier_contact(state, msg)
     issue = answers.problem(key, msg)
+    if issue and key == "contacto":
+        state["contact_part"] = msg[:120]       # a city alone, kept for the phone that follows
     if issue:
         question = _question(state, q)
         if key in ("nome", "contacto"):          # the hint already says what to write
