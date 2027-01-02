@@ -19,7 +19,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 import brand
@@ -239,6 +239,31 @@ def landing(request: Request):
             .replace("__PRICES__", _prices())
             .replace("__FREE_NOTE__", free_note).replace("__PAY_FAQ__", pay_faq))
     return HTMLResponse(page)
+
+
+@router.get("/manifest.webmanifest", include_in_schema=False)
+def manifest():
+    """Lets Android add Lena to the home screen with its icon; opens the chat."""
+    return JSONResponse({
+        "name": brand.NAME, "short_name": brand.NAME[:12],
+        "description": brand.TAGLINE, "lang": "pt-MZ",
+        "start_url": "/chat", "scope": "/", "display": "standalone",
+        "background_color": "#ffffff", "theme_color": "#0f6b4f",
+        "icons": [
+            {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+            {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png",
+             "purpose": "maskable"},
+        ],
+    }, media_type="application/manifest+json")
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    # Browsers ask for this path on their own; a PNG in it works everywhere.
+    return FileResponse(STATIC / "icon-32.png", media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/chat", include_in_schema=False)

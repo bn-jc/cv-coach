@@ -121,3 +121,33 @@ def test_termos_is_an_answer_inside_the_cv_questions(fake_llm):
     state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567"])
     state, replies = run(["termos"], state)
     assert state["step"] == "cv_q"                               # free text, not the command
+
+
+# ---------- icon ----------
+
+@pytest.mark.parametrize("path", ["/", "/chat", "/termos"])
+def test_pages_link_the_icon_and_manifest(site, path):
+    html = site.get(path).text
+    assert 'href="/static/icon.svg"' in html and 'href="/static/apple-touch-icon.png"' in html
+    assert 'href="/manifest.webmanifest"' in html and 'href="data:,"' not in html
+
+
+def test_icon_files_are_served(site):
+    for name, kind in [("icon.svg", "image/svg+xml"), ("icon-32.png", "image/png"),
+                       ("apple-touch-icon.png", "image/png"), ("icon-192.png", "image/png"),
+                       ("icon-512.png", "image/png"), ("icon-maskable-512.png", "image/png")]:
+        r = site.get(f"/static/{name}")
+        assert r.status_code == 200 and r.headers["content-type"].startswith(kind), name
+    r = site.get("/favicon.ico")
+    assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_manifest_opens_the_chat_with_the_icons(site):
+    m = site.get("/manifest.webmanifest")
+    assert m.headers["content-type"].startswith("application/manifest+json")
+    data = m.json()
+    assert data["start_url"] == "/chat" and data["name"] == "Lena"
+    assert {i["src"] for i in data["icons"]} >= {"/static/icon-192.png", "/static/icon-512.png"}
+    assert any(i.get("purpose") == "maskable" for i in data["icons"])
+    for i in data["icons"]:
+        assert site.get(i["src"]).status_code == 200

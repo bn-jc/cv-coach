@@ -230,6 +230,10 @@ Every "Começar o meu CV" button opens `/chat`.
   has chatted here before) is sent straight to `/chat`. `/?inicio` shows the
   landing page anyway.
 - Brand names and the retention period fill in as in the chat.
+- **Icon:** an L in a chat bubble. `static/icon.svg` (tabs), `icon-32.png`
+  (older browsers, also served at `/favicon.ico`), `apple-touch-icon.png`
+  (iPhone home screen) and `icon-192/512.png` plus a maskable 512 for Android
+  through `/manifest.webmanifest` ("Adicionar ao ecrã inicial" opens the chat).
 
 ## Terms, privacy and contact
 
