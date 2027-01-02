@@ -103,54 +103,84 @@ def courses_for(requirement, catalogue, limit=MAX_COURSES_PER_GAP):
     return [cid for _, _, cid in hits[:limit]]
 
 
-def _keyword_report(requirements, cv_text, catalogue):
-    report = []
-    for req in requirements:
-        status, reason = judge_by_keywords(req, cv_text)
-        courses = courses_for(req, catalogue) if status != MATCHED else []
-        report.append({"requirement": req, "status": status,
-                       "reason": reason, "courses": courses})
-    return report
+REQUIRED, ADVANTAGE = "required", "advantage"
+SKILL, CONDITION = "skill", "condition"
+
+
+def _as_item(req):
+    """A requirement from the LLM ({text, kind, type}) or a plain string
+    (older callers, tests): plain strings are required skills."""
+    if isinstance(req, dict):
+        kind = req.get("kind") if req.get("kind") in (REQUIRED, ADVANTAGE) else REQUIRED
+        rtype = req.get("type") if req.get("type") in (SKILL, CONDITION) else SKILL
+        return {"requirement": str(req.get("text", "")).strip(), "kind": kind, "type": rtype}
+    return {"requirement": str(req).strip(), "kind": REQUIRED, "type": SKILL}
+
+
+def _keyword_result(req, cv_text, catalogue):
+    status, reason = judge_by_keywords(req, cv_text)
+    courses = courses_for(req, catalogue) if status != MATCHED else []
+    return {"status": status, "reason": reason, "tip": "", "courses": courses}
+
+
+def _judged(skills, cv_text, catalogue, judge):
+    """Judge results for the skill requirements, or None to use keywords."""
+    if judge is None or not skills:
+        return None
+    try:
+        results = judge(skills, cv_text, catalogue)
+    except Exception:
+        log.exception("LLM judge failed; using keyword judge")
+        return None
+    if len(results) != len(skills):
+        log.warning("LLM judge returned %d results for %d requirements; using keyword judge",
+                    len(results), len(skills))
+        return None
+    return results
+
+
+def _from_judge(req, res, cv_text, catalogue, known_ids):
+    status = res.get("status")
+    if status not in (MATCHED, PARTIAL, MISSING):
+        return _keyword_result(req, cv_text, catalogue)
+    if status == MATCHED:
+        return {"status": MATCHED, "reason": "", "tip": "", "courses": []}
+    # Catalogue-only rule: drop any id the model made up.
+    courses = [cid for cid in res.get("course_ids", []) if cid in known_ids][:MAX_COURSES_PER_GAP]
+    if _needs_no_course(normalize(req)):
+        courses = []
+    if not courses:
+        courses = courses_for(req, catalogue)
+    return {"status": status, "reason": (res.get("reason") or "").strip(),
+            "tip": (res.get("tip") or "").strip(), "courses": list(dict.fromkeys(courses))}
 
 
 def analyse(requirements, cv_text, catalogue, judge=None):
     """Build the gap report.
 
-    judge(requirements, cv_text, catalogue) is the LLM judge (llm.judge_requirements).
-    If it is missing, fails, or returns something unusable, the keyword judge is used.
+    Requirements are {text, kind, type} dicts from llm.extract_requirements or
+    plain strings. Conditions (owning a laptop, contract type, where one lives)
+    are not judged: a CV can't show them and no course fills them.
+    judge(requirements, cv_text, catalogue) is the LLM judge (llm.judge_requirements);
+    if it is missing, fails, or returns something unusable, the keyword judge is used.
     Courses are always restricted to ids that exist in the catalogue.
     """
-    if judge is None:
-        return _keyword_report(requirements, cv_text, catalogue)
-    try:
-        results = judge(requirements, cv_text, catalogue)
-    except Exception:
-        log.exception("LLM judge failed; using keyword judge")
-        return _keyword_report(requirements, cv_text, catalogue)
-    if len(results) != len(requirements):
-        log.warning("LLM judge returned %d results for %d requirements; using keyword judge",
-                    len(results), len(requirements))
-        return _keyword_report(requirements, cv_text, catalogue)
-
+    items = [i for i in map(_as_item, requirements) if i["requirement"]]
+    skills = [i["requirement"] for i in items if i["type"] == SKILL]
+    results = _judged(skills, cv_text, catalogue, judge)
     known_ids = {c["id"] for c in catalogue}
-    report = []
-    for req, res in zip(requirements, results):
-        status = res.get("status")
-        if status not in (MATCHED, PARTIAL, MISSING):
-            status, reason = judge_by_keywords(req, cv_text)
+    report, n = [], 0
+    for item in items:
+        if item["type"] == CONDITION:
+            report.append({**item, "status": CONDITION, "reason": "", "tip": "", "courses": []})
+            continue
+        req = item["requirement"]
+        if results is None:
+            out = _keyword_result(req, cv_text, catalogue)
         else:
-            reason = (res.get("reason") or "").strip()
-        courses = []
-        if status != MATCHED:
-            # Catalogue-only rule: drop any id the model made up.
-            courses = [cid for cid in res.get("course_ids", []) if cid in known_ids]
-            courses = courses[:MAX_COURSES_PER_GAP]
-            if _needs_no_course(normalize(req)):
-                courses = []
-            if not courses:
-                courses = courses_for(req, catalogue)
-        report.append({"requirement": req, "status": status, "reason": reason,
-                       "courses": list(dict.fromkeys(courses))})
+            out = _from_judge(req, results[n], cv_text, catalogue, known_ids)
+        n += 1
+        report.append({**item, **out})
     return report
 
 
@@ -159,7 +189,7 @@ COST = {"free": "grátis", "paid_aid": "pago, há apoio financeiro", "paid": "pa
         "unknown": "preço a confirmar"}
 
 
-MAX_COURSES_SHOWN = 5
+MAX_COURSES_SHOWN = 3
 
 
 def _local_course_for(gaps, catalogue):
@@ -185,28 +215,53 @@ def _with_local(shown, gaps, by_id, catalogue):
     return (top[:MAX_COURSES_SHOWN - 1] if len(top) == MAX_COURSES_SHOWN else top) + [pick]
 
 
+def _courses_in_order(gaps, by_id):
+    """Each gap's best course first, then the second choices: with only a few
+    slots, more gaps get a course."""
+    shown = []
+    for rank in range(MAX_COURSES_PER_GAP):
+        for r in gaps:
+            if rank < len(r["courses"]):
+                cid = r["courses"][rank]
+                if cid in by_id and cid not in shown:
+                    shown.append(cid)
+    return shown
+
+
+def _line(r):
+    reason = f": {r['reason']}" if r["reason"] and r["status"] == PARTIAL else ""
+    line = f"{ICON[r['status']]} {r['requirement']}{reason}"
+    if r.get("tip") and r["status"] != MATCHED:
+        line += f"\n   → {r['tip']}"
+    return line
+
+
 def format_report(report, catalogue, job_title=""):
     by_id = {c["id"]: c for c in catalogue}
-    n_ok = sum(r["status"] == MATCHED for r in report)
+    skills = [r for r in report if r.get("type", SKILL) == SKILL]
+    required = [r for r in skills if r.get("kind", REQUIRED) == REQUIRED]
+    extras = [r for r in skills if r.get("kind") == ADVANTAGE]
+    conditions = [r for r in report if r.get("type") == CONDITION]
+
     lines = []
     if job_title:
         lines.append(f"*Vaga: {job_title}*")
-    lines.append(f"Cumpre {n_ok} de {len(report)} requisitos.")
-    for r in report:
-        extra = f" ({r['reason']})" if r["reason"] and r["status"] == PARTIAL else ""
-        lines.append(f"{ICON[r['status']]} {r['requirement']}{extra}")
+    if required:
+        n_ok = sum(r["status"] == MATCHED for r in required)
+        n_part = sum(r["status"] == PARTIAL for r in required)
+        part = f" ({n_part} em parte)" if n_part else ""
+        lines.append(f"Cumpre {n_ok} de {len(required)} requisitos obrigatórios{part}.")
+        lines += [_line(r) for r in required]
+    if extras:
+        lines.append("\n*Vantagens (não obrigatórias)*")
+        lines += [_line(r) for r in extras]
+    if conditions:
+        lines.append("\n*Confirme se cumpre (o CV não precisa de mostrar)*")
+        lines += [f"• {r['requirement']}" for r in conditions]
 
-    gaps = [r for r in report if r["status"] != MATCHED]
-    shown, no_course = [], []
-    for r in gaps:
-        if r["courses"]:
-            for cid in r["courses"]:
-                if cid not in shown and cid in by_id:
-                    shown.append(cid)
-        else:
-            no_course.append(r["requirement"])
-
-    shown = _with_local(shown, gaps, by_id, catalogue)
+    required_gaps = [r for r in required if r["status"] != MATCHED]
+    gaps = required_gaps + [r for r in extras if r["status"] != MATCHED]
+    shown = _with_local(_courses_in_order(gaps, by_id), gaps, by_id, catalogue)
     if shown:
         lines.append("\n*Cursos sugeridos*")
         for cid in shown:
@@ -216,8 +271,11 @@ def format_report(report, catalogue, job_title=""):
             check = " (link por confirmar)" if not c.get("verified", True) else ""
             lines.append(f"• {c['title']} — {c['provider']}, {COST.get(c['cost'], c['cost'])}, {lang}{where}\n"
                          f"  {c['url']}{check}")
+    no_course = [r["requirement"] for r in required_gaps if not r["courses"] and not r.get("tip")]
     if no_course:
         lines.append("\nSem curso no nosso catálogo para: " + "; ".join(no_course) + ".")
-    if not gaps:
-        lines.append("\nO seu CV cobre todos os requisitos. Boa sorte!")
+    if required and not required_gaps:
+        lines.append("\nO seu CV cobre todos os requisitos obrigatórios. Candidate-se!")
+    elif any(r.get("tip") for r in gaps):
+        lines.append("\nSe tem o que falta, mostre-o no CV (→) antes de se candidatar.")
     return "\n".join(lines)

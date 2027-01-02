@@ -277,7 +277,19 @@ REQ_SCHEMA = {
     "type": "object",
     "properties": {
         "job_title": {"type": "string"},
-        "requirements": {"type": "array", "items": {"type": "string"}},
+        "requirements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["required", "advantage"]},
+                    "type": {"type": "string", "enum": ["skill", "condition"]},
+                },
+                "required": ["text", "kind", "type"],
+                "additionalProperties": False,
+            },
+        },
     },
     "required": ["job_title", "requirements"],
     "additionalProperties": False,
@@ -286,9 +298,16 @@ REQ_SCHEMA = {
 
 def extract_requirements(job_ad):
     system = BASE_RULES + (
-        " Extrai do anúncio de emprego os requisitos (competências, formação, "
-        "experiência, línguas, carta de condução, etc.). Cada requisito curto "
-        "(máx. 8 palavras), em português. No máximo 12 requisitos."
+        " Extrai do anúncio de emprego os requisitos do candidato. Cada requisito curto "
+        "(máx. 8 palavras), em português, um por linha do anúncio (não dividas uma linha "
+        "em vários). No máximo 12. Ignora funções, benefícios, notas e instruções de candidatura, "
+        "exceto uma preferência por residentes, que é uma condição. "
+        "'kind': advantage se o anúncio diz vantagem, preferência, desejável ou similar; "
+        "senão required. "
+        "'type': skill para o que um CV pode mostrar (formação, experiência, competências, "
+        "línguas, informática, comunicação, carta de condução); condition para o que um CV "
+        "não mostra nem um curso resolve (ter computador ou telemóvel, disponibilidade de "
+        "horário, viagens ou tipo de contrato, local de residência, idade, documentos)."
     )
     return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000, kind="extract_requirements")
 
@@ -304,9 +323,10 @@ JUDGE_SCHEMA = {
                     "requirement": {"type": "string"},
                     "status": {"type": "string", "enum": ["matched", "partial", "missing"]},
                     "reason": {"type": "string"},
+                    "tip": {"type": "string"},
                     "course_ids": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["requirement", "status", "reason", "course_ids"],
+                "required": ["requirement", "status", "reason", "tip", "course_ids"],
                 "additionalProperties": False,
             },
         }
@@ -317,16 +337,23 @@ JUDGE_SCHEMA = {
 
 
 def judge_requirements(requirements, cv_text, catalogue):
-    """For each requirement: matched / partial / missing, a short reason and
-    course ids. Course ids are checked against the catalogue by the caller."""
+    """For each requirement: matched / partial / missing, a short reason, a CV
+    tip and course ids. Course ids are checked against the catalogue by the caller."""
     courses = "\n".join(f"{c['id']}: {c['title']} [{', '.join(c['skills'])}]" for c in catalogue)
     reqs = "\n".join(f"{i + 1}. {r}" for i, r in enumerate(requirements))
     system = BASE_RULES + (
         " Compara cada requisito da vaga com o CV. "
-        "matched = o CV mostra claramente o requisito (aceita sinónimos e equivalentes em inglês). "
+        "matched = o CV mostra claramente o requisito (aceita sinónimos, equivalentes em inglês "
+        "e formação superior à pedida). "
         "partial = o CV mostra algo relacionado mas mais fraco (nível, anos ou área diferente). "
+        "Para comunicação, negociação, vendas ou organização, conta como partial uma experiência "
+        "que as use (atendimento, vendas, apresentações, liderança de grupo, voluntariado). "
         "missing = o CV não mostra nada. Não assumas competências que o CV não menciona. "
         "'reason': máx. 10 palavras, em português, vazio se matched. "
+        "'tip': se partial ou missing, máx. 14 palavras, em português, a dizer ao candidato "
+        "como mostrar o requisito no CV caso o tenha, começando por 'Se' (ex.: 'Se já usou "
+        "Excel, acrescente-o às competências.'). Nunca afirmes que o candidato o tem. "
+        "Vazio se matched. "
         "'course_ids': só para partial/missing, só ids da lista de cursos, e só se o curso "
         "ensina mesmo esse requisito; senão lista vazia. Nunca inventes ids. "
         "Graus académicos e cartas de condução não se resolvem com cursos: lista vazia. "
