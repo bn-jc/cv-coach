@@ -50,6 +50,10 @@ services:
       PAY_PRICE_MT: ${PAY_PRICE_MT:-150}
       # Smart mode (AI interview, tasks, Refinar CV), includes the package
       PAY_SMART_PRICE_MT: ${PAY_SMART_PRICE_MT:-300}
+      # Terms, privacy and contact (shown on the site and in the chat)
+      LEGAL_NAME: ${LEGAL_NAME:-}
+      CONTACT_WHATSAPP: ${CONTACT_WHATSAPP:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
 
       # WhatsApp Cloud API (leave empty for a website-only pilot)
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}

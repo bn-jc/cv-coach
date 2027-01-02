@@ -17,6 +17,7 @@ import re
 
 import answers
 import brand
+import legal
 import gap
 import llm
 import payments
@@ -166,8 +167,13 @@ LAYOUT_NAMES = {k: Vocab(k, v["name"]) for k, v in pdf.LAYOUTS.items()}
 
 REVIEW_PROMPT = ("Responda *está bom* para receber o CV em Word (editável), ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
+TERMS_WORDS = {"termos", "termos e condicoes", "condicoes", "reembolso", "reembolsos", "devolucao",
+               "contacto", "contactos", "contactar", "falar com uma pessoa", "falar com alguem",
+               "privacidade", "politica de privacidade"}
+TERMS_WORDS = {norm(w) for w in TERMS_WORDS}      # norm() also folds doubled letters
 # Exact words only: "smart" is one letter from the greeting "start".
-SMART_WORDS = {"smart", "modo smart", "quero smart", "quero o smart", "smart mode", "modo inteligente"}
+SMART_WORDS = {norm(w) for w in ("smart", "modo smart", "quero smart", "quero o smart", "smart mode",
+                                  "modo inteligente")}
 EDIT_CMDS = Vocab("editar", "editar cv", "editar o cv", "editar este cv", "melhorar o cv", "melhorar cv",
                   "mudar o cv", "alterar o cv", "alterar cv", "corrigir o cv")
 NEW_CV_CMDS = Vocab("criar novo", "criar um novo", "novo cv", "cv novo", "comecar de novo")
@@ -333,6 +339,8 @@ def _handle(state, message):
                                [btn("Começar", "oi")]),
                           event("data_deleted")]
         return _go_menu(state)
+    if norm(msg) in TERMS_WORDS and step not in FREE_TEXT_STEPS:
+        return state, [text(legal.chat_summary(), [B_MENU]), event("terms_asked")]
     if norm(msg) in SMART_WORDS and step not in FREE_TEXT_STEPS:
         return _smart_offer(state)
     if not step or msg in GREETINGS or msg in MENU_WORDS:

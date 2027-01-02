@@ -231,6 +231,24 @@ Every "Começar o meu CV" button opens `/chat`.
   landing page anyway.
 - Brand names and the retention period fill in as in the chat.
 
+## Terms, privacy and contact
+
+`/termos` and `/privacidade` (`legal.py`, `static/legal.html`) are written
+from what the code does: what is stored, the retention period
+(`DATA_RETENTION_DAYS`), daily backups (`BACKUP_KEEP` days), the AI provider,
+the one cookie, and the real prices. The refund rule: a full refund if Lena
+can't deliver what was paid for, or if a payment was confirmed twice, asked
+within 7 days.
+
+- Set `LEGAL_NAME` (who runs the service, as it should appear in the terms),
+  `CONTACT_WHATSAPP` and/or `CONTACT_EMAIL` in Coolify. Until then the pages
+  say "a definir".
+- The landing page footer, the price section and the chat's privacy note
+  link to both pages. In the chat, `termos`, `reembolso` or `contacto` gives
+  the refund rule and the contact (event `terms_asked`).
+- **Have a lawyer in Mozambique review the text before charging at scale.**
+  It is a plain-language draft, not legal advice.
+
 ## Website chat
 
 A standalone chat page at `/chat`, served by the same app, for students without

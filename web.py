@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 import brand
+import legal
 import payments
 import flow
 import word
@@ -171,6 +172,27 @@ def _fill(page, request):
             .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
 
 
+_LEGAL = (STATIC / "legal.html").read_text(encoding="utf-8")
+
+
+def _legal_page(request, title, body):
+    page = (_LEGAL.replace("__BODY__", body).replace("__FOOTER__", legal.footer_html())
+            .replace("__TITLE__", title).replace("__UPDATED__", legal.UPDATED))
+    return HTMLResponse(_fill(page, request))
+
+
+@router.get("/termos", include_in_schema=False)
+def terms(request: Request):
+    return _legal_page(request, "Termos e condições", legal.terms_body(brand.AGENT, brand.ARTICLE))
+
+
+@router.get("/privacidade", include_in_schema=False)
+def privacy(request: Request):
+    import app
+    return _legal_page(request, "Política de privacidade",
+                       legal.privacy_body(brand.AGENT, brand.ARTICLE, app.RETENTION_DAYS, app.BACKUP_KEEP))
+
+
 def _ways_to_pay():
     ways = [w for w, on in (("M-Pesa", payments.MPESA), ("e-Mola", payments.EMOLA)) if on]
     return " ou ".join(ways)
@@ -185,18 +207,19 @@ def _prices():
                 'vagas, a carta e o treino de entrevista.</p></section>')
     rows = [
         ("Grátis", "Criar o CV no chat, ver o CV completo, pedir mudanças e comparar com vagas."),
-        (f"{payments.PRICE_MT} MT", "O CV em Word e PDF, a carta de apresentação para a vaga e o "
-                                    "treino de entrevista."),
-        (f"{payments.SMART_PRICE_MT} MT", "<strong>Smart:</strong> tudo o que está acima, e a IA faz as "
-                                          "perguntas do CV para o seu caso, sugere as tarefas do seu "
-                                          "trabalho e ajuda a refinar o CV."),
+        (f"Pacote · {payments.PRICE_MT} MT", "O CV em Word e PDF, a carta de apresentação para a vaga e "
+                                             "o treino de entrevista."),
+        (f"Smart · {payments.SMART_PRICE_MT} MT", "Tudo o que está no pacote, e a IA faz as perguntas do CV "
+                                                  "para o seu caso (até 8), sugere as tarefas do seu trabalho "
+                                                  "e ajuda a refinar o CV."),
     ]
     items = "".join(f'<div class="price"><dt>{a}</dt><dd>{b}</dd></div>' for a, b in rows)
     return ('<section class="band" id="precos" aria-labelledby="precos-t">'
             '<h2 id="precos-t">Quanto custa</h2>'
             f'<dl class="prices">{items}</dl>'
             f'<p class="small">Pagamento único por {_ways_to_pay()}, sem subscrição. Vê o CV completo '
-            'antes de pagar.</p></section>')
+            'antes de pagar. Reembolso se não conseguirmos entregar: veja os '
+            '<a href="/termos">termos</a>.</p></section>')
 
 
 @router.get("/", include_in_schema=False)
@@ -207,11 +230,14 @@ def landing(request: Request):
         return RedirectResponse("/chat", status_code=303)
     free_note = ("Sem registo. Vê o CV completo antes de pagar." if payments.enabled()
                  else "Sem registo. Grátis durante o piloto.")
-    pay_faq = (f"Por {_ways_to_pay()}, no próprio telemóvel. {brand.ARTICLE.upper()} {brand.AGENT} dá-lhe "
-               "uma referência; depois de pagar, envia o código do SMS no chat e nós confirmamos."
-               if payments.enabled() else "Durante o piloto não paga nada.")
-    page = (_fill(_LANDING, request).replace("__PRICES__", _prices())
-            .replace("__FREE_NOTE__", free_note).replace("__PAY_FAQ__", html.escape(pay_faq)))
+    pay_faq = html.escape(
+        f"Por {_ways_to_pay()}, no próprio telemóvel. {brand.ARTICLE.upper()} {brand.AGENT} dá-lhe "
+        "uma referência; depois de pagar, envia o código do SMS no chat e nós confirmamos."
+        if payments.enabled() else "Durante o piloto não paga nada.")
+    pay_faq += f" Dúvidas: {legal.contact_html()}."
+    page = (_fill(_LANDING.replace("__FOOTER__", legal.footer_html()), request)
+            .replace("__PRICES__", _prices())
+            .replace("__FREE_NOTE__", free_note).replace("__PAY_FAQ__", pay_faq))
     return HTMLResponse(page)
 
 
