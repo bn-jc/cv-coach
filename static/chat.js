@@ -79,8 +79,15 @@
       if (p) sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(p)); else sessionStorage.removeItem(PREVIEW_KEY);
     } catch { /* ignore */ }
     if (!p) { previewBox.hidden = true; return; }
-    const parts = p.sections.length + (p.name ? 1 : 0);
-    previewTitle.textContent = `O seu CV até agora · ${parts} ${parts === 1 ? "parte" : "partes"}`;
+    const parts = [];
+    if (p.name) parts.push("nome");
+    if (p.contact) parts.push("contacto");
+    for (const s of p.sections) {
+      parts.push(s.title === "Competências" && s.lines.length > 1
+        ? `${s.lines.length} competências` : s.title.toLowerCase());
+    }
+    const shown = parts.length > 3 ? `${parts.slice(0, 3).join(", ")}…` : parts.join(", ");
+    previewTitle.textContent = `O seu CV até agora: ${shown}`;
     previewBody.innerHTML = "";
     const line = (cls, txt) => {
       const el = document.createElement("p");
@@ -120,19 +127,20 @@
   // ---- quick replies: the server says which buttons go with each message ----
   function showButtons(buttons, retryText, pick) {
     chips.innerHTML = "";
-    if (pick && pick.length) showPicks(pick);
+    const refresh = pick && pick.length ? showPicks(pick) : null;
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
     for (const b of all) {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = b.retry ? "chip chip-retry" : "chip";
+      el.className = b.retry ? "chip chip-retry" : "chip chip-plain";
       el.textContent = b.label;
       // Show the button's label in the chat; send its command.
       el.addEventListener("click", () => sendText(b.send, { retry: !!b.retry, shown: b.label }));
       chips.appendChild(el);
     }
+    if (refresh) refresh();
     // The buttons take height from the chat: scroll again so the end of the
     // last message isn't hidden behind them.
     scrollDown();
@@ -149,6 +157,8 @@
     const update = () => {
       confirm.disabled = chosen.size === 0;
       confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
+      // "Nenhuma" while something is ticked would throw the ticks away
+      for (const b of chips.querySelectorAll(".chip-plain")) b.hidden = chosen.size > 0;
     };
     // The options scroll inside their own box, so on a small phone the
     // question stays in view and Confirmar is always reachable below.
@@ -156,14 +166,21 @@
     list.className = "pick-list";
     chips.appendChild(list);
     let group = null;
+    let box = list;
     for (const p of pick) {
-      if (p.group && p.group !== group) {       // a heading for a group of two or more
+      if (p.group && p.group !== group) {       // a labelled group of two or more
         group = p.group;
+        box = document.createElement("div");
+        box.className = "pick-group";
+        box.setAttribute("role", "group");
         const h = document.createElement("p");
         h.className = "chip-group";
+        h.id = `grp-${list.childElementCount}`;
         h.textContent = group;
-        list.appendChild(h);
-      } else if (!p.group) group = null;
+        box.setAttribute("aria-labelledby", h.id);
+        box.appendChild(h);
+        list.appendChild(box);
+      } else if (!p.group) { group = null; box = list; }
       const el = document.createElement("button");
       el.type = "button";
       el.className = "chip chip-pick";
@@ -175,14 +192,15 @@
         el.setAttribute("aria-pressed", String(chosen.has(p)));
         update();
       });
-      list.appendChild(el);
+      box.appendChild(el);
     }
     confirm.addEventListener("click", () => {
       const picked = pick.filter((p) => chosen.has(p));
       sendText(picked.map((p) => p.send).join(" "), { shown: picked.map((p) => p.shown || p.label).join(", ") });
     });
-    update();
     chips.appendChild(confirm);
+    update();
+    return update;
   }
 
   // ---- sending ----
@@ -192,6 +210,7 @@
     busy = true;
     send.disabled = true;
     chips.innerHTML = "";
+    previewBox.open = false;                    // the next question must be in view
     if (opts.retry) {
       // Drop the error bubble; the student's message is already on screen.
       const last = log.lastElementChild;

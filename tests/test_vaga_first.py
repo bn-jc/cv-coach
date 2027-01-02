@@ -145,9 +145,10 @@ def test_an_unclear_pick_asks_again(fake_llm, ad_read):
 
 def test_each_requirement_gets_its_own_choices(fake_llm, ad_read):
     state, replies = run(["oi", "1", AD, "1 2 3 5"])
-    assert bodies(replies)[0] == ("Agora 5 perguntas rápidas (enganou-se? escreva *mudar*).\n"
+    assert bodies(replies)[0] == ("Agora 5 perguntas rápidas sobre a vaga; depois, algumas sobre si. "
+                                  "Enganou-se? Escreva *mudar*.\n"
                                   "1/5 *Licenciatura em Contabilidade*: concluída ou em curso?")
-    assert buttons(replies[0]) == ["Concluída", "Em curso"]
+    assert buttons(replies[0]) == ["Concluída", "Em curso", "Saltar"]     # room for Saltar
     state, replies = run(["Concluída"], state)
     assert bodies(replies)[0] == "2/5 *Experiência em contabilidade*: há quanto tempo? A vaga pede: 2 anos."
     assert buttons(replies[0]) == YEARS
@@ -394,3 +395,19 @@ def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_m
 def test_a_wrong_choice_mentions_how_to_change(fake_llm, ad_read):
     state, replies = run(["oi", "1", AD, "3", "muito"])
     assert "*mudar*" in bodies(replies)[0] and state["step"] == "vaga_level"
+
+
+@pytest.mark.parametrize("typed", ["umas semanas", "6 meses", "pouco tempo"])
+def test_weeks_or_months_mean_under_a_year(fake_llm, ad_read, typed):
+    state, _ = run(["oi", "1", AD, "2", typed])
+    assert state["picked"][0]["level"] == "Menos de 1 ano"
+
+
+def test_the_preview_adds_what_they_told_the_ai_about_skills(fake_llm, ad_read, monkeypatch):
+    monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", True)
+    fake_llm.next_qs = [("competencias", "Que ferramentas usa?"), ("extras", "Fez voluntariado?")]
+    state, replies = run(["oi", "1", AD, "3", "avançado", "saltar", "estudante", "Ana Machava", "84 123 4567"])
+    assert bodies(replies)[0] == "Agora até 8 perguntas sobre si.\n1/8 Que ferramentas usa?"
+    state, _ = run(["Word e PowerPoint"], state)
+    lines = flow.preview(state)["sections"][0]["lines"]
+    assert lines == ["Excel (Avançado)", "Word e PowerPoint"]

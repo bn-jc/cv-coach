@@ -445,7 +445,8 @@ def _quick(state, body):
     n, total = state["vq_n"], state.get("vq_total", 1)
     if total <= 1:
         return body
-    intro = f"Agora {total} perguntas rápidas (enganou-se? escreva *mudar*).\n" if n == 1 else ""
+    intro = (f"Agora {total} perguntas rápidas sobre a vaga; depois, algumas sobre si. "
+             "Enganou-se? Escreva *mudar*.\n") if n == 1 else ""
     return f"{intro}{n}/{total} {body}"
 
 
@@ -471,7 +472,9 @@ def _is_level_scale(options):
 
 
 def _choice_buttons(item):
-    return [btn(o, o) for o in item["options"]]
+    """The choices, plus Saltar when that still fits WhatsApp's three buttons."""
+    opts = [btn(o, o) for o in item["options"]]
+    return opts + [B_SKIP] if len(opts) <= 2 else opts
 
 
 def _next_level(state):
@@ -485,8 +488,15 @@ def _next_level(state):
     return state, [text(_quick(state, OTHER_SKILLS), [B_SKIP, B_CHANGE]), event("vaga_picked")]
 
 
+SHORT_TIME = re.compile(r"\b(dias?|semanas?|meses|mes|pouco tempo)\b")
+
+
 def _match_option(msg, options):
     n = norm(msg)
+    if SHORT_TIME.search(n):                          # "umas semanas", "6 meses": under a year
+        under = [o for o in options if norm(o).startswith("menos")]
+        if len(under) == 1:
+            return under[0]
     for o in options:
         if norm(o) == n:
             return o
@@ -724,8 +734,12 @@ def preview(state):
     for k, v in a.items():
         if k.startswith(REQ_PREFIX):
             skills.append(f"{k[len(REQ_PREFIX):]}: {v}")
-    if not state.get("picked") and a.get("competencias"):
-        skills.append(a["competencias"])
+    told = a.get("competencias", "")
+    ticks = _skills_answer(state) if state.get("for_job") else ""
+    if ticks and told.startswith(ticks):              # the ticks are listed above: add only what's new
+        told = told[len(ticks):].lstrip("; ")
+    if told:
+        skills.append(told)
     for k, v in a.items():
         if k in ("nome", "contacto") or k.startswith(REQ_PREFIX) or k == "competencias":
             continue
@@ -1162,11 +1176,14 @@ def _ai_next(state):
     if nxt["done"] and ai["n"] > 0:
         return _draft(state)
     if nxt["done"] or not nxt.get("question"):   # never draft from a name alone
-        nxt = {"topic": "experiencia", "question": dict(QUESTION_SETS[_profile(state)])["experiencia"]}
+        nxt = {"topic": "experiencia",
+               "question": re.sub(r"^\d+/\d+ ", "", dict(QUESTION_SETS[_profile(state)])["experiencia"])}
     ai["pending"] = {"topic": nxt["topic"], "question": nxt["question"]}
     ai["clarified"] = 0
     state["step"] = "ai_q"
-    return state, [text(nxt["question"], _ai_buttons(ai))]
+    # A count, so nobody thinks they're nearly done: "até 8", since the AI may finish sooner.
+    intro = f"Agora até {MAX_AI_QUESTIONS} perguntas sobre si.\n" if ai["n"] == 0 else ""
+    return state, [text(f"{intro}{ai['n'] + 1}/{MAX_AI_QUESTIONS} {nxt['question']}", _ai_buttons(ai))]
 
 
 def _ai_buttons(ai):

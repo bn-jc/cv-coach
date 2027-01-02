@@ -428,8 +428,13 @@ comparison uses, and keeps the title and requirements in the state.
     The question fits the choices: "Qual é o seu nível de *Excel*?",
     "*Experiência em vendas*: há quanto tempo?", "*Carta*: que categoria?",
     "concluída ou em curso?". These quick questions are counted ("Agora 3
-    perguntas rápidas", then 1/3, 2/3, 3/3), and *mudar* (or the "Mudar o que
-    marquei" button) reopens the tick list with the earlier ticks marked.
+    perguntas rápidas sobre a vaga; depois, algumas sobre si", then 1/3, 2/3,
+    3/3), and *mudar* (or the "Mudar o que marquei" button) reopens the tick
+    list with the earlier ticks marked. "umas semanas" or "6 meses" counts as
+    "Menos de 1 ano"; a *Saltar* button is added where WhatsApp's three
+    buttons leave room. On the website, *Nenhuma* hides while anything is
+    ticked, and groups are labelled for screen readers. The AI interview
+    that follows is counted too ("Agora até 8 perguntas sobre si", 1/8…).
   - **The rest in their own words.** Then one open question: "Que outras
     competências tem e quer no CV?" (*Saltar* to skip). The answer goes into
     the CV as theirs.
