@@ -28,21 +28,21 @@ def test_default_name_and_tagline():
 
 
 def test_page_shows_the_brand(client):
-    html = client.get("/").text
+    html = client.get("/chat").text
     assert "<title>Lena</title>" in html
     assert "<h1>Lena</h1>" in html and "<p>O seu CV pronto e a vaga certa</p>" in html
     assert '<span class="logo" aria-hidden="true">L</span>' in html
     assert '<meta property="og:title" content="Lena: O seu CV pronto e a vaga certa">' in html
     assert 'data-hello="Olá! Sou a *Lena*."' in html
     # Link previews point at the address the page was served from.
-    assert '<meta property="og:url" content="https://lena.vitana.rsvp/">' in html
+    assert '<meta property="og:url" content="https://lena.vitana.rsvp/chat">' in html
     assert '<meta property="og:image" content="https://lena.vitana.rsvp/static/og.png">' in html
     assert "__" not in re.sub(r"<script.*?</script>", "", html, flags=re.S)   # every placeholder filled
 
 
 def test_brand_is_html_escaped(client, monkeypatch):
     monkeypatch.setattr(brand, "NAME", 'A<b>"x"')
-    html = client.get("/").text
+    html = client.get("/chat").text
     assert "<title>A&lt;b&gt;&quot;x&quot;</title>" in html and "<b>\"x\"" not in html
 
 

@@ -23,7 +23,7 @@ cp .env.example .env   # fill in ANTHROPIC_API_KEY, keep ENABLE_CHAT=1
 uvicorn app:app --reload
 ```
 
-Open http://localhost:8000/ for the website chat. Over plain http set
+Open http://localhost:8000/ for the landing page, or http://localhost:8000/chat for the website chat. Over plain http set
 `COOKIE_SECURE=0` in `.env`, or the browser won't keep the session cookie.
 
 Test without WhatsApp from the command line:
@@ -34,7 +34,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 
 ## Files
 - `app.py` — webhook (`GET/POST /webhook`), `/chat` (local testing only).
-- `web.py` + `static/` — website chat at `/` (same conversation as WhatsApp).
+- `web.py` + `static/` — landing page at `/`, website chat at `/chat` (same conversation as WhatsApp).
 - `flow.py` — conversation flow (menu, CV builder, gap report, letter, interview).
 - `llm.py` — Anthropic API calls. Model from `CV_COACH_MODEL`.
 - `gap.py` — requirement vs CV comparison; courses only from `courses.json`.
@@ -213,9 +213,27 @@ The report shows at most 5 courses, and always at least one Mozambican
 match (checked links first) is added, taking the last slot when the list is
 full.
 
+## Landing page
+
+`/` is a short landing page (`static/landing.html`, `static/landing.css`): what
+Lena does, a real piece of the conversation and of a job comparison (labelled
+as examples), what counts in a first CV, prices, privacy and a few questions.
+Every "Começar o meu CV" button opens `/chat`.
+
+- **Light on data:** about 7 KB of HTML and 5 KB of CSS, no scripts, no
+  images, no web fonts.
+- **Prices come from the settings** (`PAY_PRICE_MT`, `PAY_SMART_PRICE_MT`,
+  and which of `PAY_MPESA` / `PAY_EMOLA` is set). With payments off, the
+  section says everything is free during the pilot. Payment numbers are only
+  ever given in the chat.
+- **Returning students skip it:** a browser with a valid session cookie (it
+  has chatted here before) is sent straight to `/chat`. `/?inicio` shows the
+  landing page anyway.
+- Brand names and the retention period fill in as in the chat.
+
 ## Website chat
 
-A standalone chat page at `/`, served by the same app, for students without
+A standalone chat page at `/chat`, served by the same app, for students without
 WhatsApp and for demos. It runs the same flow as WhatsApp.
 
 - **Anonymous sessions.** No login. Each browser gets a random id in a signed,
