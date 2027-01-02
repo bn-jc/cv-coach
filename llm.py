@@ -30,6 +30,7 @@ BASE_RULES = (
     "REGRA ABSOLUTA: nunca inventes experiência, datas, empregadores, escolas, "
     "cursos, certificados ou números. Usa só o que o utilizador escreveu. "
     "Se faltar informação, omite-a em vez de a inventar. "
+    "Num CV, nunca escrevas notas, explicações ou perguntas à pessoa: só o conteúdo do CV. "
     "O utilizador pode escrever com erros de ortografia ou sem acentos "
     "(ex.: 'lisensiatura', 'contabelidade', 'ezel', 'ingles'): percebe o que quis dizer "
     "e escreve sempre a forma correcta, sem mudar os factos. Nomes de empresas e "
@@ -280,8 +281,35 @@ def format_phones(cv):
     return cv
 
 
+# A note to the person ("Nota: retirei…", "diga-me…") is not CV content: it
+# would be printed in the file that goes to employers.
+_NOTE = re.compile(r"^\s*(nota|obs|observa[cç][aã]o|aten[cç][aã]o)\s*[:\-]|\bdiga-me\b|\bretirei\b|"
+                   r"n[aã]o foram ditas|\bpara o alongar\b|\bsem inventar\b|\bcom os factos que deu\b", re.I)
+_CARTA = re.compile(r"\bcarta de condu[cç][aã]o\b", re.I)
+
+
+def tidy_sections(cv):
+    """Notes to the person out of every list; a driving licence under
+    certifications, not skills; a 'Línguas: …' skill line out when the
+    languages have their own section."""
+    for key in ("skills", "certifications", "languages", "extras"):
+        cv[key] = [x for x in cv.get(key) or [] if not _NOTE.search(str(x))]
+    for e in (cv.get("experience") or []) + (cv.get("education") or []) + (cv.get("projects") or []):
+        e["details"] = [d for d in e.get("details") or [] if not _NOTE.search(str(d))]
+    if _NOTE.search(cv.get("summary") or ""):
+        cv["summary"] = " ".join(s for s in re.split(r"(?<=[.!?])\s+", cv["summary"]) if not _NOTE.search(s))
+    cartas = [s for s in cv.get("skills") or [] if _CARTA.search(s) and len(s) < 60]
+    if cartas:
+        cv["skills"] = [s for s in cv["skills"] if s not in cartas]
+        have = " ".join(cv.get("certifications") or []).lower()
+        cv["certifications"] = list(cv.get("certifications") or []) + [c for c in cartas if c.lower() not in have]
+    if cv.get("languages"):
+        cv["skills"] = [s for s in cv.get("skills") or [] if not re.match(r"\s*l[íi]nguas?\s*:", s, re.I)]
+    return cv
+
+
 def _clean_cv(cv, facts):
-    return format_phones(mark_expected(drop_filler(ground_cv(cv, facts))))
+    return tidy_sections(format_phones(mark_expected(drop_filler(ground_cv(cv, facts)))))
 
 
 def _facts(answers):

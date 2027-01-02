@@ -265,3 +265,21 @@ def test_a_follow_up_about_the_same_job_gets_no_second_task_offer(fake_llm):
         state, replies = run([answer], state)
         assert "fez alguma destas?" not in texts(replies)[0] and state["step"] == "ai_q"
     assert "tarefas_anterior" not in state["answers"]
+
+
+def test_tasks_listed_for_the_same_job_are_not_a_second_job(fake_llm):
+    """Reported: 'Na loja Tmcel, quais eram as suas tarefas?' answered 'Atender clientes,
+    Usar CRM, Cumprir metas' offered the Vendedor tasks a second time."""
+    fake_llm.next_qs = QS
+    fake_llm.tasks = {"role": "Vendedor na loja TMcel", "tasks": ["Atendi clientes"], "examples": {}}
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, _ = run(["Vendedor na loja TMcel, vendia telemóveis.", "1"], state)
+    state["ai"]["pending"] = {"topic": "experiencia",
+                              "question": "Na loja Tmcel, quais eram as suas tarefas principais como vendedor?"}
+    state, replies = run(["Atender clientes, Usar CRM, Cumprir metas de vendas"], state)
+    assert "fez alguma destas?" not in texts(replies)[0]
+    state["ai"]["pending"] = {"topic": "experiencia", "question": "Que tarefas fazia?"}
+    state, replies = run(["Atender clientes, Usar CRM"], state)
+    assert "fez alguma destas?" not in texts(replies)[0]
+    assert flow._other_job(state, "Caixa no Shoprite, 2021-2022")
+    assert flow._other_job(state, "Assistente, BCI, 2016-2019")

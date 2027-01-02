@@ -279,3 +279,8 @@ def test_the_city_is_one_choice(app_db):
         c.post("/api/message", json={"text": t})
     contact = [r for r in c.post("/api/message", json={"text": "Ana Machava"}).json()["replies"] if r["type"] == "text"][-1]
     assert contact.get("pick_single") is True
+
+
+def test_the_layout_question_has_no_numbers_on_the_website():
+    import flow
+    assert "1 " not in flow.LAYOUT_WEB and "*Moderno*:" in flow.LAYOUT_WEB

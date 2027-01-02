@@ -202,6 +202,9 @@ LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
     f"{i} {pdf.LAYOUTS[k]['name']} — {pdf.LAYOUTS[k]['desc']}" for i, k in enumerate(LAYOUT_IDS, 1)
 ) + "\nTodos funcionam em candidaturas online."
 LAYOUT_NAMES = {k: Vocab(k, v["name"]) for k, v in pdf.LAYOUTS.items()}
+# The website has the buttons: the names and what each is, without numbers.
+LAYOUT_WEB = "Escolha o modelo do CV:\n" + "\n".join(
+    f"*{pdf.LAYOUTS[k]['name']}*: {pdf.LAYOUTS[k]['desc']}" for k in LAYOUT_IDS) + "\nTodos funcionam em candidaturas online."
 
 REVIEW_PROMPT = ("Responda *está bom* para receber o CV em Word (editável), ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
@@ -293,7 +296,9 @@ LENGTHS = {
                             "estágio, curso ou projecto, 5 a 7 linhas de 15 a 25 palavras, cada tarefa, resultado ou "
                             "ferramenta numa frase completa que explica como, com quê e para quê; na formação, o que "
                             "estudou ou aprendeu que serve a função; competências agrupadas por tema, uma por linha "
-                            "('Tema: o que sabe fazer e onde o usou'). Mais longo é explicar melhor, nunca inventar: "
+                            "('Tema: o que sabe fazer e onde o usou'). Uma só voz em todo o CV (o resumo sem 'eu': "
+                            "'Vendedor com…'). Não repitas o nome da empresa em cada linha: já está no título. "
+                            "Mais longo é explicar melhor, nunca inventar: "
                             "sem tarefas, números, empresas, datas ou ferramentas novas."),
 }
 LENGTH_CMDS = {"mais curto": "curto", "curto": "curto", "encurtar": "curto", "medio": "medio", "tamanho medio": "medio",
@@ -1557,6 +1562,17 @@ def _other_job(state, job):
     org = norm(org[1]).strip() if len(org) > 1 else ""
     if org and org in norm(job):
         return False
+    # The question was about that same job ("Na loja TMcel, quais eram as suas tarefas?"): the
+    # answer lists its tasks, it isn't another job.
+    asked = norm(((state.get("ai") or {}).get("pending") or {}).get("question", ""))
+    org_words = [w for w in org.split() if len(w) > 3 and w not in ("loja", "empresa")]
+    if org_words and all(w in asked for w in org_words):
+        return False
+    # A job names a place or a time ("Caixa no Shoprite", "Repositor, Maputo, 2020"); a plain
+    # list of tasks ("Atender clientes, Usar CRM") does neither.
+    if not re.search(r"\d|\s(?:na|no|nos|nas|em|pela|pelo)\s", f" {job} ", re.I) and job.count(",") >= 1 \
+            and len(job.split(",")[0].split()) >= 2:
+        return False
     core = job.rsplit(",", 1)[0] if "," in job else job      # "…, Maputo": the city is not a job
     return any(w not in _MONTHS and w not in _TIME_WORDS and not w.isdigit()
                for w in re.findall(r"[a-z0-9]+", norm(core)))
@@ -1993,7 +2009,7 @@ def _cv_review(state, msg):
 
 def _ask_layout(state):
     state["step"] = "cv_layout"
-    return state, [text(LAYOUT_PROMPT, LAYOUT_BUTTONS)]
+    return state, [text(LAYOUT_PROMPT, LAYOUT_BUTTONS, web_body=LAYOUT_WEB)]
 
 
 def _parse_layout(msg):
@@ -2113,7 +2129,7 @@ def _cv_layout(state, msg):
         return new_state, replies + [event(f"layout_{choice}")]
     if len(norm(msg)) >= 4:  # e.g. "mais curto" after a too-long warning
         return _cv_review(state, msg)
-    return state, [text(LAYOUT_PROMPT, LAYOUT_BUTTONS)]
+    return state, [text(LAYOUT_PROMPT, LAYOUT_BUTTONS, web_body=LAYOUT_WEB)]
 
 
 def _layout_of(state):
