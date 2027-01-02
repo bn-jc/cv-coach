@@ -270,3 +270,11 @@ def test_more_answers_are_tappable_on_the_website(app_db):
     contact = last(c.post("/api/message", json={"text": "Ana Machava"}).json())
     assert "Maputo" in [p["label"] for p in contact["pick"]] and contact["pick_extra"]
     assert contact["pick_join"] == ", "
+
+
+def test_the_city_is_one_choice(app_db):
+    c = client(app_db[0])
+    for t in ("oi", "2", "estudante"):
+        c.post("/api/message", json={"text": t})
+    contact = [r for r in c.post("/api/message", json={"text": "Ana Machava"}).json()["replies"] if r["type"] == "text"][-1]
+    assert contact.get("pick_single") is True

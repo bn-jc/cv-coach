@@ -355,6 +355,8 @@ def message(body: MessageIn, request: Request, response: Response):
                 item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in shown]
             if r.get("pick_extra"):  # what's typed in the box goes along with Confirmar
                 item["pick_extra"] = True
+            if r.get("pick_single"):  # one choice only (a city)
+                item["pick_single"] = True
             if r.get("pick_join"):   # ", " for words ("Excel, Word"); numbers default to " "
                 item["pick_join"] = r["pick_join"]
             if r.get("pick"):      # tick several, then Confirmar (WhatsApp types the numbers)

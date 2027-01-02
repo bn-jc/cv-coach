@@ -206,6 +206,8 @@ textarea {
   max-height: 38vh; max-height: 38dvh; overflow-y: auto; overscroll-behavior: contain;
 }
 .chip-confirm:disabled { opacity: .5; cursor: default; }
+/* Something ticked: Confirmar is the main action, filled like the send arrow */
+.chip-confirm:not(:disabled), .chip-confirm:not(:disabled):hover { background: var(--brand); color: var(--brand-ink, #fff); }
 
 /* "O seu CV até agora": a folded panel under the header during the interview */
 .preview { border-bottom: 1px solid var(--border); background: var(--surface); font-size: 14px; }

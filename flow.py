@@ -295,15 +295,17 @@ def text(body, buttons=None, **extra):
 MAX_CHOICES = 12
 
 
-def choices(options, extra=True):
+def choices(options, extra=True, single=False):
     """Website: tap several, then Confirmar, which sends the labels joined by
     ', ' plus anything typed in the box ('Excel, Word, atendimento'). Typing
     alone still works. Empty when there are no options."""
     opts = list(dict.fromkeys(o.strip() for o in options if o and o.strip()))[:MAX_CHOICES]
     if not opts:
         return {}
-    return {"pick": [{"label": o, "send": o, "shown": o} for o in opts], "pick_extra": extra,
-            "pick_join": ", "}
+    out = {"pick": [{"label": o, "send": o, "shown": o} for o in opts], "pick_extra": extra, "pick_join": ", "}
+    if single:
+        out["pick_single"] = True
+    return out
 
 
 # Fixed choices for questions every CV has.
@@ -319,9 +321,10 @@ EDU_CHOICES = ["12ª classe", "Curso técnico-profissional", "Licenciatura", "Me
                "1º ano", "2º ano", "3º ano", "4º ano", "UEM", "UP", "ISCTEM", "UCM"]
 EXP_CHOICES = {
     "student": ["Estágio", "Voluntariado", "Projecto do curso", "Trabalho final", "Part-time",
-                "Associação de estudantes", "2023", "2024", "2025"],
-    "worker": ["Vendedor(a)", "Assistente administrativo", "Contabilista", "Técnico(a)", "Motorista",
-               "Atendimento ao cliente", "Supervisor(a)", "2020", "2022", "2024", "Actual"],
+                "Associação de estudantes", "Este ano", "No ano passado", "Em curso"],
+    # Areas, not job titles: no "Vendedor(a)" with its "(a)" going into the answer
+    "worker": ["Vendas", "Administração", "Contabilidade", "Área técnica", "Condução", "Atendimento ao cliente",
+               "Supervisão de equipas", "Menos de 1 ano", "1 a 2 anos", "3 a 5 anos", "Mais de 5 anos", "Até hoje"],
 }
 EXTRA_CHOICES = ["Português (nativo)", "Inglês", "Francês", "Changana", "Emakhuwa", "Sena",
                  "Carta de condução", "Primeiros socorros", "Voluntariado", "Desporto"]
@@ -330,14 +333,14 @@ EXTRA_CHOICES = ["Português (nativo)", "Inglês", "Francês", "Changana", "Emak
 TAP_HINT = ""   # the website says it in the text box while options show
 
 
-def tappable(body, options, **kw):
-    """A question with tap choices: says so, and carries them."""
-    c = choices(options)
+def tappable(body, options, single=False, **kw):
+    """A question with tap choices (several, or one with single=True)."""
+    c = choices(options, single=single)
     return text(body + (TAP_HINT if c else ""), **kw, **c)
 
 
 def _contact_reply(body):
-    return tappable(body, CITIES)
+    return tappable(body, CITIES, single=True)
 
 
 def event(name):
