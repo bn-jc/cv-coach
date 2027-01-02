@@ -17,7 +17,7 @@ def buttons(reply):
 
 
 def test_every_template_is_complete():
-    assert len(templates.TEMPLATES) == 14
+    assert len(templates.TEMPLATES) == 15
     for key, tpl in templates.TEMPLATES.items():
         assert tpl["name"] and tpl["words"] and tpl["work_ex"] and tpl["cert_ex"], key
         assert 5 <= len(tpl["items"]) <= 9, key                  # the tick reply reads the digits 1-9
@@ -28,8 +28,8 @@ def test_every_template_is_complete():
 
 @pytest.mark.parametrize("typed, key", [
     ("sou motorista", "motorista"), ("Empregada doméstica", "empregada"), ("empregada de mesa", "empregado_mesa"),
-    ("babá", "ama"), ("garçom", "empregado_mesa"), ("pedreiro", "pedreiro"), ("6", "motorista"),
-    ("contabilista", None), ("15", None), ("empregada", None)])     # "empregada" alone: employed
+    ("babá", "ama"), ("garçom", "empregado_mesa"), ("pedreiro", "pedreiro"), ("7", "motorista"), ("soldador", "serralheiro"),
+    ("contabilista", None), ("16", None), ("empregada", None)])     # "empregada" alone: employed
 def test_a_job_is_found_by_number_or_name(typed, key):
     assert templates.find(typed) == key
 
@@ -42,9 +42,9 @@ def test_the_profile_question_offers_practical_jobs_only_without_a_vacancy(fake_
     assert state["step"] == "tpl_pick"
     body = texts(replies)[0]
     assert body.startswith("Para que trabalho é o CV?\n1 Pedreiro\n2 Carpinteiro")
-    assert "14 Vendedor(a) / Caixa" in body and "*outro*" in body
+    assert "15 Vendedor(a) / Caixa" in body and "6 Serralheiro" in body and "*outro*" in body
     assert buttons(replies[0]) == ["Outro trabalho"]                   # WhatsApp: numbers in the text
-    assert len(replies[0]["web_buttons"]) == 15                        # website: all 14 + Outro
+    assert len(replies[0]["web_buttons"]) == 16                        # website: all 15 + Outro
 
 
 def test_typing_the_job_at_the_profile_question_starts_its_template(fake_llm):
@@ -128,9 +128,9 @@ def test_a_later_vacancy_or_normal_cv_forgets_the_template(fake_llm):
     assert "tpl" not in state and "tpl_unpicked" not in state and state["interview"] != "tpl"
 
 
-def test_the_website_gets_all_fourteen_jobs_as_buttons(app_db):
+def test_the_website_gets_all_the_jobs_as_buttons(app_db):
     c = client(app_db[0])
     say(c, "2")
     reply = say(c, "oficio")[0]
     assert reply["body"] == "Para que trabalho é o CV? Toque num, ou escreva o nome."
-    assert [b["label"] for b in reply["buttons"]][:2] == ["Pedreiro", "Carpinteiro"] and len(reply["buttons"]) == 15
+    assert [b["label"] for b in reply["buttons"]][:2] == ["Pedreiro", "Carpinteiro"] and len(reply["buttons"]) == 16

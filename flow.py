@@ -1036,7 +1036,7 @@ def _tpl_list(state):
     body = ("Para que trabalho é o CV?\n" + "\n".join(f"{i} {n}" for i, n in enumerate(names, 1))
             + "\n\nEscreva o número ou o nome. Outro trabalho? Escreva *outro*.")
     web = "Para que trabalho é o CV? Toque num, ou escreva o nome."
-    # WhatsApp lists hold 10 rows: there the 14 are numbered in the text.
+    # WhatsApp lists hold 10 rows: there all the jobs are numbered in the text.
     return state, [text(body, [B_OTHER_JOB], web_body=web,
                         web_buttons=[btn(n, str(i)) for i, n in enumerate(names, 1)] + [B_OTHER_JOB])]
 

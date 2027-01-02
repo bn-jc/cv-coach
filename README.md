@@ -505,8 +505,8 @@ Lena only writes facts the person gave, so a fuller CV needs more facts:
 
 ## Ready-made CVs for practical jobs
 
-`templates.py` holds 14 templates: Pedreiro, Carpinteiro, Electricista,
-Canalizador, Mecânico, Motorista, Segurança / Guarda, Empregada doméstica,
+`templates.py` holds 15 templates: Pedreiro, Carpinteiro, Electricista,
+Canalizador, Mecânico, Serralheiro, Motorista, Segurança / Guarda, Empregada doméstica,
 Ama / Babá, Cozinheiro(a), Empregado(a) de mesa, Servente / Auxiliar de
 limpeza, Assistente administrativo(a), Vendedor(a) / Caixa. Each has the
 typical tasks and skills already written (8), examples in that trade's words,
@@ -515,10 +515,10 @@ motorista, interna/externa for an empregada doméstica).
 
 - **Way in:** "Criar CV sem vaga" asks "é estudante…, já trabalha, ou faz um
   trabalho prático (pedreiro, motorista, empregada doméstica…)?" with a third
-  button, *Pedreiro, motorista…*, which lists the 14. Typing the job there
+  button, *Pedreiro, motorista…*, which lists the 15. Typing the job there
   works too ("sou motorista", "babá", "garçom"). *Outro trabalho* goes to the
   normal CV. Not offered in the vacancy flow, which has its own tick list.
-  On WhatsApp (lists hold 10 rows) the 14 are numbered in the text; on the
+  On WhatsApp (lists hold 10 rows) the 15 are numbered in the text; on the
   website they are buttons in a box that scrolls on its own.
 - **Only the personal questions:** name, contact, "Onde trabalhou como
   motorista e quanto tempo?" (several jobs allowed), a tick list of the

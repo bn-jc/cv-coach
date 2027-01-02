@@ -75,6 +75,17 @@ TEMPLATES = {
         "cert_ex": "curso de mecânica auto no Instituto Industrial, 2016",
         "extras": [("veiculos", "Veículos", "Com que veículos trabalha?", ["Ligeiros", "Pesados", "Ligeiros e pesados", "Motos"])],
     },
+    "serralheiro": {
+        "name": "Serralheiro",
+        "words": ["serralheiro", "serralheira", "serralharia", "soldador", "soldadora", "soldadura"],
+        "items": ["Soldar ferro e aço", "Fazer portões, grades e janelas de ferro", "Cortar e dobrar chapa e tubo",
+                  "Montar estruturas metálicas", "Ler medidas e desenhos simples",
+                  "Usar rebarbadora, berbequim e serrote", "Pintar e proteger o ferro contra ferrugem",
+                  "Instalar e reparar portões e grades"],
+        "work_ex": "Serralharia Progresso, Machava, 2018-2024; trabalhos por conta própria, 2015-2018",
+        "cert_ex": "curso de serralharia e soldadura no INEFP, 2017",
+        "extras": [("soldadura", "Soldadura", "Que soldadura faz?", ["Eléctrodo", "MIG / MAG", "Eléctrodo e MIG / MAG"])],
+    },
     "motorista": {
         "name": "Motorista",
         "words": ["motorista", "condutor", "condutora", "chofer", "driver"],
