@@ -175,7 +175,7 @@ def test_whole_path_hello_to_profile_buttons(client, graph, monkeypatch):
                                                     "list_reply": {"id": "2", "title": "Criar CV sem vaga"}}})
     kinds = [(call[1]["type"], call[1].get("interactive", {}).get("type")) for call in graph]
     assert kinds == [("interactive", "list"), ("interactive", "button")]
-    assert graph[1][1]["interactive"]["body"]["text"] == flow.PROFILE_QUESTION
+    assert graph[1][1]["interactive"]["body"]["text"] == flow.PROFILE_QUESTION_ALL
 
 
 def test_webhook_is_closed_without_whatsapp(client, monkeypatch):

@@ -322,8 +322,9 @@ def message(body: MessageIn, request: Request, response: Response):
             for key in ("fold", "retry"):
                 if r.get(key):
                     item[key] = r[key]
-            if r.get("buttons"):   # label and command only (the "wa" label is for WhatsApp)
-                item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in r["buttons"]]
+            shown = r.get("web_buttons") or r.get("buttons")   # web_buttons: more than WhatsApp's list holds
+            if shown:              # label and command only (the "wa" label is for WhatsApp)
+                item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in shown]
             if r.get("pick"):      # tick several, then Confirmar (WhatsApp types the numbers)
                 item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group", "on") if k in b} for b in r["pick"]]
             out.append(item)

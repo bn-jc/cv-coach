@@ -63,7 +63,7 @@ def test_session_cookie_is_signed_httponly_and_keeps_state(app_db):
     assert cookie.startswith(f"{web.COOKIE}=") and "HttpOnly" in cookie and "Secure" in cookie
     assert "samesite=lax" in cookie.lower()
     # same browser continues the conversation
-    assert bodies(say(c, "2"))[0] == flow.PROFILE_QUESTION
+    assert bodies(say(c, "2"))[0] == flow.PROFILE_QUESTION_ALL
     assert bodies(say(c, "estudante"))[0].startswith("1/6")
     assert bodies(say(c, "Ana Machava"))[0].startswith("2/6")
 

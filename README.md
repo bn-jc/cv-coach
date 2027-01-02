@@ -503,6 +503,37 @@ Lena only writes facts the person gave, so a fuller CV needs more facts:
   Job titles, employers and technologies are never translated, and the
   summary uses the job title as written.
 
+## Ready-made CVs for practical jobs
+
+`templates.py` holds 14 templates: Pedreiro, Carpinteiro, Electricista,
+Canalizador, Mecânico, Motorista, Segurança / Guarda, Empregada doméstica,
+Ama / Babá, Cozinheiro(a), Empregado(a) de mesa, Servente / Auxiliar de
+limpeza, Assistente administrativo(a), Vendedor(a) / Caixa. Each has the
+typical tasks and skills already written (8), examples in that trade's words,
+and the extra questions only it needs (carta category and years driving for a
+motorista, interna/externa for an empregada doméstica).
+
+- **Way in:** "Criar CV sem vaga" asks "é estudante…, já trabalha, ou faz um
+  trabalho prático (pedreiro, motorista, empregada doméstica…)?" with a third
+  button, *Pedreiro, motorista…*, which lists the 14. Typing the job there
+  works too ("sou motorista", "babá", "garçom"). *Outro trabalho* goes to the
+  normal CV. Not offered in the vacancy flow, which has its own tick list.
+  On WhatsApp (lists hold 10 rows) the 14 are numbered in the text; on the
+  website they are buttons in a box that scrolls on its own.
+- **Only the personal questions:** name, contact, "Onde trabalhou como
+  motorista e quanto tempo?" (several jobs allowed), a tick list of the
+  template's tasks ("Só o que é verdade entra no CV"; typed extras work:
+  *1 3, pinto casas*), schooling as taps, courses or certificates, the
+  job's extras as taps, and languages as a tick list. 7 to 9 counted
+  questions, mostly taps. The live preview follows along on the website.
+- **Honest:** nothing from the template goes in unless it's ticked; the AI is
+  told to use only the confirmed tasks, and unticked ones are removed from
+  the skills afterwards (the same guard as the vacancy flow).
+- **The AI writes the final draft** (`draft_cv(trade=…)`): plain words, a
+  summary with the trade, years (from the dates given) and two strengths.
+- **No references are asked** (no third person's details stored): the CV ends
+  with "Referências disponíveis a pedido".
+
 ## Checking answers
 
 Lena checks each answer before it goes into the CV, and asks again when it

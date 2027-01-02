@@ -125,12 +125,21 @@
   }
 
   // ---- quick replies: the server says which buttons go with each message ----
+  const LONG_LIST = 6;
   function showButtons(buttons, retryText, pick) {
     chips.innerHTML = "";
     const refresh = pick && pick.length ? showPicks(pick) : null;
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
+    // A long list (the 14 practical jobs) scrolls in its own box, like the
+    // tick list, so the question above stays in view on a small phone.
+    let box = chips;
+    if (all.length > LONG_LIST) {
+      box = document.createElement("div");
+      box.className = "pick-list";
+      chips.appendChild(box);
+    }
     for (const b of all) {
       const el = document.createElement("button");
       el.type = "button";
@@ -138,7 +147,7 @@
       el.textContent = b.label;
       // Show the button's label in the chat; send its command.
       el.addEventListener("click", () => sendText(b.send, { retry: !!b.retry, shown: b.label }));
-      chips.appendChild(el);
+      box.appendChild(el);
     }
     if (refresh) refresh();
     // The buttons take height from the chat: scroll again so the end of the

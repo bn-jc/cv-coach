@@ -329,7 +329,7 @@ LAYOUT_RULE = ("Usa todos os factos dados. Resultados com números vão no empre
                "experiência. ")
 
 
-def draft_cv(answers, profile="student", job=""):
+def draft_cv(answers, profile="student", job="", trade=""):
     """answers: dict of question key -> user's text. Returns a CV dict. With
     `job` (the vacancy's title and requirements), the CV is aimed at it."""
     facts = _facts(answers)
@@ -346,9 +346,19 @@ def draft_cv(answers, profile="student", job=""):
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio. "
         "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
-        + DETAILS_RULE + LAYOUT_RULE + for_job
+        + DETAILS_RULE + LAYOUT_RULE + for_job + (TRADE_RULE.format(trade=trade) if trade else "")
     )
     return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
+
+
+# Ready-made CVs for practical jobs (templates.py): the person ticked tasks from a list.
+TRADE_RULE = (
+    "O CV é para um trabalho prático: {trade}. Linguagem simples e concreta, sem palavras de escritório. "
+    "O resumo diz o trabalho, os anos de experiência (só a partir das datas dadas) e dois pontos fortes "
+    "tirados das tarefas confirmadas. Em 'details' de cada emprego põe as tarefas confirmadas que lhe "
+    "cabem, e em 'skills' as mesmas como competências curtas (ex.: 'Assentamento de blocos'). Usa só as "
+    "tarefas que a pessoa confirmou: nunca acrescentes outras típicas do trabalho. A escolaridade vai em "
+    "'education'; carta de condução e cursos em 'certifications'. Não escrevas referências. ")
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):

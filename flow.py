@@ -24,6 +24,7 @@ import gap
 import llm
 import payments
 import pdf
+import templates
 import word
 from textmatch import NEGATIONS, Vocab, norm, same_word
 
@@ -185,7 +186,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -244,6 +245,10 @@ def btn(label, send=None, wa=None):
 
 B_MENU = btn("Menu", "menu")
 PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante", wa="Estudante ou formado"), btn("Já trabalho", "ja trabalho")]
+# Without a vacancy, a third way in: ready-made CVs for practical jobs (templates.py).
+PROFILE_QUESTION_ALL = ("Antes de começar: é estudante ou recém-formado(a), já trabalha, ou faz um trabalho "
+                        "prático (pedreiro, motorista, empregada doméstica…)?")
+B_TRADE = btn("Pedreiro, motorista…", "oficio")
 MENU_BUTTONS = [btn("Candidatar a uma vaga", "1", wa="Candidatar a vaga"), btn("Criar CV sem vaga", "2"),
                 btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
 REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
@@ -317,7 +322,7 @@ _LEVEL_WORD = re.compile(r"\b(b[áa]sic[oa]|interm[ée]di[oa]|avan[çc]ad[oa]|fl
 
 def _forget_job(state):
     for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "vitems", "picked", "unpicked", "lvl",
-              "other_skills", "proof_done", "vq_total", "vq_n"):
+              "other_skills", "proof_done", "vq_total", "vq_n") + TPL_KEYS:
         state.pop(k, None)
 
 
@@ -560,13 +565,14 @@ def _keep_honest(cv, state, also_said=""):
     """After the AI writes: drop a requirement the person didn't tick (unless
     their own words mention it) and lower any level above the one they
     picked. The AI is told the same; this makes sure."""
-    if state.get("picked") is None:
+    if state.get("picked") is None and not state.get("tpl_unpicked"):
         return cv
     said = norm(" ".join([str(v) for v in state.get("answers", {}).values()]
                          + list(state.get("edits", [])) + [also_said, state.get("other_skills", "")]))
-    missing = [norm(t) for t in state.get("unpicked", []) if norm(t) and norm(t) not in said]
+    missing = [norm(t) for t in state.get("unpicked", []) + state.get("tpl_unpicked", [])
+               if norm(t) and norm(t) not in said]
     levels = [(norm(_LEVEL_WORD.sub("", r["text"])).strip(), _rank(r["level"]))
-              for r in state["picked"] if r.get("level") and _rank(r["level"])]
+              for r in state.get("picked") or [] if r.get("level") and _rank(r["level"])]
 
     def fix(part):
         n = norm(part)
@@ -714,10 +720,11 @@ def _refresh_proof(state):
 
 # ---------- the website's live preview ----------
 
-PREVIEW_STEPS = {"vaga_level", "vaga_other", "cv_profile", "cv_q", "cv_tasks", "cv_more", "ai_q"}
+PREVIEW_STEPS = {"tpl_q", "vaga_level", "vaga_other", "cv_profile", "cv_q", "cv_tasks", "cv_more", "ai_q"}
 PREVIEW_LABELS = {"formacao": "Formação", "experiencia": "Experiência", "tarefas": "Tarefas",
                   "resultados": "Resultados", "anterior": "Empregos anteriores",
-                  "tarefas_anterior": "Tarefas (emprego anterior)",
+                  "tarefas_anterior": "Tarefas (emprego anterior)", "certificados": "Cursos e certificados",
+                  "linguas": "Línguas",
                   "linguas_extras": "Línguas e extras", "competencias": None}
 
 
@@ -744,7 +751,7 @@ def preview(state):
     for k, v in a.items():
         if k in ("nome", "contacto") or k.startswith(REQ_PREFIX) or k == "competencias":
             continue
-        label = PREVIEW_LABELS.get(k, k.replace("_", " ").capitalize())
+        label = {**PREVIEW_LABELS, **_tpl_labels(state)}.get(k, k.replace("_", " ").capitalize())
         if label:
             sections.append({"title": label, "lines": [cut(str(v))]})
     if skills:
@@ -896,6 +903,10 @@ def _handle(state, message):
             if msg in SMART_NO:
                 return state, [_menu_reply(NOT_NOW, NOT_NOW)]
             return _menu_choice(state, msg)
+        if step == "tpl_pick":
+            return _tpl_pick(state, msg)
+        if step == "tpl_q":
+            return _tpl_answer(state, msg)
         if step == "cv_q":
             return _cv_answer(state, msg)
         if step == "cv_tasks":
@@ -941,7 +952,7 @@ def _menu_choice(state, msg):
     if choice in ("2", "new"):
         _forget_job(state)
         state.update(step="cv_profile", answers={})
-        return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
+        return state, [text(PROFILE_QUESTION_ALL, PROFILE_BUTTONS + [B_TRADE])]
     if choice == "1":
         return _vaga_start(state)
     if choice == "3":
@@ -973,12 +984,23 @@ def _menu_choice(state, msg):
 # ---------- 1. CV builder ----------
 
 def _cv_profile(state, msg):
+    if not state.get("for_job"):
+        if msg in TRADE_WORDS:
+            return _tpl_list(state)
+        key = None if msg.strip().isdigit() else templates.find(msg)    # "1"/"2" are the buttons
+        if key:
+            return _tpl_start(state, key)
+    for k in TPL_KEYS:
+        state.pop(k, None)
     if msg in WORKER_WORDS:
         profile = "worker"
     elif msg in STUDENT_WORDS:
         profile = "student"
     else:
-        return state, [text("Toque num botão, ou escreva *estudante* ou *já trabalho*.", PROFILE_BUTTONS)]
+        if state.get("for_job"):
+            return state, [text("Toque num botão, ou escreva *estudante* ou *já trabalho*.", PROFILE_BUTTONS)]
+        return state, [text("Toque num botão, ou escreva *estudante*, *já trabalho* ou o seu trabalho "
+                            "(ex.: *motorista*).", PROFILE_BUTTONS + [B_TRADE])]
     ai = state.get("smart") or (AI_INTERVIEW_WHEN_FREE and not payments.enabled())
     mode = "ai" if ai else ("vaga" if state.get("for_job") else "fixed")
     state.update(profile=profile, step="cv_q", q=0, answers={}, interview=mode)
@@ -995,6 +1017,147 @@ def _cv_profile(state, msg):
     if payments.enabled() and not state.get("smart"):
         replies.insert(0, text(SMART_HINT))
     return state, replies
+
+
+# ---------- ready-made CVs for practical jobs ----------
+
+TPL_KEYS = ("tpl", "ti", "tpl_unpicked")
+TRADE_WORDS = Vocab("oficio", "trabalho pratico", "trabalho manual", "pedreiro motorista")
+NO_WORK = Vocab("ainda nao trabalhei", "nunca trabalhei", "sem experiencia", "nao tenho experiencia",
+                "ainda nao", "nao trabalhei")
+OTHER_JOB = Vocab("outro", "outra", "outro trabalho", "nenhum destes", "nenhuma destas", "nao esta na lista")
+REFERENCES = "Referências disponíveis a pedido"      # never asked: no third person's details stored
+B_OTHER_JOB = btn("Outro trabalho", "outro")
+
+
+def _tpl_list(state):
+    state["step"] = "tpl_pick"
+    names = [templates.TEMPLATES[k]["name"] for k in templates.ORDER]
+    body = ("Para que trabalho é o CV?\n" + "\n".join(f"{i} {n}" for i, n in enumerate(names, 1))
+            + "\n\nEscreva o número ou o nome. Outro trabalho? Escreva *outro*.")
+    web = "Para que trabalho é o CV? Toque num, ou escreva o nome."
+    # WhatsApp lists hold 10 rows: there the 14 are numbered in the text.
+    return state, [text(body, [B_OTHER_JOB], web_body=web,
+                        web_buttons=[btn(n, str(i)) for i, n in enumerate(names, 1)] + [B_OTHER_JOB])]
+
+
+def _tpl_pick(state, msg):
+    key = templates.find(msg)
+    if key:
+        return _tpl_start(state, key)
+    if msg in OTHER_JOB:
+        state["step"] = "cv_profile"
+        return _cv_profile(state, "ja trabalho")
+    return state, [text("Não encontrei esse trabalho na lista. Escreva o número, ou *outro* para o CV normal.",
+                        [B_OTHER_JOB])]
+
+
+def _tpl_job(tpl):
+    """'Segurança / Guarda' -> 'segurança', for 'Onde trabalhou como …?'."""
+    return tpl["name"].split(" / ")[0].lower()
+
+
+def _tpl_questions(key):
+    """(key, kind, question, choices): text, tick (several) or choice (one)."""
+    tpl = templates.TEMPLATES[key]
+    job = _tpl_job(tpl)
+    return ([
+        ("nome", "text", "Qual é o seu nome completo?", None),
+        ("contacto", "text", "Contacto para o CV: telefone e cidade.\nEx.: 84 123 4567, Maputo", None),
+        ("experiencia", "text", f"Onde trabalhou como {job} e quanto tempo? Do mais recente.\n"
+                                f"Ex.: {tpl['work_ex']}. Se ainda não trabalhou, escreva *nenhum*.", None),
+        ("tarefas", "tick", f"O que faz como {job}?", tpl["items"]),
+        ("formacao", "choice", "Até onde estudou?", templates.SCHOOLING),
+        ("certificados", "text", f"Tem algum curso ou certificado?\nEx.: {tpl['cert_ex']}. "
+                                 "Se não, toque em *Não*.", None),
+    ] + [(k, "choice", q, opts) for k, _label, q, opts in tpl["extras"]]
+      + [("linguas", "tick", "Que línguas fala?", templates.LANGUAGES)])
+
+
+def _tpl_labels(state):
+    tpl = templates.TEMPLATES.get(state.get("tpl"))
+    return {k: label for k, label, _q, _o in tpl["extras"]} if tpl else {}
+
+
+def _tpl_facts(state):
+    """What the AI gets: the answers, the extras under their labels."""
+    labels = {**_tpl_labels(state), "formacao": "Escolaridade", "certificados": "Cursos e certificados",
+              "linguas": "Línguas"}
+    return {labels.get(k, k): v for k, v in state["answers"].items()}
+
+
+def _tpl_start(state, key):
+    _forget_job(state)
+    for k in ("more", "examples", "ai", "earlier_n", "tasks1_done", "tasks2_done", "task_offer"):
+        state.pop(k, None)
+    state.update(step="tpl_q", tpl=key, ti=0, answers={}, profile="worker", interview="tpl")
+    return state, [_tpl_question(state), event(f"template_{key}")]
+
+
+def _tpl_question(state):
+    qs = _tpl_questions(state["tpl"])
+    key, kind, body, opts = qs[state["ti"]]
+    head = f"{state['ti'] + 1}/{len(qs)} {body}"
+    if kind == "choice":
+        return text(head, [btn(o, o) for o in opts] + [B_SKIP])
+    if kind == "tick":
+        lines = "\n".join(f"{i} {o}" for i, o in enumerate(opts, 1))
+        more = "pinto casas" if key == "tarefas" else "francês"
+        honest = " Só o que é verdade entra no CV." if key == "tarefas" else ""
+        body_wa = (f"{head}\n{lines}\n\nResponda com os números (ex.: *1 3*). Pode juntar outras: "
+                   f"*1 3, {more}*.{honest}")
+        web = (f"{head} Toque no que {'faz' if key == 'tarefas' else 'fala'} mesmo e depois em *Confirmar*. "
+               f"Outras? Escreva os números e o resto (ex.: *1 3, {more}*).{honest}")
+        none = btn("Nenhuma", "nenhuma") if key == "tarefas" else B_SKIP
+        return text(body_wa, [none], web_body=web,
+                    pick=[{"label": o, "send": str(i), "shown": o} for i, o in enumerate(opts, 1)])
+    if key == "experiencia":
+        return text(head, [btn("Ainda não trabalhei", "nenhum", wa="Ainda não trabalhei")])
+    if key == "certificados":
+        return text(head, [btn("Não", "nao")])
+    return text(head)
+
+
+def _tpl_answer(state, msg):
+    tpl = templates.TEMPLATES[state["tpl"]]
+    qs = _tpl_questions(state["tpl"])
+    key, kind, body, opts = qs[state["ti"]]
+    a = state["answers"]
+    if kind == "text":
+        nothing = msg in SKIP or msg in NO_MORE or msg in NO_WORK or answers.says_nothing(msg)
+        if not (key in ("experiencia", "certificados") and nothing):
+            issue = answers.problem(key if key in ("nome", "contacto") else "extras", msg)
+            if issue:
+                q = _tpl_question(state)
+                return state, _rejected(issue if key in ("nome", "contacto") else f"{issue}\n\n{q['body']}",
+                                        q.get("buttons"))
+            a[key] = msg[:1500]
+    elif kind == "tick":
+        picked, own = ([], "") if msg in SKIP else _picked_tasks(msg, opts)
+        if not picked and own and answers.problem("tarefas", own, allow_nothing=False):
+            q = _tpl_question(state)
+            return state, _rejected("Não percebi. Responda com os números (ex.: *1 3*), ou toque no botão.",
+                                    q.get("buttons"))
+        done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
+        if key == "tarefas":
+            state["tpl_unpicked"] = [o for o in opts if o not in picked]
+            if done:
+                a["tarefas"] = f"Tarefas e competências como {tpl['name']} (confirmadas pela pessoa): " + "; ".join(done)
+        elif done:
+            a[key] = ", ".join(done)
+    else:
+        choice = _match_option(msg, opts)
+        if choice is None and msg.strip().isdigit():        # "12" for "12ª classe"
+            hits = [o for o in opts if re.search(rf"\b{msg.strip()}ª", o)]
+            choice = hits[0] if len(hits) == 1 else None
+        if choice is None and msg not in SKIP:
+            return state, [text("Toque numa opção, ou em *Saltar*.", _tpl_question(state)["buttons"])]
+        if choice:
+            a[key] = choice
+    state["ti"] += 1
+    if state["ti"] < len(qs):
+        return state, [_tpl_question(state)]
+    return _draft(state)
 
 
 NO_TASKS = Vocab("nenhuma", "nenhum", "nada", "nenhuma destas", "nao", "nao fiz")
@@ -1234,8 +1397,12 @@ def _next_question(state):
 
 def _draft(state):
     # Last answer: q stays put until the draft succeeds, so a retry works.
-    cv = _with_order(_keep_honest(llm.draft_cv(state["answers"], profile=_profile(state),
-                                               job=_job_context(state)), state), state)
+    tpl = templates.TEMPLATES.get(state.get("tpl")) if state.get("interview") == "tpl" else None
+    facts = _tpl_facts(state) if tpl else state["answers"]
+    cv = _with_order(_keep_honest(llm.draft_cv(facts, profile=_profile(state), job=_job_context(state),
+                                               trade=tpl["name"] if tpl else ""), state), state)
+    if tpl and REFERENCES not in cv.get("extras", []):
+        cv["extras"] = list(cv.get("extras") or []) + [REFERENCES]
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"

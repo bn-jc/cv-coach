@@ -1,0 +1,136 @@
+"""Ready-made CVs for practical jobs: only personal questions, tasks ticked
+from the template, and the AI writes the final draft."""
+import pytest
+import flow
+import llm
+import templates
+from test_payments import run, texts
+from test_web import app_db, client, say  # noqa: F401
+
+MOTORISTA = ["oi", "2", "motorista"]
+ANSWERS = ["João Cossa", "84 123 4567, Maputo", "Transportes Lalgy, 2018-2024", "1 3, conduzo camiões-cisterna",
+           "12ª classe", "nao", "Categoria C (pesados)", "Mais de 5 anos", "1 3"]
+
+
+def buttons(reply):
+    return [b["label"] for b in reply.get("buttons", [])]
+
+
+def test_every_template_is_complete():
+    assert len(templates.TEMPLATES) == 14
+    for key, tpl in templates.TEMPLATES.items():
+        assert tpl["name"] and tpl["words"] and tpl["work_ex"] and tpl["cert_ex"], key
+        assert 5 <= len(tpl["items"]) <= 9, key                  # the tick reply reads the digits 1-9
+        for k, label, question, opts in tpl["extras"]:
+            assert label and question.endswith("?") and 2 <= len(opts) <= 4, key
+        assert templates.find(tpl["name"]) == key, key          # its own name finds it
+
+
+@pytest.mark.parametrize("typed, key", [
+    ("sou motorista", "motorista"), ("Empregada doméstica", "empregada"), ("empregada de mesa", "empregado_mesa"),
+    ("babá", "ama"), ("garçom", "empregado_mesa"), ("pedreiro", "pedreiro"), ("6", "motorista"),
+    ("contabilista", None), ("15", None), ("empregada", None)])     # "empregada" alone: employed
+def test_a_job_is_found_by_number_or_name(typed, key):
+    assert templates.find(typed) == key
+
+
+def test_the_profile_question_offers_practical_jobs_only_without_a_vacancy(fake_llm):
+    state, replies = run(["oi", "2"])
+    assert "pedreiro, motorista, empregada doméstica" in texts(replies)[0]
+    assert buttons(replies[0])[-1] == "Pedreiro, motorista…"
+    state, replies = run(["oficio"], state)
+    assert state["step"] == "tpl_pick"
+    body = texts(replies)[0]
+    assert body.startswith("Para que trabalho é o CV?\n1 Pedreiro\n2 Carpinteiro")
+    assert "14 Vendedor(a) / Caixa" in body and "*outro*" in body
+    assert buttons(replies[0]) == ["Outro trabalho"]                   # WhatsApp: numbers in the text
+    assert len(replies[0]["web_buttons"]) == 15                        # website: all 14 + Outro
+
+
+def test_typing_the_job_at_the_profile_question_starts_its_template(fake_llm):
+    state, replies = run(MOTORISTA)
+    assert state["step"] == "tpl_q" and state["tpl"] == "motorista"
+    assert texts(replies)[0] == "1/9 Qual é o seu nome completo?"
+
+
+def test_a_job_not_on_the_list_goes_to_the_normal_cv(fake_llm):
+    state, replies = run(["oi", "2", "oficio", "outro"])
+    assert state["step"] == "cv_q" and state["profile"] == "worker" and "tpl" not in state
+
+
+def test_the_motorista_path_end_to_end(fake_llm):
+    state, replies = run(MOTORISTA + ANSWERS[:3])
+    tick = replies[0]
+    assert tick["body"].startswith("4/9 O que faz como motorista?\n1 Conduzir com segurança e pontualidade")
+    assert "Só o que é verdade entra no CV." in tick["body"]
+    assert [p["label"] for p in tick["pick"]][:2] == ["Conduzir com segurança e pontualidade", "Transportar pessoas"]
+    assert buttons(tick) == ["Nenhuma"]
+    state, replies = run([ANSWERS[3]], state)
+    assert texts(replies)[0] == "5/9 Até onde estudou?"
+    assert buttons(replies[0]) == templates.SCHOOLING + ["Saltar"]
+    state, replies = run(ANSWERS[4:6], state)
+    assert texts(replies)[0] == "7/9 Que carta de condução tem?"
+    state, replies = run(ANSWERS[6:8], state)
+    assert texts(replies)[0].startswith("9/9 Que línguas fala?\n1 Português")
+    state, replies = run([ANSWERS[8]], state)
+    assert state["step"] == "cv_review"
+    a = state["answers"]
+    assert a["tarefas"] == ("Tarefas e competências como Motorista (confirmadas pela pessoa): Conduzir com "
+                            "segurança e pontualidade; Transportar e entregar mercadoria; conduzo camiões-cisterna")
+    assert a["linguas"] == "Português, Changana" and "certificados" not in a
+    call = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]
+    assert "trabalho prático: Motorista" in call["system"] and "nunca acrescentes outras" in call["system"]
+    assert "Carta de condução: Categoria C (pesados)" in call["user"]           # under its label
+    assert "Anos a conduzir: Mais de 5 anos" in call["user"] and "Escolaridade: 12ª classe" in call["user"]
+    assert state["cv"]["extras"][-1] == "Referências disponíveis a pedido"   # never asked for
+
+
+def test_unticked_tasks_are_kept_out_of_the_cv(fake_llm, monkeypatch):
+    cv = {"name": "João", "contact": "", "summary": "", "experience": [], "education": [], "projects": [],
+          "skills": ["Transportar pessoas", "Conduzir com segurança e pontualidade"], "certifications": [],
+          "languages": [], "extras": []}
+    monkeypatch.setattr(llm, "draft_cv", lambda *a, **k: dict(cv))
+    state, _ = run(MOTORISTA + ANSWERS)
+    assert state["cv"]["skills"] == ["Conduzir com segurança e pontualidade"]   # "Transportar pessoas" not ticked
+
+
+def test_no_experience_and_no_certificate_are_fine(fake_llm):
+    state, replies = run(MOTORISTA + ["João Cossa", "84 123 4567", "ainda não trabalhei"])
+    assert "experiencia" not in state["answers"] and texts(replies)[0].startswith("4/9")
+    state, replies = run(["nenhuma", "saltar", "Não"], state)
+    assert texts(replies)[0].startswith("7/9") and "tarefas" not in state["answers"]
+
+
+def test_bad_answers_are_asked_again(fake_llm):
+    state, replies = run(MOTORISTA + ["ok"])
+    assert state["ti"] == 0                                                     # not a name
+    state, replies = run(["João Cossa", "84 123 4567", "Lalgy, 2018-2024", "asdfgh"], state)
+    assert texts(replies)[0].startswith("Não percebi") and state["ti"] == 3
+    state, replies = run(["1", "doutoramento"], state)
+    assert texts(replies)[0] == "Toque numa opção, ou em *Saltar*." and state["ti"] == 4
+
+
+def test_a_typed_choice_works(fake_llm):
+    state, _ = run(MOTORISTA + ANSWERS[:4] + ["12"])
+    assert state["answers"]["formacao"] == "12ª classe"
+
+
+def test_the_live_preview_follows_the_template(fake_llm):
+    state, _ = run(MOTORISTA + ANSWERS[:7])
+    p = flow.preview(state)
+    titles = [s["title"] for s in p["sections"]]
+    assert p["name"] == "João Cossa" and "Carta de condução" in titles and "Tarefas" in titles
+
+
+def test_a_later_vacancy_or_normal_cv_forgets_the_template(fake_llm):
+    state, _ = run(MOTORISTA + ANSWERS)
+    state, _ = run(["menu", "2", "criar novo", "ja trabalho"], state)
+    assert "tpl" not in state and "tpl_unpicked" not in state and state["interview"] != "tpl"
+
+
+def test_the_website_gets_all_fourteen_jobs_as_buttons(app_db):
+    c = client(app_db[0])
+    say(c, "2")
+    reply = say(c, "oficio")[0]
+    assert reply["body"] == "Para que trabalho é o CV? Toque num, ou escreva o nome."
+    assert [b["label"] for b in reply["buttons"]][:2] == ["Pedreiro", "Carpinteiro"] and len(reply["buttons"]) == 15
