@@ -332,6 +332,8 @@ def message(body: MessageIn, request: Request, response: Response):
             out.append(item)
         elif r["type"] == "preview":
             out.append({k: r[k] for k in ("type", "name", "contact", "job", "sections")})
+        elif r["type"] == "status":
+            out.append({"type": "status", "has_cv": r["has_cv"]})
         elif r["type"] == "document":
             token = store_pdf(sid, r["filename"], r["bytes"])
             out.append({"type": "document", "filename": r["filename"],

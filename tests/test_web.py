@@ -213,3 +213,22 @@ def test_the_website_gets_a_live_preview_whatsapp_does_not(app_db, monkeypatch):
     wa, _ = app.process("25884000000", "estudante", channel="whatsapp")
     wa, _ = app.process("25884000000", "Ana Machava", channel="whatsapp")
     assert all(r["type"] != "preview" for r in wa)
+
+
+# ---------- the Opções panel ----------
+
+def test_the_website_is_told_whether_there_is_a_cv(app_db):
+    c = client(app_db[0])
+    status = [r for r in say(c, "oi") if r["type"] == "status"]
+    assert status == [{"type": "status", "has_cv": False}]          # no "Descarregar o meu CV" yet
+
+
+def test_the_panel_commands_work_in_the_middle_of_a_question(app_db):
+    c = client(app_db[0])
+    for m in ["2", "ja trabalho"]:
+        say(c, m)
+    replies = say(c, "recomeçar")                                    # not taken as the name
+    bodies_ = [r["body"] for r in replies if r["type"] == "text"]
+    assert bodies_[0] == "Recomeçámos." and "1" in [b["send"] for b in replies[1]["buttons"]]
+    replies = say(c, "descarregar o meu cv")
+    assert [r["body"] for r in replies if r["type"] == "text"][0].startswith("Primeiro preciso do seu CV")

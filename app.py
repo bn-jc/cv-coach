@@ -124,6 +124,8 @@ def process(user_id, message, channel="whatsapp"):
             shown = flow.preview(state)
             if shown:
                 replies = replies + [shown]
+        if channel == "web":     # the Opções panel offers "Descarregar o meu CV" only when there is one
+            replies = replies + [{"type": "status", "has_cv": bool(state and state.get("cv"))}]
         return [r for r in replies if r["type"] not in ("event", "payment")], state is None
     finally:
         conn.close()

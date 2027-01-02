@@ -276,6 +276,17 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Opções panel** (the ⋯ button next to *Menu*; keyboard: arrows, Escape):
+  - *Descarregar o meu CV* (shown only when there is one: the server sends
+    `{"type": "status", "has_cv": …}` with each web reply): Word, or PDF if
+    that was the last format; asks for a layout the first time.
+  - *Limpar conversa*: clears the screen and the browser's copy of the chat
+    only; the last question and its buttons stay so they can carry on.
+  - *Recomeçar* (asks first): stops what was half done and goes back to the
+    menu with a clean screen; the finished CV, layout and payments stay.
+  - *Apagar os meus dados*: the delete command, still with *Sim, apagar*.
+  The panel sends "descarregar o meu cv" and "recomeçar", which work from any
+  step (like the delete command), so they also work typed, and on WhatsApp.
 - **Security:** strict CSP (no inline scripts, no framing), same-origin check
   on POSTs, messages up to 6000 characters, all bot text HTML-escaped.
 - `/stats` has a `by_channel` section (`web`, `whatsapp`, `test`).

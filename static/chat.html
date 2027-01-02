@@ -35,7 +35,28 @@
         <p>__SUBTITLE__</p>
       </div>
     </div>
-    <button type="button" class="ghost" id="menu-btn">Menu</button>
+    <div class="top-actions">
+      <button type="button" class="ghost icon-btn" id="opts-btn" aria-label="Opções" aria-haspopup="menu"
+              aria-expanded="false" aria-controls="opts">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
+      </button>
+      <button type="button" class="ghost" id="menu-btn">Menu</button>
+    </div>
+    <div id="opts" class="opts" role="menu" aria-label="Opções" hidden>
+      <button type="button" role="menuitem" data-act="download" hidden>
+        Descarregar o meu CV<small>Word ou PDF</small></button>
+      <button type="button" role="menuitem" data-act="clear">
+        Limpar conversa<small>Só o ecrã: nada se apaga</small></button>
+      <button type="button" role="menuitem" data-act="restart">
+        Recomeçar<small>Pára o que está a meio e volta ao menu</small></button>
+      <button type="button" role="menuitem" data-act="delete" class="danger">
+        Apagar os meus dados<small>O CV e as respostas. Pede confirmação</small></button>
+      <div class="opts-confirm" id="opts-confirm" hidden>
+        <p id="opts-confirm-text"></p>
+        <div><button type="button" class="chip" id="opts-yes"></button>
+             <button type="button" class="chip" id="opts-no">Cancelar</button></div>
+      </div>
+    </div>
   </header>
   <details id="preview" class="preview" hidden>
     <summary id="preview-title">O seu CV até agora</summary>

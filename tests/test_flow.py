@@ -728,3 +728,20 @@ def test_every_tailored_question_has_an_example_slot():
                 assert flow._example(body), key
     assert flow._example(dict(flow.CV_QUESTIONS)["experiencia"]) == "Estágio na KPMG, 2023; trabalho final sobre auditoria"
     assert flow._example(dict(flow.CV_QUESTIONS)["linguas_extras"]) == "associação de estudantes, desporto"
+
+
+def test_recomecar_keeps_the_finished_cv_and_stops_what_was_half_done(fake_llm):
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM", "nenhuma",
+                    "Excel", "nenhum"])
+    assert state["step"] == "cv_review" and state.get("cv")
+    state["refine"] = {"questions": ["x"], "i": 0}                   # something half done
+    state, replies = flow.handle(state, "recomeçar")
+    assert replies[0]["body"] == "Recomeçámos. O seu CV pronto continua guardado."
+    assert state["step"] == "menu" and state["cv"] and "refine" not in state
+
+
+def test_descarregar_sends_the_cv_from_any_step(fake_llm):
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM", "nenhuma",
+                    "Excel", "nenhum"])
+    state, replies = flow.handle(state, "descarregar o meu cv")
+    assert state["step"] == "cv_layout" and replies[0]["body"].startswith("Escolha o modelo do CV")

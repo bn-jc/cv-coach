@@ -157,7 +157,7 @@ def test_the_website_does_not_get_the_whatsapp_label(client):
     c, _ = client
     c.post("/api/message", json={"text": "oi"})
     r = c.post("/api/message", json={"text": "2"}).json()
-    buttons = r["replies"][-1]["buttons"]
+    buttons = [x for x in r["replies"] if x["type"] == "text"][-1]["buttons"]
     assert buttons[0] == {"label": "Estudante / recém-formado", "send": "estudante"}
 
 

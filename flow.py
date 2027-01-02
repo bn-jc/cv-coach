@@ -139,6 +139,14 @@ DELETE_CMDS = Vocab("apagar", "apagar os meus dados", "apagar meus dados", "apag
                     "eliminar os meus dados", "eliminar dados", "remover os meus dados",
                     "remover dados", "eliminar meus dados", "apagar a minha conta", "apagar conta", "apagar todos os meus dados",
                     "apagar todos os dados", fuzzy_min=10)
+# The website's Opções panel sends these; they work from any step, like the
+# delete command, since no answer to a question would be worded like them.
+RESTART_CMDS = Vocab("recomecar", "comecar de novo", "reiniciar", "recomecar do inicio", "recomecar tudo")
+DOWNLOAD_CMDS = Vocab("descarregar o meu cv", "descarregar cv", "descarregar o cv", "baixar o meu cv",
+                      "baixar cv", "baixar o cv", "receber o meu cv", "enviar o meu cv")
+# What "recomeçar" stops: whatever was half done. The finished CV, its answers,
+# the layout and payments stay.
+IN_PROGRESS = ("more", "task_offer", "refine", "vpick", "vitems", "lvl", "tpl_back", "want")
 YES = Vocab("sim", "s", "sm", "si", "yes", "ya", "yah", "claro", "confirmo", "sim apagar", "sim apaga",
             "sim confirmo", "sim pode apagar", "pode apagar", "sim pode", "claro que sim", "sim claro", "simsim")
 OK = Vocab("ok", "okay", "okey", "oki", "okei", "ta bom", "esta bom", "ta bem", "esta bem",
@@ -793,6 +801,14 @@ def _go_menu(state):
     return state, [_menu_reply()]
 
 
+def _restart(state):
+    for k in IN_PROGRESS:
+        state.pop(k, None)
+    kept = " O seu CV pronto continua guardado." if state.get("cv") else ""
+    state, replies = _go_menu(state)
+    return state, [text(f"Recomeçámos.{kept}")] + replies + [event("restart")]
+
+
 def _profile(state):
     return state.get("profile") if state.get("profile") in QUESTION_SETS else "student"
 
@@ -881,6 +897,11 @@ def _handle(state, message):
                                [btn("Começar", "oi")]),
                           event("data_deleted")]
         return _go_menu(state)
+    if msg in RESTART_CMDS:
+        return _restart(state)
+    if msg in DOWNLOAD_CMDS:
+        state["step"] = "menu"           # leaves a half-done step: the file is what they asked for
+        return _request_cv(state, state.get("last_format") or "docx")
     if norm(msg) in TERMS_WORDS and step not in FREE_TEXT_STEPS:
         return state, [text(legal.chat_summary(), [B_MENU]), event("terms_asked")]
     if norm(msg) in SMART_WORDS and step not in FREE_TEXT_STEPS:
