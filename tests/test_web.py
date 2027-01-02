@@ -257,3 +257,16 @@ def test_static_files_get_a_version_so_a_deploy_shows_at_once(app_db):
     assert f'src="/static/chat.js?v={js}"' in page and f'href="/static/chat.css?v={css}"' in page
     assert c.get(f"/static/chat.js?v={js}").status_code == 200
     assert 'href="/static/landing.css?v=' in c.get("/?inicio").text
+
+
+def test_more_answers_are_tappable_on_the_website(app_db):
+    """Contact (city), skills, languages and the review all offer taps."""
+    c = client(app_db[0])
+    def last(data):
+        return [r for r in data["replies"] if r["type"] == "text"][-1]
+    c.post("/api/message", json={"text": "oi"})
+    c.post("/api/message", json={"text": "2"})
+    c.post("/api/message", json={"text": "estudante"})
+    contact = last(c.post("/api/message", json={"text": "Ana Machava"}).json())
+    assert "Maputo" in [p["label"] for p in contact["pick"]] and contact["pick_extra"]
+    assert contact["pick_join"] == ", "

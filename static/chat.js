@@ -126,9 +126,13 @@
 
   // ---- quick replies: the server says which buttons go with each message ----
   const LONG_LIST = 6;
-  function showButtons(buttons, retryText, pick, pickExtra) {
+  function showButtons(buttons, retryText, pick, pickExtra, pickJoin) {
     chips.innerHTML = "";
-    const refresh = pick && pick.length ? showPicks(pick, pickExtra) : null;
+    input.oninput = null;
+    // While options show, the box says they can be tapped (several at once).
+    input.placeholder = pick && pick.length
+      ? (pickExtra ? "Toque ou escreva aqui…" : "Toque numa opção…") : "Escreva aqui…";
+    const refresh = pick && pick.length ? showPicks(pick, pickExtra, pickJoin) : null;
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
@@ -157,14 +161,15 @@
 
   // Several choices at once ("which of these skills do you have?"): each chip
   // toggles, Confirmar sends the numbers ("2 4") and shows the labels.
-  function showPicks(pick, pickExtra) {
+  function showPicks(pick, pickExtra, pickJoin) {
     const chosen = new Set();
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.className = "chip chip-confirm";
     confirm.disabled = true;
+    if (pickExtra) input.oninput = () => update();
     const update = () => {
-      confirm.disabled = chosen.size === 0;
+      confirm.disabled = chosen.size === 0 && !(pickExtra && input.value.trim());
       confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
       // "Nenhuma" while something is ticked would throw the ticks away
       for (const b of chips.querySelectorAll(".chip-plain")) b.hidden = chosen.size > 0;
@@ -208,9 +213,9 @@
       // Their own, typed in the box first ("passo a ferro fatos"), goes along.
       const own = pickExtra ? input.value.trim() : "";
       if (own) { input.value = ""; autosize(); }
-      const nums = picked.map((p) => p.send).join(" ");
+      const nums = picked.map((p) => p.send).join(pickJoin || " ");
       const labels = picked.map((p) => p.shown || p.label);
-      sendText(own ? `${nums}, ${own}` : nums, { shown: [...labels, ...(own ? [own] : [])].join(", ") });
+      sendText(own ? (nums ? `${nums}, ${own}` : own) : nums, { shown: [...labels, ...(own ? [own] : [])].join(", ") });
     });
     chips.appendChild(confirm);
     update();
@@ -267,7 +272,7 @@
       if (!deleted) remember(r);
     }
     const last = [...replies].reverse().find((r) => r.type === "text") || {};
-    showButtons(last.buttons, last.retry ? lastSent : null, last.pick, last.pick_extra);
+    showButtons(last.buttons, last.retry ? lastSent : null, last.pick, last.pick_extra, last.pick_join);
 
     busy = false;
     send.disabled = false;
@@ -354,7 +359,7 @@
       clearScreen();
       note(hasCv() ? "Conversa limpa. O seu CV continua guardado." : "Conversa limpa. As suas respostas continuam guardadas.");
       if (last) { render(last); remember(last); }
-      showButtons(last ? last.buttons : START, null, last && last.pick, last && last.pick_extra);
+      showButtons(last ? last.buttons : START, null, last && last.pick, last && last.pick_extra, last && last.pick_join);
     },
     restart: () => {
       const go = () => { clearScreen(); sendText("recomeçar", { shown: "Recomeçar" }); };
@@ -400,7 +405,7 @@
     history.forEach(render);
     try { showPreview(JSON.parse(sessionStorage.getItem(PREVIEW_KEY))); } catch { /* ignore */ }
     const last = [...history].reverse().find((h) => h.who !== "me");
-    showButtons(last && last.buttons, null, last && last.pick, last && last.pick_extra);
+    showButtons(last && last.buttons, null, last && last.pick, last && last.pick_extra, last && last.pick_join);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
     const start = new URLSearchParams(location.search);

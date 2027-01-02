@@ -269,7 +269,7 @@ def test_the_draft_is_aimed_at_the_vacancy_and_offers_the_comparison(fake_llm, a
     assert "NÃO tem: Licenciatura em Contabilidade; Experiência em contabilidade; Primavera; Inglês" in draft["system"]
     assert "Carta de condução" not in draft["system"].split("NÃO tem")[1]   # never shown: not a "no"
     assert "*comparar*" in bodies(replies)[-1]
-    assert buttons(last_text(replies)) == ["Está bom", "Mais curto", "Ver o que falta"]
+    assert buttons(last_text(replies)) [:3] == ["Está bom", "Mais curto", "Mais formal"] and buttons(last_text(replies))[-1] == "Ver o que falta"
     state, replies = run(["comparar"], state)
     assert "Cumpre" in bodies(replies)[0]
 
@@ -311,7 +311,7 @@ def test_a_plain_cv_interview_has_no_vacancy_in_the_prompt(fake_llm):
     assert state["step"] == "cv_review"
     draft = [c for c in fake_llm.calls if c["schema"] is llm.CV_SCHEMA][-1]
     assert "O CV é para esta vaga" not in draft["system"]
-    assert buttons(last_text(replies)) == ["Está bom", "Mais curto", "Mais formal"]
+    assert buttons(last_text(replies))[:3] == ["Está bom", "Mais curto", "Mais formal"]
 
 
 def test_the_ai_interview_asks_about_what_was_ticked(fake_llm, ad_read, monkeypatch):
