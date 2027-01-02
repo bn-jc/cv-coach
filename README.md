@@ -480,8 +480,17 @@ Lena only writes facts the person gave, so a fuller CV needs more facts:
   (and the tasks step), "Um resultado concreto, com números se puder?" and,
   for people who work, "Teve outro emprego antes deste?". Both are optional
   ("Saltar" / "Não"), are not counted in the 6, and are skipped when there's
-  no experience; the earlier-job question is skipped when two jobs were
-  already given. They go to the draft as `resultados` and `anterior`.
+  no experience. They go to the draft as `resultados` and `anterior`.
+- **More than one job:** two jobs count however they're written: with ";",
+  one per line, or joined by "e" with their years ("… 2019-2024 e assistente
+  no BCI 2016-2019"). Then the earlier-job question is skipped and the
+  result question names the latest job ("Um resultado concreto em
+  *Contabilista, Mcel*…"). After "Teve outro emprego antes deste?", "Mais
+  algum antes desse?" follows until "não", up to 3 earlier jobs. With
+  Smart, the job before the latest also gets tasks to confirm ("Como
+  Assistente no BCI, fez alguma destas?"), so it isn't a bare title in the
+  CV; they go to the draft as `tarefas_anterior`. In the AI interview this
+  happens when the AI's question brings out a second job.
 - **The AI interview by default in the pilot:** while payments are off,
   "Criar CV" starts the AI interview (name, contact, then up to 8 questions
   written for the person). `AI_INTERVIEW_WHEN_FREE=0` keeps the 6 fixed

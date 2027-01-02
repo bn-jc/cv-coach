@@ -80,6 +80,23 @@ def test_tasks_are_offered_after_the_experience_answer(fake_llm):
     assert state["answers"]["tarefas"].endswith("Criei pipelines") and texts(replies)[0] == f"2/8 {QS[1][1]}"
 
 
+def test_ai_interview_offers_tasks_for_an_earlier_job_too(fake_llm):
+    fake_llm.next_qs = QS
+    fake_llm.tasks = {"role": "Data Engineer na Vodacom", "tasks": ["Criei pipelines"], "examples": {}}
+    state, _ = smart_on(["2", "ja trabalho", "Benjamim Chambule", "84 990 2174"])
+    state, replies = run(["Data Engineer, Vodacom, 2019-2026"], state)           # one job first
+    fake_llm.tasks = {"role": "Analista no BCI", "tasks": ["Fiz relatórios"], "examples": {}}
+    state, replies = run(["1"], state)
+    assert texts(replies)[0] == f"2/8 {QS[1][1]}"                                 # nothing earlier yet
+    state["ai"]["pending"] = {"topic": "experiencia", "question": "Teve outro emprego antes?"}
+    state, replies = run(["Analista, BCI, 2016-2019"], state)                     # the AI asked for more
+    assert state["answers"]["experiencia"].endswith("; Analista, BCI, 2016-2019")
+    assert texts(replies)[0].startswith("Como Analista no BCI, fez alguma destas?")
+    state, replies = run(["1"], state)
+    assert state["answers"]["tarefas_anterior"] == "Tarefas que fez como Analista no BCI: Fiz relatórios"
+    assert state["step"] == "ai_q"
+
+
 def test_an_ai_error_keeps_the_answer_for_a_retry(fake_llm):
     fake_llm.next_qs = QS
     state, _ = smart_on(["2", "estudante", "Ana Machava", "84 123 4567"])

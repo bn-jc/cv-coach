@@ -717,6 +717,7 @@ def _refresh_proof(state):
 PREVIEW_STEPS = {"vaga_level", "vaga_other", "cv_profile", "cv_q", "cv_tasks", "cv_more", "ai_q"}
 PREVIEW_LABELS = {"formacao": "Formação", "experiencia": "Experiência", "tarefas": "Tarefas",
                   "resultados": "Resultados", "anterior": "Empregos anteriores",
+                  "tarefas_anterior": "Tarefas (emprego anterior)",
                   "linguas_extras": "Línguas e extras", "competencias": None}
 
 
@@ -987,6 +988,8 @@ def _cv_profile(state, msg):
         state["vq"] = _vaga_questions(state)
     state.pop("more", None)
     state.pop("examples", None)
+    for k in ("earlier_n", "tasks1_done", "tasks2_done"):
+        state.pop(k, None)
     state.pop("ai", None)
     replies = [_question(state, 0), event(f"profile_{profile}")]
     if payments.enabled() and not state.get("smart"):
@@ -1075,30 +1078,103 @@ def _picked_tasks(msg, tasks):
     return picked, m[2].strip()
 
 
+# A year or a span of years: "2023", "2019-2024", "2021 a hoje".
+_YEARS = re.compile(r"\b(?:19|20)\d{2}(?:\s*(?:-|–|a|até)\s*(?:(?:19|20)\d{2}|hoje|agora|actual|atual|presente)\b)?")
+MAX_EARLIER = 3          # "Teve outro emprego antes?" then "Mais algum?" up to three times
+
+
+def _split_jobs(exp):
+    """The jobs in one answer, however they were written: with ';', one per
+    line, or joined by 'e' with their years ('… 2019-2024 e assistente no BCI
+    2016-2019')."""
+    parts = [p.strip(" .,") for p in re.split(r"[;\n]+", exp or "") if p.strip(" .,")]
+    if len(parts) == 1:
+        spans = list(_YEARS.finditer(parts[0]))
+        if len(spans) >= 2:
+            cut, start = [], 0
+            for m in spans:
+                cut.append(parts[0][start:m.end()])
+                start = m.end()
+            cut[-1] += parts[0][start:]
+            parts = [re.sub(r"^\s*(?:e|,)\s+", "", p).strip(" .,") for p in cut]
+    return parts
+
+
+def _job_name(job):
+    """'Contabilista, Mcel, 2019-2024' -> 'Contabilista, Mcel'."""
+    return re.sub(r"\s+", " ", _YEARS.sub("", job)).strip(" .,()-–") or job
+
+
+def _second_job(state):
+    a = state["answers"]
+    jobs = _split_jobs(a.get("experiencia", ""))
+    if len(jobs) >= 2:
+        return jobs[1]
+    earlier = _split_jobs(a.get("anterior", ""))
+    return earlier[0] if earlier else ""
+
+
+def _second_tasks(state):
+    """Tasks to confirm for the job before the latest, so it isn't a bare
+    title in the CV. Once, with Smart; None if there is nothing to offer."""
+    if not _smart(state) or state.get("tasks2_done") or not state.get("tasks1_done"):
+        return None
+    job = _second_job(state)
+    if not job:
+        return None
+    state["tasks2_done"] = True
+    facts = "\n".join(f"{k}: {v}" for k, v in state["answers"].items() if k in CONTEXT_KEYS + ("anterior",))
+    try:
+        help_ = llm.suggest_tasks(facts, profile=_profile(state), want_tasks=True, examples={}, job=job)
+    except llm.LLMError:
+        return None
+    if not (help_["role"] and help_["tasks"]):
+        return None
+    state["task_offer"] = {"role": help_["role"], "tasks": help_["tasks"], "earlier": True}
+    state["step"] = "cv_tasks"
+    options = "\n".join(f"{i} {task}" for i, task in enumerate(help_["tasks"], 1))
+    return state, [text(TASKS_PROMPT.format(role=help_["role"], options=options), [btn("Nenhuma", "nenhuma")])]
+
+
+def _then_next(state):
+    return _second_tasks(state) or _next_question(state)
+
+
 def _after_experience(state):
     """After the experience answer (and the tasks step): the follow-ups, then
     the next question. Only in the fixed interview; the AI interview asks its own."""
     if state.get("interview") == "ai" or not ASK_FOLLOW_UPS:
-        return _next_question(state)
+        return _then_next(state)
     exp = state["answers"].get("experiencia", "")
     if not exp or answers.says_nothing(exp):
         return _next_question(state)
     profile = _profile(state)
     more = [k for k, by in FOLLOW_UPS.items() if profile in by]
-    if ";" in exp:                       # already listed more than one job
+    if len(_split_jobs(exp)) >= 2:       # already listed more than one job
         more = [k for k in more if k != "anterior"]
     state["more"] = more
     return _more_question(state)
 
 
+def _more_body(state, key):
+    body = FOLLOW_UPS[key][_profile(state)]
+    if key == "anterior" and state.get("earlier_n"):
+        return "Mais algum antes desse? Cargo, empresa e anos. Se não, toque em *Não*."
+    jobs = _split_jobs(state["answers"].get("experiencia", ""))
+    if key == "resultados" and len(jobs) >= 2:      # which job: they listed several
+        where = f"em *{_job_name(jobs[0])}*"
+        body = body.replace("nesse trabalho", where).replace("nisso", where)
+    return body
+
+
 def _more_question(state):
     if not state.get("more"):
         state.pop("more", None)
-        return _next_question(state)
+        return _then_next(state)
     key = state["more"][0]
     state["step"] = "cv_more"
     button = btn("Não", "nao") if key == "anterior" else B_SKIP
-    return state, [text(FOLLOW_UPS[key][_profile(state)], [button])]
+    return state, [text(_more_body(state, key), [button])]
 
 
 def _cv_more(state, msg):
@@ -1110,9 +1186,16 @@ def _cv_more(state, msg):
     if issue:
         tail = " Se não tiver, toque em *Saltar*." if key == "resultados" else " Se não, escreva *não*."
         return state, _rejected(issue.split(" Se não tiver")[0] + tail + "\n\n"
-                                + FOLLOW_UPS[key][_profile(state)],
+                                + _more_body(state, key),
                                 [btn("Não", "nao") if key == "anterior" else B_SKIP])
-    state["answers"][key] = msg[:1500]
+    if key == "anterior":               # one more each time, until "não" or three
+        earlier = state["answers"].get("anterior")
+        state["answers"]["anterior"] = f"{earlier}; {msg[:500]}" if earlier else msg[:1500]
+        state["earlier_n"] = state.get("earlier_n", 0) + 1
+        if state["earlier_n"] < MAX_EARLIER:
+            return _more_question(state)
+    else:
+        state["answers"][key] = msg[:1500]
     state["more"].pop(0)
     return _more_question(state)
 
@@ -1125,8 +1208,13 @@ def _cv_tasks(state, msg):
                                 "(ex.: *1 3*), escreva as suas, ou *nenhuma*.", [btn("Nenhuma", "nenhuma")])
     state.pop("task_offer", None)
     done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
+    key = "tarefas_anterior" if offer.get("earlier") else "tarefas"
     if done:
-        state["answers"]["tarefas"] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
+        state["answers"][key] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
+    if not offer.get("earlier"):
+        state["tasks1_done"] = True                   # the latest job's turn is over
+    if offer.get("earlier"):
+        return _next_question(state)
     return _after_experience(state)
 
 
@@ -1214,7 +1302,11 @@ def _ai_answer(state, msg):
     ai["n"] += 1
     if nxt["answer_ok"]:
         ai["next"] = nxt          # already written: no second call
-    if topic == "experiencia":
+    if topic == "experiencia" and state.get("tasks1_done"):
+        second = _second_tasks(state)
+        if second:
+            return second
+    elif topic == "experiencia":
         offer = _tailor(state, len(_questions(state)), "experiencia", msg)
         if offer:
             state["task_offer"] = offer

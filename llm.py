@@ -393,7 +393,7 @@ MAX_TASKS = 5
 MAX_EXAMPLE_CHARS = 90
 
 
-def suggest_tasks(facts, profile="student", want_tasks=True, examples=None):
+def suggest_tasks(facts, profile="student", want_tasks=True, examples=None, job=""):
     """One call that fits the rest of the CV questions to the person.
 
     facts: what they have said so far (course, jobs). Returns {"role", "tasks",
@@ -406,8 +406,10 @@ def suggest_tasks(facts, profile="student", want_tasks=True, examples=None):
     wanted = "\n".join(f"- {k}: {v}" for k, v in examples.items()) or "(nenhum)"
     system = BASE_RULES + (
         " Ajudas a personalizar as perguntas de um CV para esta pessoa. "
-        + ("Tarefas: escolhe a experiência mais recente (emprego, estágio, projecto ou voluntariado) "
-           "e sugere 5 tarefas ou realizações típicas dessa função, que ela vai confirmar ou não: "
+        + ((f"Tarefas: para esta experiência dela: «{job[:200]}» (não a mais recente), sugere"
+            if job else "Tarefas: escolhe a experiência mais recente (emprego, estágio, projecto ou voluntariado) "
+           "e sugere")
+           + " 5 tarefas ou realizações típicas dessa função, que ela vai confirmar ou não: "
            "são perguntas, não afirmações. Cada tarefa começa por um verbo no pretérito perfeito, "
            "na 1.ª pessoa (ex.: 'Criei', 'Atendi'), máx. 8 palavras, sem números, percentagens, "
            "nomes de clientes nem empresas. Varia os tipos de tarefa. 'role': cargo e organização, "

@@ -27,6 +27,8 @@ def test_worker_gets_a_result_and_an_earlier_job_question(fake_llm, follow_ups, 
     state, replies = run(["Reduzi o tempo dos relatórios de 2 dias para 2 horas"], state)
     assert texts(replies)[0].startswith("Teve outro emprego antes deste?")
     state, replies = run(["Analista de BI, Millennium bim, 2016-2019"], state)
+    assert texts(replies)[0].startswith("Mais algum antes desse?")   # until "não", up to three
+    state, replies = run(["não"], state)
     assert texts(replies)[0].startswith("4/6 ")                       # back to the counted questions
     assert state["answers"]["resultados"].startswith("Reduzi")
     assert state["answers"]["anterior"] == "Analista de BI, Millennium bim, 2016-2019"
@@ -146,3 +148,61 @@ def test_prompts_ask_for_the_fuller_layout_and_untranslated_titles(fake_llm):
         system = [c for c in fake_llm.calls if c["kind"] == kind][-1]["system"]
         assert "'projects'" in system and "'certifications'" in system and "Não traduzas cargos" in system
     assert "2 a 3 frases" in [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["system"]
+
+
+# ---------- more than one job ----------
+
+@pytest.mark.parametrize("exp", [
+    "Contabilista, Mcel, 2019-2024; Assistente, BCI, 2016-2019",
+    "Contabilista, Mcel, 2019-2024\nAssistente, BCI, 2016-2019",                    # one per line
+    "Contabilista na Mcel 2019-2024 e assistente no BCI 2016-2019",                 # joined by "e"
+])
+def test_two_jobs_however_written_are_not_asked_for_again(fake_llm, follow_ups, paid_mode, exp):
+    assert len(flow._split_jobs(exp)) == 2
+    state, replies = run(WORKER_START + [exp])
+    assert texts(replies)[0].startswith("Um resultado concreto em *Contabilista")   # which job
+    state, replies = run(["saltar"], state)
+    assert texts(replies)[0].startswith("4/6 ")                       # no "Teve outro emprego antes?"
+
+
+def test_one_job_then_up_to_three_earlier_ones(fake_llm, follow_ups, paid_mode):
+    state, _ = run(WORKER_START + ["Contabilista, Mcel, 2019-2024", "saltar"])
+    for job in ("Assistente, BCI, 2016-2019", "Caixa, Shoprite, 2014-2016"):
+        state, replies = run([job], state)
+        assert texts(replies)[0].startswith("Mais algum antes desse?")
+    state, replies = run(["Estagiário, Deloitte, 2013"], state)
+    assert texts(replies)[0].startswith("4/6 ")                       # three is enough
+    assert state["answers"]["anterior"] == ("Assistente, BCI, 2016-2019; Caixa, Shoprite, 2014-2016; "
+                                            "Estagiário, Deloitte, 2013")
+
+
+def test_a_single_job_keeps_the_plain_result_question(fake_llm, follow_ups, paid_mode):
+    _, replies = run(WORKER_START + ["Contabilista, Mcel, 2019-2024"])
+    assert texts(replies)[0].startswith("Um resultado concreto nesse trabalho")
+
+
+def test_the_earlier_job_gets_its_own_tasks(fake_llm):
+    fake_llm.tasks = {"role": "Contabilista na Mcel", "tasks": ["Fechei contas", "Preparei IVA"]}
+    start = ["oi", "2", "trabalho", "Ana Machava", "84 123 4567", "Contabilista, Mcel, 2019-2024; Assistente, BCI, 2016-2019"]
+    state, replies = run(start)
+    assert texts(replies)[0].startswith("Como Contabilista na Mcel, fez alguma destas?")
+    fake_llm.tasks = {"role": "Assistente no BCI", "tasks": ["Atendi clientes", "Arquivei processos"]}
+    state, replies = run(["1"], state)
+    assert texts(replies)[0].startswith("Como Assistente no BCI, fez alguma destas?")
+    call = [c for c in fake_llm.calls if c["kind"] == "suggest_tasks"][-1]
+    assert "Assistente, BCI, 2016-2019" in call["system"]               # asked about that job
+    state, replies = run(["1, e tratei da correspondência"], state)
+    assert texts(replies)[0].startswith("4/6 ")
+    assert state["answers"]["tarefas"] == "Tarefas que fez como Contabilista na Mcel: Fechei contas"
+    assert state["answers"]["tarefas_anterior"] == ("Tarefas que fez como Assistente no BCI: "
+                                                    "Atendi clientes; e tratei da correspondência")
+
+
+def test_no_earlier_tasks_with_one_job_or_when_the_latest_got_none(fake_llm):
+    fake_llm.tasks = {"role": "Contabilista na Mcel", "tasks": ["Fechei contas"]}
+    state, replies = run(["oi", "2", "trabalho", "Ana Machava", "84 123 4567", "Contabilista, Mcel, 2019-2024", "1"])
+    assert texts(replies)[0].startswith("4/6 ")
+    fake_llm.tasks = None                                                # no offer for the latest job
+    state, replies = run(["oi", "2", "trabalho", "Ana Machava", "84 123 4567",
+                          "Contabilista, Mcel, 2019-2024; Assistente, BCI, 2016-2019"])
+    assert texts(replies)[0].startswith("4/6 ")
