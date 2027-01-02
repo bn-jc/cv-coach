@@ -111,3 +111,11 @@ def plain_interview(monkeypatch):
     import flow
     monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", False)
     monkeypatch.setattr(flow, "ASK_FOLLOW_UPS", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_gap_questions(monkeypatch):
+    """Most tests go straight from the draft to the review; tests of the gap
+    questions turn them on with monkeypatch.setattr(flow, "FILL_GAPS", True)."""
+    import flow
+    monkeypatch.setattr(flow, "FILL_GAPS", False)

@@ -16,6 +16,7 @@ import copy
 import logging
 import os
 import re
+import time
 
 import answers
 import brand
@@ -196,7 +197,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "iv_pick", "cv_add", "pay_code"}
+FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "iv_pick", "cv_add", "cv_fill", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -1129,6 +1130,8 @@ def _handle(state, message):
             return _interview_pick(state, msg)
         if step == "cv_add":
             return _add_answer(state, msg)
+        if step == "cv_fill":
+            return _fill_answer(state, msg)
     except llm.LLMError:
         return original, [text(ERROR_MSG, [B_MENU], retry=True), event("llm_error")]
     return _go_menu(state)
@@ -1725,9 +1728,139 @@ def _draft(state):
         cv["extras"] = list(cv.get("extras") or []) + [REFERENCES]
     state["cv"] = cv
     state["edits"] = []
+    gaps = _gaps(state, cv) if FILL_GAPS else []
+    if gaps:
+        state.update(step="cv_fill", fill=gaps, fill_i=0)
+        state, replies = _fill_ask(state)
+        if state["step"] == "cv_fill":
+            replies[0]["body"] = ("O CV está quase pronto, mas ainda tem espaço. Umas perguntas rápidas para o "
+                                  "completar; pode saltar qualquer uma.\n\n" + replies[0]["body"])
+            replies.append(event("cv_fill"))
+        return state, replies
+    return _show_draft(state)
+
+
+def _show_draft(state):
+    cv = state["cv"]
+    if FILL_GAPS and state.get("interview") != "tpl" and pdf.is_thin(cv):   # still half a page: one fuller pass
+        try:
+            cv = state["cv"] = _with_order(_keep_honest(llm.revise_cv(
+                cv, LENGTHS["medio"][1], state.get("answers", {}), profile=_profile(state)), state), state)
+        except llm.LLMError:
+            pass
     state["step"] = "cv_review"
     return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv, bool(state.get("for_job")), state), _review_buttons(state)),
                    event("cv_completed")]
+
+
+# ---------- Filling the gaps a first draft shows ----------
+
+FILL_GAPS = os.environ.get("CV_FILL_GAPS", "1") != "0"   # quick taps for what the first draft lacks
+MAX_GAPS = 4
+MIN_DETAILS = 5
+SCHOOLS = ["UEM", "UP (Universidade Pedagógica)", "ISCTEM", "UCM", "USTM", "A Politécnica", "ISUTC", "UniZambeze",
+           "Escola secundária", "Instituto industrial"]
+FILL_LANGS = ["Português (nativo)", "Inglês (básico)", "Inglês (intermédio)", "Inglês (fluente)", "Francês (básico)",
+              "Changana", "Ronga", "Emakhuwa", "Sena", "Ndau"]
+
+
+def _since_options():
+    year = time.localtime().tm_year
+    return [f"Desde {y}" for y in range(year, year - 7, -1)] + [f"Antes de {year - 6}"]
+
+
+def _gaps(state, cv):
+    """Quick questions for what a CV usually has and this one lacks: when the
+    latest job started, where the course was done, languages, and more tasks
+    for a job with few lines. Each is asked with taps; none is required."""
+    gaps = []
+    exp = (cv.get("experience") or [{}])[0] if cv.get("experience") else None
+    if exp and exp.get("title") and not re.search(r"\d{4}", exp.get("dates") or ""):
+        where = f" na {exp['org']}" if exp.get("org") else ""
+        gaps.append({"key": "datas", "q": f"Em que anos trabalhou como {exp['title']}{where}? "
+                                           "Toque ou escreva (ex.: 2019-2023).",
+                     "options": _since_options(), "single": True})
+    edu = (cv.get("education") or [{}])[0] if cv.get("education") else None
+    if (edu and edu.get("title") and state.get("interview") != "tpl"
+            and (not edu.get("org") or not re.search(r"\d{4}", edu.get("dates") or ""))):
+        gaps.append({"key": "escola", "q": f"Onde fez {edu['title']}, e em que ano terminou (ou termina)? "
+                                           "Toque na escola e escreva o ano.",
+                     "options": SCHOOLS, "single": True})
+    if not cv.get("languages"):
+        gaps.append({"key": "linguas", "q": "Que línguas fala?", "options": FILL_LANGS, "single": False})
+    if exp and exp.get("title") and len(exp.get("details") or []) < MIN_DETAILS and _smart(state):
+        gaps.append({"key": "tarefas", "q": "", "options": [], "single": False})   # built when asked (one AI call)
+    return gaps[:MAX_GAPS]
+
+
+def _fill_question(state):
+    gap = state["fill"][state["fill_i"]]
+    if gap["key"] == "tarefas" and not gap["options"]:
+        exp = state["cv"]["experience"][0]
+        role = f"{exp['title']} na {exp['org']}" if exp.get("org") else exp["title"]
+        try:
+            help_ = llm.suggest_tasks(_ai_facts(state) or str(state.get("answers", "")), profile=_profile(state),
+                                      want_tasks=True, examples={}, job=role)
+        except llm.LLMError:
+            help_ = {"tasks": []}
+        have = {norm(d) for d in exp.get("details") or []}
+        gap["options"] = [t for t in help_.get("tasks", []) if norm(t) not in have][:6]
+        gap["q"] = f"Como {role}, que mais fazia? Toque no que fez mesmo."
+        if not gap["options"]:                 # nothing to offer: skip it
+            return None
+    buttons = [B_SKIP]
+    if gap["key"] == "tarefas":
+        return text(gap["q"], buttons, pick=[{"label": t, "send": str(i), "shown": t}
+                                             for i, t in enumerate(gap["options"], 1)], pick_extra=True)
+    return tappable(gap["q"], gap["options"], single=gap["single"], buttons=buttons)
+
+
+def _fill_ask(state):
+    """The next gap question that has something to ask; then the CV."""
+    while state["fill_i"] < len(state["fill"]):
+        q = _fill_question(state)
+        if q:
+            return state, [q]
+        state["fill_i"] += 1
+    state.pop("fill", None)
+    state.pop("fill_i", None)
+    return _show_draft(state)
+
+
+def _fill_answer(state, msg):
+    """Answers go straight into the CV (no AI rewrite) and into the answers,
+    so later edits and the validator count them as the person's own facts."""
+    gap = state["fill"][state["fill_i"]]
+    cv, a = state["cv"], state.setdefault("answers", {})
+    picks = gap["key"] == "tarefas" and bool(_TASK_NUMBERS.match(msg))     # "1 3": taps, not gibberish
+    if msg not in SKIP and not answers.says_nothing(msg) and (picks or not answers.gibberish(msg)):
+        text_ = msg.strip()[:200]
+        if gap["key"] == "datas":
+            exp = cv["experience"][0]
+            m = re.search(r"desde\s+((?:19|20)\d{2})", norm(text_))
+            exp["dates"] = f"{m[1]} – presente" if m else text_
+            a["datas_do_emprego"] = f"{exp['title']} {exp.get('org', '')}: {exp['dates']}"
+        elif gap["key"] == "escola":
+            edu = cv["education"][0]
+            years = re.findall(r"(?:19|20)\d{2}", text_)
+            place = re.sub(r"(?:19|20)\d{2}|,", " ", text_).strip()
+            if place:
+                edu["org"] = " ".join(place.split())
+            if years:
+                edu["dates"] = years[-1]
+            a["onde_estudou"] = f"{edu['title']}: {text_}"
+        elif gap["key"] == "linguas":
+            cv["languages"] = _split_items(text_)
+            a["linguas"] = text_
+        elif gap["key"] == "tarefas":
+            picked, own = _picked_tasks(text_, gap["options"])
+            new = picked + ([own] if own else [])
+            exp = cv["experience"][0]
+            exp["details"] = list(exp.get("details") or []) + [t for t in new if t]
+            if new:
+                a["mais_tarefas"] = "; ".join(new)
+    state["fill_i"] += 1
+    return _fill_ask(state)
 
 
 B_ENOUGH = btn("Já chega", "já chega")

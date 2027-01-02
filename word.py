@@ -78,7 +78,7 @@ def _bottom_border(paragraph, color):
 
 def render_docx(cv, layout=pdf.DEFAULT_LAYOUT):
     layout = layout if layout in pdf.LAYOUTS else pdf.DEFAULT_LAYOUT
-    size = pdf.LAYOUTS[layout]["sizes"][0]
+    size = pdf.LAYOUTS[layout]["base"]
     modern = layout == "moderno"
     accent = TEAL if modern else BLACK
 
