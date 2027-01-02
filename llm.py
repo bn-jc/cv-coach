@@ -319,6 +319,41 @@ def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
     return _clean_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
 
 
+# ---------- Tasks to confirm ----------
+
+TASKS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "role": {"type": "string"},
+        "tasks": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["role", "tasks"],
+    "additionalProperties": False,
+}
+MAX_TASKS = 5
+
+
+def suggest_tasks(experience, profile="student"):
+    """Typical tasks for the person's most recent role, for them to confirm.
+    Returns {"role", "tasks"}; tasks is empty when there is no role. Nothing
+    here goes into the CV unless the person picks it."""
+    system = BASE_RULES + (
+        " O utilizador descreveu a sua experiência. Escolhe a mais recente (emprego, estágio, "
+        "projecto ou voluntariado) e sugere 5 tarefas ou realizações típicas dessa função, "
+        "que ele vai confirmar ou não: são perguntas, não afirmações. "
+        "Cada tarefa começa por um verbo no pretérito perfeito, na 1.ª pessoa (ex.: 'Criei', "
+        "'Atendi', 'Organizei'), tem no máximo 8 palavras e não tem números, percentagens, "
+        "nomes de clientes nem empresas. Varia os tipos de tarefa. "
+        "'role': cargo e organização, curto (ex.: 'Data Engineer na Vodacom'). "
+        "Se não houver nenhuma experiência, devolve 'role' vazio e 'tasks' vazio."
+    )
+    out = _call(system, f"Experiência:\n{experience}", TASKS_SCHEMA, max_tokens=600, kind="suggest_tasks")
+    if not isinstance(out, dict):
+        return {"role": "", "tasks": []}
+    tasks = [t.strip() for t in out.get("tasks", []) if isinstance(t, str) and t.strip()]
+    return {"role": str(out.get("role", "")).strip(), "tasks": tasks[:MAX_TASKS]}
+
+
 # ---------- Job ad ----------
 
 REQ_SCHEMA = {

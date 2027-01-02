@@ -133,7 +133,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"cv_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -310,6 +310,8 @@ def _handle(state, message):
             return _pay_code(state, msg)
         if step == "cv_q":
             return _cv_answer(state, msg)
+        if step == "cv_tasks":
+            return _cv_tasks(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg)
         if step == "cv_layout":
@@ -374,11 +376,67 @@ def _cv_profile(state, msg):
     return state, [_question(state, 0), event(f"profile_{profile}")]
 
 
+NO_TASKS = Vocab("nenhuma", "nenhum", "nada", "nenhuma destas", "nao", "nao fiz")
+ALL_TASKS = Vocab("todas", "todas elas", "fiz todas")
+TASKS_PROMPT = ("Como {role}, fez alguma destas?\n{options}\n\n"
+                "Responda com os números (ex.: *1 3*) e acrescente o que mais fez. "
+                "Se nenhuma, escreva *nenhuma*.")
+_TASK_NUMBERS = re.compile(r"^\s*((?:[1-9]\s*(?:,|;|e\b|\s)\s*)*[1-9])(?!\d)[\s,;.:-]*(.*)$", re.S)
+
+
 def _cv_answer(state, msg):
     q = state["q"]
-    questions = _questions(state)
-    state["answers"][questions[q][0]] = msg[:1500]
-    if q + 1 < len(questions):
+    key = _questions(state)[q][0]
+    state["answers"][key] = msg[:1500]
+    if key == "experiencia" and msg not in NO_TASKS:
+        offer = _task_offer(msg, state)
+        if offer:
+            state["task_offer"] = offer
+            state["step"] = "cv_tasks"
+            options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
+            return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
+                                [btn("Nenhuma", "nenhuma")])]
+    return _next_question(state)
+
+
+def _task_offer(experience, state):
+    """Suggested tasks for the latest role; None if there are none or the AI
+    fails (the CV questions go on either way)."""
+    try:
+        offer = llm.suggest_tasks(experience, profile=_profile(state))
+    except llm.LLMError:
+        return None
+    return offer if offer["role"] and offer["tasks"] else None
+
+
+def _picked_tasks(msg, tasks):
+    """(tasks the person picked, what they wrote themselves) from '1 3, criei X'."""
+    if msg in NO_TASKS:
+        return [], ""
+    if msg in ALL_TASKS:
+        return list(tasks), ""
+    if re.fullmatch(r"[\d\s,;.]+", msg):          # "13" or "1,3": each digit is a pick
+        msg = " ".join(re.findall(r"\d", msg))
+    m = _TASK_NUMBERS.match(msg)
+    if not m:
+        return [], msg.strip()
+    picked = [tasks[int(d) - 1] for d in dict.fromkeys(re.findall(r"[1-9]", m[1])) if int(d) <= len(tasks)]
+    return picked, m[2].strip()
+
+
+def _cv_tasks(state, msg):
+    offer = state.pop("task_offer", None) or {"role": "", "tasks": []}
+    picked, own = _picked_tasks(msg, offer["tasks"])
+    done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
+    if done:
+        state["answers"]["tarefas"] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
+    return _next_question(state)
+
+
+def _next_question(state):
+    q = state["q"]
+    state["step"] = "cv_q"
+    if q + 1 < len(_questions(state)):
         state["q"] = q + 1
         return state, [_question(state, q + 1)]
     # Last answer: q stays put until the draft succeeds, so a retry works.

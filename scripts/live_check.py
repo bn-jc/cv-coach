@@ -13,7 +13,7 @@ anything failed. If payments are on (PAY_MPESA / PAY_EMOLA), it sends a
 made-up transaction code and marks it as a test payment with STATS_TOKEN:
 test payments unlock the files but never count as revenue.
 
-One run makes about 8 AI calls: roughly US$0.10-0.20. It respects the
+One run makes about 9 AI calls: roughly US$0.10-0.20. It respects the
 website's rate limit, so it takes a few minutes. The test student deletes
 their data at the end.
 """
@@ -169,7 +169,11 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
     chat.say("1", "start CV")
     chat.say("estudante", "profile: student")
     for i, answer in enumerate(ANSWERS[:-1], 1):
-        chat.say(answer, f"CV question {i}")
+        reply = text_of(chat.say(answer, f"CV question {i}"))
+        if "fez alguma destas?" in reply:
+            # After the experience answer: typical tasks to confirm. Pick the first.
+            rep.ok(re.search(r"\n1 \S.*\n2 \S", reply) is not None, "tasks offered to confirm")
+            chat.say("1", "confirm a suggested task")
     draft = text_of(chat.say(ANSWERS[-1], "CV draft"))
     rep.ok("Ana Machava" in draft, "draft has the name")
     for fact in ("UEM", "KPMG", "Excel", "Primavera"):

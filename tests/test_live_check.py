@@ -38,6 +38,8 @@ def site(tmp_path, monkeypatch, fake_llm):
                 for r in json.loads(json.dumps(fake_llm_reqs))]
     fake_llm_reqs = ["Excel avançado", "SQL", "Higiene e Segurança no Trabalho", "Primavera"]
     fake_llm.judge = judge
+    fake_llm.tasks = {"role": "Estagiária de auditoria na KPMG",
+                      "tasks": ["Revi contas de clientes", "Preparei relatórios"]}
 
     def call(system, user, schema=None, max_tokens=4000, kind="other"):
         if kind == "extract_requirements":

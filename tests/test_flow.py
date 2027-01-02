@@ -517,3 +517,57 @@ def test_review_tip_when_a_job_has_no_tasks():
     full = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "details": ["Pipelines"]}]}
     assert flow._review_prompt(full) == flow.REVIEW_PROMPT
     assert flow._review_prompt({"experience": []}) == flow.REVIEW_PROMPT
+
+
+# ---------- Suggested tasks to confirm ----------
+
+OFFER = {"role": "Data Engineer na Vodacom",
+         "tasks": ["Criei pipelines de dados", "Automatizei relatórios", "Modelei bases de dados",
+                   "Trabalhei com dados na cloud", "Melhorei a qualidade dos dados"]}
+WORKER = ["oi", "1", "trabalho", "Benjamim Chambule", "849902174, Maputo", "Data Engineer, Vodacom, 2019-2026"]
+
+
+def test_tasks_are_offered_after_experience_and_confirmed_ones_reach_the_draft(fake_llm):
+    fake_llm.tasks = OFFER
+    state, replies = run(WORKER)
+    assert state["step"] == "cv_tasks"
+    offer = texts(replies)[0]
+    assert offer.startswith("Como Data Engineer na Vodacom, fez alguma destas?\n1 Criei pipelines de dados")
+    assert "5 Melhorei a qualidade dos dados" in offer
+    state, replies = flow.handle(state, "1 3, e dei formação a colegas")
+    assert state["step"] == "cv_q" and texts(replies)[0].startswith("4/6")
+    assert state["answers"]["tarefas"] == ("Tarefas que fez como Data Engineer na Vodacom: Criei pipelines "
+                                           "de dados; Modelei bases de dados; e dei formação a colegas")
+    state, _ = run(["Licenciatura, UP, 2027", "Python", "nenhum"], state)
+    draft = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]
+    assert "Tarefas que fez como Data Engineer na Vodacom: Criei pipelines" in draft["user"]
+    assert "Automatizei relatórios" not in draft["user"]          # not picked, not in the CV
+
+
+def test_no_tasks_picked_moves_on(fake_llm):
+    fake_llm.tasks = OFFER
+    state, _ = run(WORKER)
+    state, replies = flow.handle(state, "nenhuma")
+    assert "tarefas" not in state["answers"] and texts(replies)[0].startswith("4/6")
+
+
+def test_no_offer_without_experience_or_when_the_ai_fails(fake_llm, monkeypatch):
+    fake_llm.tasks = OFFER
+    state, _ = run(["oi", "1", "estudante", "Ana", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
+    assert state["step"] == "cv_q" and not any(c["kind"] == "suggest_tasks" for c in fake_llm.calls)
+
+    def down(*a, **k):
+        raise llm.LLMError("down")
+    monkeypatch.setattr(llm, "suggest_tasks", down)
+    state, replies = run(WORKER)
+    assert state["step"] == "cv_q" and texts(replies)[0].startswith("4/6")
+
+
+@pytest.mark.parametrize("msg,picked,own", [
+    ("1 3", [0, 2], ""), ("1,3", [0, 2], ""), ("13", [0, 2], ""), ("1 e 3", [0, 2], ""),
+    ("2. criei dashboards", [1], "criei dashboards"), ("9", [], ""), ("todas", [0, 1, 2, 3, 4], ""),
+    ("Nenhuma", [], ""), ("Formei estagiários", [], "Formei estagiários"),
+])
+def test_task_answers_are_read(msg, picked, own):
+    got, text_ = flow._picked_tasks(msg, OFFER["tasks"])
+    assert got == [OFFER["tasks"][i] for i in picked] and text_ == own

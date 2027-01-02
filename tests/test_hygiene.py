@@ -47,6 +47,8 @@ class FakeClient:
                                           for r in ["Excel avançado", "SQL"]]})
         elif schema is llm.Q_SCHEMA:
             out = json.dumps({"questions": ["A?", "B?", "C?"]})
+        elif schema is llm.TASKS_SCHEMA:
+            out = json.dumps({"role": "", "tasks": []})     # no offer: questions go on
         else:
             out = "Texto."
         return types.SimpleNamespace(
@@ -117,7 +119,7 @@ def test_each_step_names_its_kind(fake_llm):
     for m in ["oi", "1", "estudante"] + ANSWERS + ["mais curto", "menu", "2", AD, "3", "mesma", "4", "x", "y", "z"]:
         state, _ = flow.handle(state, m)
     assert {c["kind"] for c in fake_llm.calls} == {
-        "draft_cv", "revise_cv", "extract_requirements", "judge_requirements",
+        "suggest_tasks", "draft_cv", "revise_cv", "extract_requirements", "judge_requirements",
         "cover_letter", "interview_questions", "interview_feedback"}
 
 
@@ -127,15 +129,15 @@ def test_stats_show_tokens_cost_and_unit_costs(app_db, client_api):
     for m in ["oi", "1", "estudante"] + ANSWERS + ["menu", "2", AD]:
         app_db.process("258840000001", m, channel="web")
     s = stats(app_db)["llm"]
-    assert s["calls"] == 3                          # draft + extract + judge
-    assert s["input_tokens"] == 3000 and s["output_tokens"] == 1500
-    assert s["estimated_cost_usd"] == pytest.approx(3 * 0.014)
-    assert s["cost_per_cv_usd"] == pytest.approx(3 * 0.014)
-    assert s["cost_per_gap_report_usd"] == pytest.approx(3 * 0.014)
-    assert set(s["by_kind"]) == {"draft_cv", "extract_requirements", "judge_requirements"}
+    assert s["calls"] == 4                          # tasks + draft + extract + judge
+    assert s["input_tokens"] == 4000 and s["output_tokens"] == 2000
+    assert s["estimated_cost_usd"] == pytest.approx(4 * 0.014)
+    assert s["cost_per_cv_usd"] == pytest.approx(4 * 0.014)
+    assert s["cost_per_gap_report_usd"] == pytest.approx(4 * 0.014)
+    assert set(s["by_kind"]) == {"suggest_tasks", "draft_cv", "extract_requirements", "judge_requirements"}
     assert s["by_kind"]["draft_cv"]["avg_input_tokens"] == 1000
-    assert s["by_model"] == {"claude-opus-5-5": 3}
-    assert s["daily"][0]["calls"] == 3
+    assert s["by_model"] == {"claude-opus-5-5": 4}
+    assert s["daily"][0]["calls"] == 4
 
 
 def test_usage_rows_have_no_user_link(app_db, client_api):
@@ -154,7 +156,8 @@ def test_llm_errors_are_counted_and_still_billed(app_db, client_api):
     assert replies[0]["body"] == flow.ERROR_MSG
     s = stats(app_db)
     assert s["errors"]["llm"] == 1
-    assert s["llm"]["errors"] == 1 and s["llm"]["input_tokens"] == 1000
+    # The task suggestion (ok) and the refused draft are both billed.
+    assert s["llm"]["errors"] == 1 and s["llm"]["input_tokens"] == 2000
 
 
 def test_server_errors_are_counted(app_db, monkeypatch):
