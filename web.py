@@ -325,8 +325,10 @@ def message(body: MessageIn, request: Request, response: Response):
             if r.get("buttons"):   # label and command only (the "wa" label is for WhatsApp)
                 item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in r["buttons"]]
             if r.get("pick"):      # tick several, then Confirmar (WhatsApp types the numbers)
-                item["pick"] = [{k: b[k] for k in ("label", "send", "shown") if k in b} for b in r["pick"]]
+                item["pick"] = [{k: b[k] for k in ("label", "send", "shown", "group") if k in b} for b in r["pick"]]
             out.append(item)
+        elif r["type"] == "preview":
+            out.append({k: r[k] for k in ("type", "name", "contact", "job", "sections")})
         elif r["type"] == "document":
             token = store_pdf(sid, r["filename"], r["bytes"])
             out.append({"type": "document", "filename": r["filename"],

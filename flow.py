@@ -13,6 +13,7 @@ deleted. Replies:
 - {"type": "event", "name": str}  usage tracking only, never sent
 """
 import copy
+import logging
 import os
 import re
 
@@ -25,6 +26,8 @@ import payments
 import pdf
 import word
 from textmatch import NEGATIONS, Vocab, norm, same_word
+
+log = logging.getLogger("cv_coach.flow")
 
 MENU = (
     f"{brand.HELLO} Cole aqui o anúncio de uma vaga e eu faço o CV para ela. Ou escolha um número:\n"
@@ -182,7 +185,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"vaga_ad", "vaga_pick", "vaga_level", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -288,12 +291,16 @@ HAVE_CV = Vocab("ja tenho cv", "ja tenho um cv", "tenho cv", "tenho o meu cv", "
 GAP_NOW = Vocab("comparar", "o que falta", "ver o que falta", "comparar com a vaga", "comparar com vaga")
 REQ_EXAMPLE = "Ex.: uso no estágio desde 2023; aprendi num curso da UEM"
 REQ_PREFIX = "onde usou "        # answer key: "onde usou Excel: no estágio da KPMG"
-MAX_PICK = 8                     # skills in the tick list (one digit each)
+MAX_PICK = 5                     # only the requirements that matter most; the rest they add themselves
 MAX_EVIDENCE = 3                 # "where did you use it?" questions, required skills only
+MAX_OPTIONS = 5
 PICK_NONE = Vocab("nenhuma", "nenhum", "nada", "nenhuma destas", "nao tenho nenhuma", "nao")
-SKIP = Vocab("saltar", "passar", "pular", "nao sei", "nao tenho", "nao", "prefiro nao dizer")
+SKIP = Vocab("saltar", "passar", "pular", "nao sei", "nao tenho", "nao", "prefiro nao dizer",
+             "nenhuma", "nenhum", "nada")
 B_SKIP = btn("Saltar", "saltar")
-# Levels the person picks with a tap. Rank: a CV may never show a higher one.
+OTHER_SKILLS = ("Que outras competências tem e quer no CV? Escreva à sua maneira.\n"
+                "Ex.: Word, atendimento ao cliente, carta de condução")
+# Levels a person can pick. Rank: a CV may never show a higher one than picked.
 LEVELS = {
     "basico": ("Básico", 1, Vocab("basico", "basica", "iniciante", "pouco", "elementar")),
     "intermedio": ("Intermédio", 2, Vocab("intermedio", "intermedia", "medio", "media", "razoavel")),
@@ -301,13 +308,16 @@ LEVELS = {
     "fluente": ("Fluente", 3, Vocab("fluente", "fluentemente", "falo bem")),
     "nativo": ("Nativo", 4, Vocab("nativo", "nativa", "lingua materna", "materna")),
 }
+# Used when the ad reading gives no choices of its own (older data, tests).
 SCALES = {"skill": ("basico", "intermedio", "avancado"),
           "language": ("basico", "intermedio", "fluente", "nativo")}
+GROUPS = llm.REQ_GROUPS
 _LEVEL_WORD = re.compile(r"\b(b[áa]sic[oa]|interm[ée]di[oa]|avan[çc]ad[oa]|fluente|nativ[oa])\b", re.I)
 
 
 def _forget_job(state):
-    for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "picked", "unpicked"):
+    for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "picked", "unpicked", "lvl",
+              "other_skills", "proof_done"):
         state.pop(k, None)
 
 
@@ -328,24 +338,40 @@ def _vaga_paste(state, msg):
     return _vaga_ad(state, msg)
 
 
-def _req_items(reqs):
-    """The skills a vacancy asks for, required ones first, with the level the
-    ad names ("avançado") and the scale a person can pick from."""
-    out = []
-    for raw in reqs:
+def _options_for(raw):
+    """The tap choices for a requirement: the ad reading's own ('Categoria B',
+    '1 a 2 anos'), or levels from an older 'scale'; none when a tick says it all."""
+    opts = raw.get("options") if isinstance(raw, dict) else None
+    if isinstance(opts, list):
+        opts = [str(o).strip()[:24] for o in opts if str(o).strip()]
+        return list(dict.fromkeys(opts))[:MAX_OPTIONS] if len(opts) >= 2 else []
+    scale = raw.get("scale") if isinstance(raw, dict) else None
+    return [LEVELS[k][0] for k in SCALES[scale]] if scale in SCALES else []
+
+
+def _req_items(reqs, limit=MAX_PICK):
+    """The skills that matter most for the vacancy: by importance, required
+    first, at most `limit`; shown grouped (Formação, Informática, ...)."""
+    items = []
+    for pos, raw in enumerate(reqs):
         r = gap._as_item(raw)
         if r["type"] != gap.SKILL or not r["requirement"]:
             continue
         extra = raw if isinstance(raw, dict) else {}
-        scale = extra.get("scale") if extra.get("scale") in SCALES else "none"
-        out.append({"text": r["requirement"], "kind": r["kind"], "scale": scale,
-                    "ad_level": str(extra.get("level") or "").strip()})
-    out.sort(key=lambda r: r["kind"] != gap.REQUIRED)     # stable: keeps the ad's order
-    return out
-
-
-def _level_label(item):
-    return LEVELS[item["level"]][0].lower() if item.get("level") else ""
+        try:
+            weight = int(extra.get("importance") or 3)
+        except (TypeError, ValueError):
+            weight = 3
+        group = extra.get("group") if extra.get("group") in GROUPS else "Outros"
+        items.append({"text": r["requirement"], "kind": r["kind"], "options": _options_for(raw),
+                      "ad_level": str(extra.get("level") or "").strip(), "group": group,
+                      "weight": weight, "pos": pos})
+    items.sort(key=lambda r: (-r["weight"], r["kind"] != gap.REQUIRED, r["pos"]))
+    top = items[:limit]
+    top.sort(key=lambda r: (GROUPS.index(r["group"]), r["pos"]))     # grouped, ad order inside
+    for r in top:
+        del r["pos"]
+    return top
 
 
 def _pick_label(item):
@@ -355,13 +381,21 @@ def _pick_label(item):
 
 def _pick_reply(state, head=""):
     items = state["vpick"]
-    lines = "\n".join(f"{i} {_pick_label(r)}" for i, r in enumerate(items, 1))
+    grouped = len({r["group"] for r in items}) > 1
+    lines, last = [], None
+    for i, r in enumerate(items, 1):
+        if grouped and r["group"] != last:
+            lines.append(f"*{r['group']}*")
+            last = r["group"]
+        lines.append(f"{i} {_pick_label(r)}")
     honest = "Marque só o que tem mesmo: o CV só diz o que é verdade."
-    body = (f"{head}A vaga pede:\n{lines}\n\nQuais destas tem? Responda com os números (ex.: *1 3*), "
-            f"ou *nenhuma*. {honest}")
-    web = f"{head}A vaga pede estas competências. Toque nas que tem e depois em *Confirmar*. {honest}"
+    body = (f"{head}O mais importante para esta vaga:\n" + "\n".join(lines) + "\n\nQuais destas tem? Responda com os números "
+            f"(ex.: *1 3*), ou *nenhuma*. {honest} O resto pode juntar a seguir.")
+    web = (f"{head}O mais importante para esta vaga. Toque no que tem e depois em *Confirmar*. "
+           f"{honest} O resto pode juntar a seguir.")
     return text(body, [btn("Nenhuma", "nenhuma")], web_body=web,
-                pick=[{"label": _pick_label(r), "send": str(i), "shown": r["text"]}
+                pick=[{"label": _pick_label(r), "send": str(i), "shown": r["text"],
+                       **({"group": r["group"]} if grouped else {})}
                       for i, r in enumerate(items, 1)])
 
 
@@ -381,60 +415,105 @@ def _vaga_pick(state, msg):
     return _next_level(state)
 
 
+def _is_level_scale(options):
+    return all(_rank(o) for o in options)
+
+
+def _choice_buttons(item):
+    return [btn(o, o) for o in item["options"]]
+
+
 def _next_level(state):
-    """Ask the level of each picked skill that has one; then who they are."""
+    """One tap per picked requirement that has choices; then their other skills."""
     for i, item in enumerate(state["picked"]):
-        if item["scale"] in SCALES and not item.get("level") and not item.get("level_asked"):
+        if item["options"] and not item.get("level_asked"):
             state.update(step="vaga_level", lvl=i)
-            asks = f"Qual é o seu nível de *{item['text']}*?"
+            asks = (f"Qual é o seu nível de *{item['text']}*?" if _is_level_scale(item["options"])
+                    else f"*{item['text']}*: qual é o seu caso?")
             if item["ad_level"]:
                 asks += f" A vaga pede: {item['ad_level']}."
-            return state, [text(asks, [btn(LEVELS[k][0], LEVELS[k][0].lower()) for k in SCALES[item["scale"]]])]
+            return state, [text(asks, _choice_buttons(item))]
     state.pop("lvl", None)
-    state["step"] = "cv_profile"
-    return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS), event("vaga_picked")]
+    state["step"] = "vaga_other"
+    return state, [text(OTHER_SKILLS, [B_SKIP]), event("vaga_picked")]
+
+
+def _match_option(msg, options):
+    n = norm(msg)
+    for o in options:
+        if norm(o) == n:
+            return o
+    if re.fullmatch(r"[1-9]", n) and int(n) <= len(options):
+        return options[int(n) - 1]
+    for key, (_, _, vocab) in LEVELS.items():       # "avancado", "fluente", with typos
+        if msg in vocab or n == key:
+            hits = [o for o in options if norm(o).startswith(key[:5])]
+            if len(hits) == 1:
+                return hits[0]
+    hits = [o for o in options if len(n) >= 3 and (n in norm(o) or norm(o) in n)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _vaga_level(state, msg):
     item = state["picked"][state["lvl"]]
-    keys = SCALES[item["scale"]]
-    level = next((k for k in keys if msg in LEVELS[k][2] or norm(msg) == k), None)
-    if level is None and msg not in SKIP:
-        names = ", ".join(f"*{LEVELS[k][0].lower()}*" for k in keys)
-        return state, [text(f"Toque num botão ou escreva {names}. Se não souber, escreva *saltar*.",
-                            [btn(LEVELS[k][0], LEVELS[k][0].lower()) for k in keys])]
-    item["level"] = level or ""
+    choice = _match_option(msg, item["options"])
+    if choice is None and msg not in SKIP:
+        return state, [text("Toque numa opção. Se preferir não dizer, escreva *saltar*.",
+                            _choice_buttons(item))]
+    item["level"] = choice or ""
     item["level_asked"] = True
     return _next_level(state)
 
 
+def _vaga_other(state, msg):
+    if msg not in SKIP and not answers.says_nothing(msg):
+        if len(norm(msg)) < 2 or answers.gibberish(msg):
+            return state, [text("Não percebi. " + OTHER_SKILLS, [B_SKIP])]
+        state["other_skills"] = msg[:MAX_EDIT_CHARS]
+    state["step"] = "cv_profile"
+    return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
+
+
+def _with_choice(item):
+    """'Excel (Intermédio)'; just the text when it already says it
+    ('12ª classe concluída' + 'Concluída')."""
+    level = item.get("level") or ""
+    return item["text"] + (f" ({level})" if level and norm(level) not in norm(item["text"]) else "")
+
+
 def _picked_text(state):
-    """'Excel (nível: avançado); SQL' — what the person confirmed, for the CV."""
-    parts = [r["text"] + (f" (nível: {_level_label(r)})" if r.get("level") else "")
-             for r in state.get("picked") or []]
-    return "; ".join(parts)
+    """'Excel (Intermédio); Carta de condução (Categoria B)': what the person confirmed."""
+    return "; ".join(_with_choice(r) for r in state.get("picked") or [])
+
+
+def _skills_answer(state):
+    parts = []
+    if _picked_text(state):
+        parts.append(_picked_text(state) + " (confirmadas pela pessoa)")
+    if state.get("other_skills"):
+        parts.append("Outras: " + state["other_skills"])
+    return ". ".join(parts)
 
 
 def _keep_honest(cv, state, also_said=""):
-    """After the AI writes: drop a skill the person said they don't have
-    (unless their own words mention it) and lower any level above the one
-    they picked. The AI is told the same; this makes sure."""
+    """After the AI writes: drop a requirement the person didn't tick (unless
+    their own words mention it) and lower any level above the one they
+    picked. The AI is told the same; this makes sure."""
     if state.get("picked") is None:
         return cv
     said = norm(" ".join([str(v) for v in state.get("answers", {}).values()]
-                         + list(state.get("edits", [])) + [also_said]))
+                         + list(state.get("edits", [])) + [also_said, state.get("other_skills", "")]))
     missing = [norm(t) for t in state.get("unpicked", []) if norm(t) and norm(t) not in said]
-    levels = [(norm(_LEVEL_WORD.sub("", r["text"])).strip(), LEVELS[r["level"]])
-              for r in state["picked"] if r.get("level")]
+    levels = [(norm(_LEVEL_WORD.sub("", r["text"])).strip(), _rank(r["level"]))
+              for r in state["picked"] if r.get("level") and _rank(r["level"])]
 
     def fix(part):
         n = norm(part)
         if any(m == n or m in n for m in missing):
             return None
-        for name, (label, rank, _) in levels:
+        for name, rank in levels:
             if name and name in n:
-                part = _LEVEL_WORD.sub(
-                    lambda w: label.lower() if _rank(w[1]) > rank else w[1], part)
+                part = _LEVEL_WORD.sub(lambda w: _level_word(rank) if _rank(w[1]) > rank else w[1], part)
         return part
 
     def fix_line(line):
@@ -451,11 +530,16 @@ def _keep_honest(cv, state, also_said=""):
 
 
 def _rank(word):
-    n = norm(word)
+    n = norm(word or "")
     for k, (_, rank, _v) in LEVELS.items():
         if n.startswith(k[:5]):
             return rank
     return 0
+
+
+def _level_word(rank):
+    """The plain level word for a rank, as the CV writes it ('intermédio')."""
+    return next(label.lower() for label, r, _ in LEVELS.values() if r == rank)
 
 
 def _vaga_ad(state, msg):
@@ -474,7 +558,7 @@ def _vaga_ad(state, msg):
     state.update(job_ad=msg[:MAX_AD_CHARS], job_reqs=reqs["requirements"], job_title=title,
                  for_job=True, answers={})
     head = f"Vaga: *{title}*.\n" if title else "Li o anúncio.\n"
-    items = _req_items(reqs["requirements"])[:MAX_PICK]
+    items = _req_items(reqs["requirements"])
     if not items:                                # nothing a CV can show: straight to the interview
         state["step"] = "cv_profile"
         return state, [text(head + PROFILE_QUESTION, PROFILE_BUTTONS), event("vaga_started")]
@@ -499,22 +583,110 @@ def _job_context(state):
     return out
 
 
+def _proof_skills(state):
+    """Ticked required skills worth a 'where did you use it?' question: tools
+    and skills (not degrees, years or languages), at most MAX_EVIDENCE."""
+    covered = {"Formação", "Experiência", "Línguas"}     # their own questions cover these
+    return [r for r in state.get("picked") or []
+            if r["kind"] == gap.REQUIRED and r.get("group") not in covered][:MAX_EVIDENCE]
+
+
+def _proof_body(skill, question=None, example=None):
+    q = question or f"Onde usou ou aprendeu *{skill}*? Um exemplo torna o CV mais forte."
+    return f"{q}\nEx.: {example}" if example else f"{q}\n{REQ_EXAMPLE}"
+
+
 def _vaga_questions(state):
-    """The fixed interview for a vacancy: the essentials, then one question per
-    skill the ad asks for (required first), then languages and extras."""
+    """The fixed interview for a vacancy: the essentials, then 'where did you
+    use it?' for the ticked required skills, then languages and extras."""
     base = dict(QUESTION_SETS[_profile(state)])
     order = ["nome", "contacto"] + (["formacao", "experiencia"] if _profile(state) == "student"
                                     else ["experiencia", "formacao"])
     qs = [(k, re.sub(r"^\d/\d ", "", base[k])) for k in order]
-    proof = [r for r in state.get("picked") or [] if r["kind"] == gap.REQUIRED and r["scale"] != "language"]
-    for r in proof[:MAX_EVIDENCE]:
-        qs.append((REQ_PREFIX + r["text"],
-                   f"Onde usou ou aprendeu *{r['text']}*? Um exemplo torna o CV mais forte.\n{REQ_EXAMPLE}"))
-    if not state.get("picked"):                 # nothing ticked: ask for their skills the usual way
+    for r in _proof_skills(state):
+        qs.append((REQ_PREFIX + r["text"], _proof_body(r["text"])))
+    if state.get("picked") is None:             # the ad named no skills: ask the usual way
         qs.append(("competencias", re.sub(r"^\d/\d ", "", base["competencias"])))
     qs.append(("linguas_extras", re.sub(r"^\d/\d ", "", base["linguas_extras"])))
-    n = len(qs)
-    return [(k, f"{i}/{n} {body}") for i, (k, body) in enumerate(qs, 1)]
+    return _numbered(qs)
+
+
+def _numbered(qs):
+    plain = [(k, re.sub(r"^\d+/\d+ ", "", body)) for k, body in qs]
+    return [(k, f"{i}/{len(plain)} {body}") for i, (k, body) in enumerate(plain, 1)]
+
+
+def _refresh_proof(state):
+    """At the first 'where did you use it?' question: drop the ones their
+    answers already cover, and have the AI write the rest for this person
+    (one call; the plain questions stay if it fails)."""
+    state["proof_done"] = True
+    vq, q = state["vq"], state["q"]
+    # what they told in their answers (not the ticks themselves, which only name the skill)
+    told = norm(" ".join(str(v) for k, v in state["answers"].items() if k != "competencias"))
+    keep, proof = [], []
+    for k, body in vq[q:]:
+        if k.startswith(REQ_PREFIX):
+            skill = k[len(REQ_PREFIX):]
+            name = norm(_LEVEL_WORD.sub("", skill)).strip()
+            if name and name in told:               # they already said where: don't ask again
+                continue
+            proof.append(skill)
+        keep.append((k, body))
+    written = {}
+    if proof:
+        try:
+            for item in llm.proof_questions(state["answers"], proof, profile=_profile(state),
+                                            job=state.get("job_title", "")):
+                written[norm(item["skill"])] = item
+        except llm.LLMError:
+            log.warning("proof questions failed; using the plain ones")
+    rest = []
+    for k, body in keep:
+        if k.startswith(REQ_PREFIX):
+            w = written.get(norm(k[len(REQ_PREFIX):]))
+            if w:
+                body = _proof_body(k[len(REQ_PREFIX):], w["question"].strip(), w.get("example", "").strip())
+        rest.append((k, body))
+    state["vq"] = _numbered(vq[:q] + rest)
+
+
+# ---------- the website's live preview ----------
+
+PREVIEW_STEPS = {"vaga_level", "vaga_other", "cv_profile", "cv_q", "cv_tasks", "cv_more", "ai_q"}
+PREVIEW_LABELS = {"formacao": "Formação", "experiencia": "Experiência", "tarefas": "Tarefas",
+                  "resultados": "Resultados", "anterior": "Empregos anteriores",
+                  "linguas_extras": "Línguas e extras", "competencias": None}
+
+
+def preview(state):
+    """What the CV will hold so far, from the person's own answers (no AI):
+    the website shows it as 'O seu CV até agora'. None outside the interview."""
+    if not state or state.get("step") not in PREVIEW_STEPS:
+        return None
+    a = state.get("answers", {})
+    cut = lambda v: (v[:140] + "…") if len(v) > 140 else v
+    sections = []
+    skills = [_with_choice(r) for r in state.get("picked") or []]
+    if state.get("other_skills"):
+        skills.append(state["other_skills"])
+    for k, v in a.items():
+        if k.startswith(REQ_PREFIX):
+            skills.append(f"{k[len(REQ_PREFIX):]}: {v}")
+    if not state.get("picked") and a.get("competencias"):
+        skills.append(a["competencias"])
+    for k, v in a.items():
+        if k in ("nome", "contacto") or k.startswith(REQ_PREFIX) or k == "competencias":
+            continue
+        label = PREVIEW_LABELS.get(k, k.replace("_", " ").capitalize())
+        if label:
+            sections.append({"title": label, "lines": [cut(str(v))]})
+    if skills:
+        sections.insert(0, {"title": "Competências", "lines": [cut(s) for s in skills]})
+    if not sections and not a.get("nome"):
+        return None
+    return {"type": "preview", "name": a.get("nome", ""), "contact": a.get("contacto", ""),
+            "job": state.get("job_title", "") if state.get("for_job") else "", "sections": sections}
 
 
 def _cv_text_for_analysis(state):
@@ -674,6 +846,8 @@ def _handle(state, message):
             return _vaga_pick(state, msg)
         if step == "vaga_level":
             return _vaga_level(state, msg)
+        if step == "vaga_other":
+            return _vaga_other(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg)
         if step == "cv_layout":
@@ -742,8 +916,8 @@ def _cv_profile(state, msg):
     ai = state.get("smart") or (AI_INTERVIEW_WHEN_FREE and not payments.enabled())
     mode = "ai" if ai else ("vaga" if state.get("for_job") else "fixed")
     state.update(profile=profile, step="cv_q", q=0, answers={}, interview=mode)
-    if state.get("for_job") and _picked_text(state):
-        state["answers"]["competencias"] = _picked_text(state) + " (confirmadas pela pessoa)"
+    if state.get("for_job") and _skills_answer(state):
+        state["answers"]["competencias"] = _skills_answer(state)
     if mode == "vaga":
         state["vq"] = _vaga_questions(state)
     state.pop("more", None)
@@ -894,6 +1068,9 @@ def _cv_tasks(state, msg):
 def _next_question(state):
     q = state["q"]
     state["step"] = "cv_q"
+    nxt = _questions(state)[q + 1][0] if q + 1 < len(_questions(state)) else ""
+    if nxt.startswith(REQ_PREFIX) and state.get("interview") == "vaga" and not state.get("proof_done"):
+        _refresh_proof(state)                   # drops what they already told, writes the rest for them
     if q + 1 < len(_questions(state)):
         state["q"] = q + 1
         return state, [_question(state, q + 1)]

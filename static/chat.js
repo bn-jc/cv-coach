@@ -69,6 +69,36 @@
     return div;
   }
 
+  // ---- "O seu CV até agora": the CV filling in as they answer (website only) ----
+  const previewBox = document.getElementById("preview");
+  const previewBody = document.getElementById("preview-body");
+  const previewTitle = document.getElementById("preview-title");
+  const PREVIEW_KEY = "cvc_preview";
+  function showPreview(p) {
+    try {
+      if (p) sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(p)); else sessionStorage.removeItem(PREVIEW_KEY);
+    } catch { /* ignore */ }
+    if (!p) { previewBox.hidden = true; return; }
+    const parts = p.sections.length + (p.name ? 1 : 0);
+    previewTitle.textContent = `O seu CV até agora · ${parts} ${parts === 1 ? "parte" : "partes"}`;
+    previewBody.innerHTML = "";
+    const line = (cls, txt) => {
+      const el = document.createElement("p");
+      el.className = cls;
+      el.textContent = txt;
+      previewBody.appendChild(el);
+    };
+    if (p.name) line("pv-name", p.name);
+    if (p.contact) line("pv-muted", p.contact);
+    if (p.job) line("pv-muted", `Para a vaga: ${p.job}`);
+    for (const s of p.sections) {
+      line("pv-title", s.title);
+      for (const l of s.lines) line("pv-line", l);
+    }
+    line("pv-note", "São as suas palavras: o texto fica arrumado no CV final.");
+    previewBox.hidden = false;
+  }
+
   // ---- history in this tab only, so a reload keeps the conversation visible ----
   function loadHistory() {
     try { return JSON.parse(sessionStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
@@ -120,7 +150,15 @@
       confirm.disabled = chosen.size === 0;
       confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
     };
+    let group = null;
     for (const p of pick) {
+      if (p.group && p.group !== group) {       // a heading per group: Formação, Informática...
+        group = p.group;
+        const h = document.createElement("p");
+        h.className = "chip-group";
+        h.textContent = group;
+        chips.appendChild(h);
+      }
       const el = document.createElement("button");
       el.type = "button";
       el.className = "chip chip-pick";
@@ -179,7 +217,9 @@
     typing.remove();
 
     const deleted = replies.some((r) => r.type === "text" && /dados foram apagados/.test(r.body));
-    if (deleted) { clearHistory(); history = []; log.innerHTML = ""; }
+    if (deleted) { clearHistory(); history = []; log.innerHTML = ""; showPreview(null); }
+    showPreview(replies.find((r) => r.type === "preview") || null);
+    replies = replies.filter((r) => r.type !== "preview");
     for (const r of replies) {
       const div = render(r);
       if (r.retry) div.classList.add("failed");
@@ -218,6 +258,7 @@
   // ---- start ----
   if (history.length) {
     history.forEach(render);
+    try { showPreview(JSON.parse(sessionStorage.getItem(PREVIEW_KEY))); } catch { /* ignore */ }
     const last = [...history].reverse().find((h) => h.who !== "me");
     showButtons(last && last.buttons, null, last && last.pick);
   } else {

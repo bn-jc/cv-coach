@@ -181,14 +181,32 @@ def test_old_database_gets_channel_column(tmp_path):
 
 def test_the_skill_tick_list_reaches_the_website(app_db, monkeypatch):
     import llm
-    from test_vaga_first import LEVELLED
+    from test_vaga_first import AD_READ
     from test_flow import AD
-    monkeypatch.setattr(llm, "extract_requirements", lambda ad: LEVELLED)
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: AD_READ)
     c = client(app_db[0])
     say(c, "oi")
     say(c, "1")
     reply = say(c, AD)[0]
-    assert [p["label"] for p in reply["pick"]][:2] == ["Licenciatura em Contabilidade", "Excel (avançado)"]
-    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nA vaga pede estas competências")
+    assert [(p["label"], p.get("group")) for p in reply["pick"]][:3] == [
+        ("Licenciatura em Contabilidade", "Formação"), ("Experiência em contabilidade (2 anos)", "Experiência"),
+        ("Excel (avançado)", "Informática")]
+    assert reply["pick"][2]["shown"] == "Excel"
+    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga.")
     assert [b["label"] for b in reply["buttons"]] == ["Nenhuma"]
-    assert bodies(say(c, "2 4"))[0].startswith("Qual é o seu nível de *Excel*?")
+    assert bodies(say(c, "3"))[0].startswith("Qual é o seu nível de *Excel*?")
+
+
+def test_the_website_gets_a_live_preview_whatsapp_does_not(app_db, monkeypatch):
+    import app
+    c = client(app_db[0])
+    for m in ("oi", "2", "estudante"):
+        say(c, m)
+    replies = say(c, "Ana Machava")
+    preview = [r for r in replies if r["type"] == "preview"]
+    assert preview == [{"type": "preview", "name": "Ana Machava", "contact": "", "job": "", "sections": []}]
+    wa, _ = app.process("25884000000", "oi", channel="whatsapp")
+    wa, _ = app.process("25884000000", "2", channel="whatsapp")
+    wa, _ = app.process("25884000000", "estudante", channel="whatsapp")
+    wa, _ = app.process("25884000000", "Ana Machava", channel="whatsapp")
+    assert all(r["type"] != "preview" for r in wa)

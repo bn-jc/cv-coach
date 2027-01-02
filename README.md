@@ -408,32 +408,51 @@ first message) reads the ad with `llm.extract_requirements`, the same call the
 comparison uses, and keeps the title and requirements in the state.
 
 - **Without a CV:** the person ticks what they have, then the interview.
-  - **Tick list:** the skills the ad asks for (up to 8, required first;
-    conditions such as "residir em Maputo" are left out). On the website
-    each is a toggle button, then *Confirmar*. On WhatsApp, where buttons
-    pick only one, it is a numbered list answered with numbers ("2 4"), plus
-    a *Nenhuma* button. The message says to tick only what is true.
-  - **Levels:** for each ticked skill with a level, one tap: Básico /
-    Intermédio / Avançado, or for languages Básico / Intermédio / Fluente /
-    Nativo (a WhatsApp list). When the ad names a level, Lena shows it.
-    *saltar* leaves the level out. The level comes from the same AI call that
-    reads the ad (`level`, `scale` in `REQ_SCHEMA`), so it costs nothing extra.
+  - **Only what matters most.** The ad reading rates each requirement's
+    `importance` (1–5) and puts it in a `group`. The tick list shows the top
+    5 skills (required first on a tie), grouped under Formação, Experiência,
+    Informática, Línguas, Competências or Outros; conditions such as "residir
+    em Maputo" are left out. The message says to tick only what is true.
+    On the website each is a toggle button under its group heading, then
+    *Confirmar*; on WhatsApp, where buttons pick only one, it is a numbered
+    list answered with numbers ("2 4"), plus a *Nenhuma* button.
+  - **Choices that fit each requirement.** The same call writes the tap
+    options for each one (`options`): levels for a tool (Básico / Intermédio
+    / Avançado), levels for a language (up to Nativo), years for experience
+    (Menos de 1 ano … Mais de 5 anos), categories for a driving licence,
+    Concluída / Em curso for a course. One tap per ticked requirement; typed
+    answers work too ("1 a 2", "avancdo", a number). *saltar* leaves it out.
+  - **The rest in their own words.** Then one open question: "Que outras
+    competências tem e quer no CV?" (*Saltar* to skip). The answer goes into
+    the CV as theirs.
+  - **Follow-ups written for each person** (fixed interview: payments on, not
+    Smart): after education and experience, "where did you use it?" for up
+    to 3 ticked required tools or skills (not degrees, years or languages,
+    which their own questions cover). When the first one comes up, one AI
+    call (`llm.proof_questions`) writes them for this person, tied to what
+    they told ("No estágio da KPMG, usou Excel para quê?"), with an example in
+    their context. A skill their answers already place ("lancei facturas no
+    Primavera") is not asked again, and the numbering adjusts. If the call
+    fails, the plain question is used. Each is optional (*Saltar*).
   - **AI interview** (Smart, or the pilot with payments off):
-    `next_question` is told what was ticked (with levels) and what wasn't,
+    `next_question` is told what was ticked (with choices) and what wasn't,
     asks where the ticked ones were used, and never asks about the others.
-  - **Fixed questions** (payments on, not Smart): name, contact, education,
-    experience, then "Onde usou ou aprendeu *Excel*?" for up to 3 ticked
-    required skills (not languages), each optional (*Saltar*). Nothing
-    ticked: the usual skills question instead.
+- **Live preview on the website.** During the interview a folded panel
+  under the header, "O seu CV até agora · N partes", shows what the CV will
+  hold so far from the person's own answers (`flow.preview`, no AI): name,
+  contact, the vacancy, skills with their choices, education, experience.
+  Only the website gets it (`app.process` adds it for `channel="web"`);
+  WhatsApp messages are unchanged.
 - **The draft** is aimed at the vacancy: the summary and the order of skills
-  follow the requirements. The ticked skills reach it as the person's
-  answer ("Excel (nível: intermédio)").
-- **Honest by design.** The AI is told what the person has, at which level,
-  and what they said they don't have. After every draft and edit,
-  `flow._keep_honest` also checks the result: a level above the one picked
-  is lowered ("Excel avançado" → "Excel intermédio"), and a requirement
-  they didn't tick is removed unless their own words (answers or edit
-  requests) mention it.
+  follow the requirements. The ticks reach it as the person's answer
+  ("Excel (Intermédio)").
+- **Honest by design.** The AI is told what the person has, with which
+  choice, and what they said they don't have (only what they were shown:
+  a requirement left out of the list is not a "no"). After every draft and
+  edit, `flow._keep_honest` also checks the result: a level above the one
+  picked is lowered ("Excel avançado" → "Excel intermédio"), and a
+  requirement they didn't tick is removed unless their own words (answers,
+  other skills or edit requests) mention it.
 - After the draft, "Ver o que falta" (`comparar`) shows the comparison with
   the same ad, without reading it again.
 - **With a CV:** option 1 compares it with the ad, as before. *mesma* reuses

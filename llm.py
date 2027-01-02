@@ -533,6 +533,9 @@ def refine_questions(cv_text, profile="student"):
 
 # ---------- Job ad ----------
 
+# How the tick list groups a vacancy's skills, in this order.
+REQ_GROUPS = ("Formação", "Experiência", "Informática", "Línguas", "Competências", "Outros")
+
 REQ_SCHEMA = {
     "type": "object",
     "properties": {
@@ -547,9 +550,11 @@ REQ_SCHEMA = {
                     "kind": {"type": "string", "enum": ["required", "advantage"]},
                     "type": {"type": "string", "enum": ["skill", "condition"]},
                     "level": {"type": "string"},
-                    "scale": {"type": "string", "enum": ["none", "skill", "language"]},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "group": {"type": "string", "enum": list(REQ_GROUPS)},
+                    "importance": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
                 },
-                "required": ["text", "kind", "type", "level", "scale"],
+                "required": ["text", "kind", "type", "level", "options", "group", "importance"],
                 "additionalProperties": False,
             },
         },
@@ -573,13 +578,52 @@ def extract_requirements(job_ad):
         "horário, viagens ou tipo de contrato, local de residência, idade, documentos). "
         "'level': o nível que o anúncio pede, em poucas palavras (ex.: 'avançado', 'fluente', "
         "'3 anos'), ou vazio se não diz. "
-        "'scale': language para uma língua; skill para uma competência que se mede por nível "
-        "(programa, ferramenta, técnica: básico, intermédio, avançado); none para o resto "
-        "(formação, anos de experiência, carta de condução, condições). "
+        "'options': para um requisito skill, 2 a 5 respostas curtas (máx. 20 caracteres cada), da "
+        "menor para a maior, que a pessoa toca para dizer o que tem, adequadas a esse requisito: "
+        "ferramenta ou técnica: Básico, Intermédio, Avançado; língua: Básico, Intermédio, Fluente, "
+        "Nativo; experiência: Menos de 1 ano, 1 a 2 anos, 3 a 5 anos, Mais de 5 anos; carta de "
+        "condução: as categorias (ex.: Categoria A, Categoria B, Categoria C); formação: Concluída, "
+        "Em curso. Vazio quando marcar que tem já diz tudo, e para condições. "
+        "'importance': 1 a 5, quanto o requisito pesa para fazer esta função e para quem selecciona "
+        "os candidatos (5: essencial, o centro da função; 3: útil; 1: acessório ou genérico, como "
+        "'pontualidade' ou 'boa apresentação'). "
+        "'group': Formação (cursos, classes, graus, certificados), Experiência (anos ou áreas de "
+        "trabalho), Informática (programas, sistemas, ferramentas digitais), Línguas, Competências "
+        "(comunicação, liderança, técnicas da profissão), Outros (carta de condução, condições). "
         "'is_job_ad': false se o texto não for um anúncio de emprego, estágio ou bolsa (ex.: um CV, "
         "uma conversa, texto sem sentido); nesse caso 'requirements' vazio."
     )
     return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000, kind="extract_requirements")
+
+
+PROOF_SCHEMA = {
+    "type": "object",
+    "properties": {"questions": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"skill": {"type": "string"}, "question": {"type": "string"},
+                       "example": {"type": "string"}},
+        "required": ["skill", "question", "example"], "additionalProperties": False}}},
+    "required": ["questions"],
+    "additionalProperties": False,
+}
+
+
+def proof_questions(facts, skills, profile="student", job=""):
+    """One short question per skill the person ticked: where they used or
+    learnt it, tied to what they already told us, with an example in their
+    context. One call for all of them."""
+    system = BASE_RULES + (
+        " A pessoa candidata-se a uma vaga e confirmou que tem estas competências. Para cada uma, "
+        "escreve uma pergunta curta (máx. 18 palavras), no tratamento 'você', a pedir onde a usou ou "
+        "aprendeu e um exemplo concreto, ligada ao que a pessoa já contou (curso, estágio, emprego). "
+        "Em 'example', um exemplo curto de resposta (máx. 14 palavras) no contexto dela, sem números "
+        "nem nomes que ela não disse. Uma entrada por competência, pela mesma ordem, com 'skill' "
+        "igual ao nome dado. " + PROFILE_CV.get(profile, "")
+        + (f"Vaga: {job}" if job else "")
+    )
+    user = f"Dados da pessoa:\n{_facts(facts)}\n\nCompetências:\n" + "\n".join(skills)
+    out = _call(system, user, PROOF_SCHEMA, max_tokens=1200, kind="proof_questions")
+    return [q for q in out.get("questions", []) if q.get("skill") and q.get("question")]
 
 
 JUDGE_SCHEMA = {

@@ -120,6 +120,10 @@ def process(user_id, message, channel="whatsapp"):
             db.delete_user(conn, key)
         else:
             db.save_state(conn, key, state)
+        if channel == "web" and state is not None:   # the website's "O seu CV até agora"
+            shown = flow.preview(state)
+            if shown:
+                replies = replies + [shown]
         return [r for r in replies if r["type"] not in ("event", "payment")], state is None
     finally:
         conn.close()

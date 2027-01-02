@@ -1,5 +1,6 @@
-"""Vacancy first: the person pastes an ad, ticks the skills it asks for that
-they really have, picks their level, and Lena writes a CV aimed at the
+"""Vacancy first: the person pastes an ad, ticks which of the requirements
+that matter most they really have, taps their level or situation, adds
+their other skills in their own words, and Lena writes a CV aimed at the
 vacancy that never claims more than they said."""
 import json
 
@@ -13,18 +14,32 @@ from test_payments import run
 
 STUDENT = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade, UEM, 2019-2023",
            "Estágio na KPMG, 2023"]
-LEVELLED = {"is_job_ad": True, "job_title": "Contabilista Júnior", "requirements": [
-    {"text": "Licenciatura em Contabilidade", "kind": "required", "type": "skill", "level": "", "scale": "none"},
-    {"text": "Excel", "kind": "required", "type": "skill", "level": "avançado", "scale": "skill"},
-    {"text": "Python", "kind": "required", "type": "skill", "level": "", "scale": "skill"},
-    {"text": "Inglês", "kind": "advantage", "type": "skill", "level": "fluente", "scale": "language"},
-    {"text": "Residir em Maputo", "kind": "required", "type": "condition", "level": "", "scale": "none"},
+LEVELS = ["Básico", "Intermédio", "Avançado"]
+LANGS = ["Básico", "Intermédio", "Fluente", "Nativo"]
+YEARS = ["Menos de 1 ano", "1 a 2 anos", "3 a 5 anos", "Mais de 5 anos"]
+
+
+def req(text, importance, group, options=(), level="", kind="required", type_="skill"):
+    return {"text": text, "kind": kind, "type": type_, "level": level, "options": list(options),
+            "group": group, "importance": importance}
+
+
+AD_READ = {"is_job_ad": True, "job_title": "Contabilista Júnior", "requirements": [
+    req("Licenciatura em Contabilidade", 5, "Formação", ["Concluída", "Em curso"]),
+    req("Excel", 5, "Informática", LEVELS, level="avançado"),
+    req("Primavera", 4, "Informática", LEVELS),
+    req("Experiência em contabilidade", 4, "Experiência", YEARS, level="2 anos"),
+    req("Inglês", 3, "Línguas", LANGS, level="fluente", kind="advantage"),
+    req("Carta de condução", 2, "Outros", ["Categoria A", "Categoria B", "Categoria C"], kind="advantage"),
+    req("Pontualidade", 1, "Competências"),
+    req("Residir em Maputo", 1, "Outros", type_="condition"),
 ]}
+# Shown, grouped: 1 Licenciatura, 2 Experiência, 3 Excel, 4 Primavera, 5 Inglês
 
 
 @pytest.fixture
-def levelled(monkeypatch):
-    monkeypatch.setattr(llm, "extract_requirements", lambda ad: json.loads(json.dumps(LEVELLED)))
+def ad_read(monkeypatch):
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: json.loads(json.dumps(AD_READ)))
 
 
 def bodies(replies):
@@ -37,6 +52,10 @@ def last_text(replies):
 
 def buttons(reply):
     return [b["label"] for b in reply.get("buttons") or []]
+
+
+def keys(state):
+    return [k for k, _ in flow._questions(state)]
 
 
 def answer_rest(state, proof="Usei no estágio da KPMG"):
@@ -77,136 +96,201 @@ def test_a_text_that_is_not_an_ad_keeps_the_other_doors_open(fake_llm, monkeypat
     assert buttons(replies[0]) == ["Criar CV sem vaga", "Já tenho CV"]
 
 
-# ---------- ticking skills ----------
+# ---------- only what matters most, grouped ----------
 
-def test_the_ad_becomes_a_tick_list_of_skills(fake_llm, levelled):
+def test_the_tick_list_has_only_the_most_important_requirements_grouped(fake_llm, ad_read):
     state, replies = run(["oi", "1", AD])
     assert state["step"] == "vaga_pick"
     msg = replies[0]
-    assert "Contabilista Júnior" in msg["body"]
-    # WhatsApp: a numbered list to answer with numbers; conditions are not skills
-    assert "1 Licenciatura em Contabilidade\n2 Excel (avançado)\n3 Python\n4 Inglês (fluente) · vantagem" in msg["body"]
-    assert "Residir" not in msg["body"]
-    assert "só o que tem mesmo" in msg["body"]
-    # website: toggle buttons, then Confirmar
-    assert [p["send"] for p in msg["pick"]] == ["1", "2", "3", "4"]
-    assert "Toque nas que tem" in msg["web_body"]
+    assert msg["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga:\n")
+    assert ("*Formação*\n1 Licenciatura em Contabilidade\n*Experiência*\n2 Experiência em contabilidade (2 anos)\n"
+            "*Informática*\n3 Excel (avançado)\n4 Primavera\n*Línguas*\n5 Inglês (fluente) · vantagem") in msg["body"]
+    for minor in ("Carta de condução", "Pontualidade", "Residir"):     # low importance, or a condition
+        assert minor not in msg["body"]
+    assert "só o que tem mesmo" in msg["body"] and "O resto pode juntar a seguir" in msg["body"]
+    # website: toggles with their group, then Confirmar
+    assert [(p["send"], p["group"]) for p in msg["pick"]] == [
+        ("1", "Formação"), ("2", "Experiência"), ("3", "Informática"), ("4", "Informática"), ("5", "Línguas")]
     assert buttons(msg) == ["Nenhuma"]
 
 
-@pytest.mark.parametrize("typed", ["2 4", "2,4", "24", "2 e 4"])
-def test_picks_can_be_typed_many_ways(fake_llm, levelled, typed):
+def test_one_group_needs_no_headings(fake_llm, monkeypatch):
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: {
+        "is_job_ad": True, "job_title": "Analista", "requirements": [
+            req("Excel", 5, "Informática", LEVELS), req("SQL", 4, "Informática", LEVELS)]})
+    state, replies = run(["oi", "1", AD])
+    assert "*Informática*" not in replies[0]["body"] and "1 Excel\n2 SQL" in replies[0]["body"]
+    assert "group" not in replies[0]["pick"][0]
+
+
+@pytest.mark.parametrize("typed", ["3 5", "3,5", "35", "3 e 5"])
+def test_picks_can_be_typed_many_ways(fake_llm, ad_read, typed):
     state, _ = run(["oi", "1", AD, typed])
     assert [p["text"] for p in state["picked"]] == ["Excel", "Inglês"]
-    assert state["unpicked"] == ["Licenciatura em Contabilidade", "Python"]
+    assert state["unpicked"] == ["Licenciatura em Contabilidade", "Experiência em contabilidade", "Primavera"]
 
 
-def test_an_unclear_pick_asks_again(fake_llm, levelled):
+def test_an_unclear_pick_asks_again(fake_llm, ad_read):
     state, replies = run(["oi", "1", AD, "sei usar computador"])
     assert state["step"] == "vaga_pick" and "pick" in replies[0]
     state, replies = run(["9"], state)
-    assert state["step"] == "vaga_pick" and "de 1 a 4" in bodies(replies)[0]
+    assert state["step"] == "vaga_pick" and "de 1 a 5" in bodies(replies)[0]
 
 
-def test_levels_are_asked_only_where_they_make_sense(fake_llm, levelled):
-    state, replies = run(["oi", "1", AD, "1 2 4"])          # degree, Excel, English
-    assert state["step"] == "vaga_level"
-    assert "Excel" in bodies(replies)[0] and "A vaga pede: avançado" in bodies(replies)[0]
-    assert buttons(replies[0]) == ["Básico", "Intermédio", "Avançado"]
+# ---------- choices that fit each requirement ----------
+
+def test_each_requirement_gets_its_own_choices(fake_llm, ad_read):
+    state, replies = run(["oi", "1", AD, "1 2 3 5"])
+    assert bodies(replies)[0] == "*Licenciatura em Contabilidade*: qual é o seu caso?"
+    assert buttons(replies[0]) == ["Concluída", "Em curso"]
+    state, replies = run(["Concluída"], state)
+    assert bodies(replies)[0] == "*Experiência em contabilidade*: qual é o seu caso? A vaga pede: 2 anos."
+    assert buttons(replies[0]) == YEARS
+    state, replies = run(["1 a 2 anos"], state)
+    assert bodies(replies)[0] == "Qual é o seu nível de *Excel*? A vaga pede: avançado."
+    assert buttons(replies[0]) == LEVELS
     state, replies = run(["intermédio"], state)
-    assert "Inglês" in bodies(replies)[0]
-    assert buttons(replies[0]) == ["Básico", "Intermédio", "Fluente", "Nativo"]
+    assert buttons(replies[0]) == LANGS
     state, replies = run(["Fluente"], state)
-    assert state["step"] == "cv_profile"
+    assert state["step"] == "vaga_other"
     assert [(p["text"], p["level"]) for p in state["picked"]] == [
-        ("Licenciatura em Contabilidade", ""), ("Excel", "intermedio"), ("Inglês", "fluente")]
+        ("Licenciatura em Contabilidade", "Concluída"), ("Experiência em contabilidade", "1 a 2 anos"),
+        ("Excel", "Intermédio"), ("Inglês", "Fluente")]
 
 
-def test_a_level_can_be_skipped_or_must_be_a_real_level(fake_llm, levelled):
-    state, _ = run(["oi", "1", AD, "2"])
-    state, replies = run(["muito"], state)                   # not a level
+@pytest.mark.parametrize("typed, chosen", [("1 a 2", "1 a 2 anos"), ("2", "1 a 2 anos"),
+                                           ("mais de 5", "Mais de 5 anos"), ("3 a 5 anos", "3 a 5 anos")])
+def test_a_choice_can_be_typed(fake_llm, ad_read, typed, chosen):
+    state, _ = run(["oi", "1", AD, "2", typed])
+    assert state["picked"][0]["level"] == chosen
+
+
+def test_a_level_understands_typos_and_can_be_skipped(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "3", "avancdo"])
+    assert state["picked"][0]["level"] == "Avançado"
+    state, replies = run(["oi", "1", AD, "3", "muito"])              # not a choice
     assert state["step"] == "vaga_level" and "saltar" in bodies(replies)[0]
     state, _ = run(["saltar"], state)
-    assert state["step"] == "cv_profile" and state["picked"][0]["level"] == ""
+    assert state["step"] == "vaga_other" and state["picked"][0]["level"] == ""
 
 
-def test_nenhuma_asks_for_their_own_skills_instead(fake_llm, levelled):
-    state, _ = run(["oi", "1", AD, "nenhuma", "estudante"])
-    assert state["picked"] == [] and len(state["unpicked"]) == 4
-    keys = [k for k, _ in state["vq"]]
-    assert "competencias" in keys and not any(k.startswith(flow.REQ_PREFIX) for k in keys)
+# ---------- the rest, in their own words ----------
+
+def test_their_other_skills_come_in_their_own_words(fake_llm, ad_read):
+    state, replies = run(["oi", "1", AD, "3", "Avançado"])
+    assert state["step"] == "vaga_other" and buttons(replies[0]) == ["Saltar"]
+    state, replies = run(["Word, atendimento ao cliente", "estudante"], state)
+    assert state["answers"]["competencias"] == (
+        "Excel (Avançado) (confirmadas pela pessoa). Outras: Word, atendimento ao cliente")
+    assert "competencias" not in keys(state)          # not asked twice
+
+
+def test_nothing_ticked_still_lets_them_add_their_skills(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "nenhuma"])
+    assert state["step"] == "vaga_other" and state["picked"] == []
+    state, _ = run(["saltar", "estudante"], state)
+    assert "competencias" not in state["answers"]
 
 
 def test_an_ad_with_no_skills_goes_straight_to_the_interview(fake_llm, monkeypatch):
     monkeypatch.setattr(llm, "extract_requirements", lambda ad: {
         "is_job_ad": True, "job_title": "Motorista", "requirements": [
-            {"text": "Residir na Matola", "kind": "required", "type": "condition", "level": "", "scale": "none"}]})
-    state, replies = run(["oi", "1", AD])
-    assert state["step"] == "cv_profile" and "Motorista" in bodies(replies)[0]
+            req("Residir na Matola", 3, "Outros", type_="condition")]})
+    state, replies = run(["oi", "1", AD, "estudante"])
+    assert "competencias" in keys(state)              # asked the usual way
 
 
-# ---------- the interview and the CV ----------
+# ---------- follow-ups written for each person ----------
 
-def test_ticked_skills_become_answers_and_required_ones_get_a_where_question(fake_llm, levelled):
-    state, _ = run(["oi", "1", AD, "1 2 3 4", "avançado", "básico", "fluente", "estudante"])
-    assert state["answers"]["competencias"] == (
-        "Licenciatura em Contabilidade; Excel (nível: avançado); Python (nível: básico); "
-        "Inglês (nível: fluente) (confirmadas pela pessoa)")
-    keys = [k for k, _ in state["vq"]]
-    # required, not languages, at most 3: degree, Excel, Python
-    assert [k for k in keys if k.startswith(flow.REQ_PREFIX)] == [
-        flow.REQ_PREFIX + "Licenciatura em Contabilidade", flow.REQ_PREFIX + "Excel", flow.REQ_PREFIX + "Python"]
-    assert "competencias" not in keys
+def test_where_questions_only_for_ticked_tools_and_skills(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "1 2 3 4 5", "saltar", "saltar", "saltar", "saltar", "saltar",
+                    "saltar", "estudante"])
+    assert [k for k in keys(state) if k.startswith(flow.REQ_PREFIX)] == [
+        flow.REQ_PREFIX + "Excel", flow.REQ_PREFIX + "Primavera"]    # not the degree, years or English
 
 
-def test_the_where_question_is_optional(fake_llm, levelled):
-    state, _ = run(["oi", "1", AD, "2", "avançado", "estudante"] + STUDENT)
-    key, body = flow._questions(state)[state["q"]]
-    assert key == flow.REQ_PREFIX + "Excel" and "Onde usou" in body
-    state, replies = run(["saltar"], state)
+def test_the_ai_writes_the_where_questions_for_this_person(fake_llm, ad_read):
+    fake_llm.proof = [{"skill": "Excel", "question": "No estágio da KPMG, usou Excel para quê?",
+                       "example": "reconciliei contas com tabelas dinâmicas"}]
+    state, replies = run(["oi", "1", AD, "3 4", "avançado", "básico", "saltar", "estudante"] + STUDENT)
+    assert state["vq"][state["q"]][0] == flow.REQ_PREFIX + "Excel"
+    assert bodies(replies)[0].endswith("No estágio da KPMG, usou Excel para quê?\n"
+                                       "Ex.: reconciliei contas com tabelas dinâmicas")
+    assert buttons(replies[0]) == ["Saltar"]
+    call = [c for c in fake_llm.calls if c["schema"] is llm.PROOF_SCHEMA][0]
+    assert "Estágio na KPMG" in call["user"] and "Excel\nPrimavera" in call["user"]
+    state, replies = run(["Reconciliações"], state)                 # Primavera: not written, plain one
+    assert "Onde usou ou aprendeu *Primavera*?" in bodies(replies)[0]
+    assert fake_llm.count(llm.PROOF_SCHEMA) == 1                   # one call for all
+
+
+def test_what_they_already_told_is_not_asked_again(fake_llm, ad_read):
+    answers = STUDENT[:3] + ["Estágio na KPMG, 2023: lancei facturas no Primavera"]
+    state, replies = run(["oi", "1", AD, "3 4", "avançado", "básico", "saltar", "estudante"] + answers)
+    proof = [k for k in keys(state) if k.startswith(flow.REQ_PREFIX)]
+    assert proof == [flow.REQ_PREFIX + "Excel"]
+    n = len(keys(state))
+    assert bodies(replies)[0].startswith(f"5/{n} ")               # renumbered
+
+
+def test_plain_where_questions_if_the_ai_fails(fake_llm, ad_read, monkeypatch):
+    def boom(*a, **k):
+        raise llm.LLMError("down")
+    monkeypatch.setattr(llm, "proof_questions", boom)
+    state, replies = run(["oi", "1", AD, "3", "avançado", "saltar", "estudante"] + STUDENT)
+    assert "Onde usou ou aprendeu *Excel*?" in bodies(replies)[0]
+
+
+def test_the_where_question_is_optional(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "3", "avançado", "saltar", "estudante"] + STUDENT)
+    key = flow._questions(state)[state["q"]][0]
+    assert key == flow.REQ_PREFIX + "Excel"
+    state, _ = run(["saltar"], state)
     assert key not in state["answers"]
-    assert "Excel (nível: avançado)" in state["answers"]["competencias"]     # the skill stays
+    assert "Excel (Avançado)" in state["answers"]["competencias"]       # the skill stays
 
 
-def test_the_draft_is_aimed_at_the_vacancy_and_offers_the_comparison(fake_llm, levelled):
-    state, _ = run(["oi", "1", AD, "2", "intermédio", "estudante"] + STUDENT)
+# ---------- the CV ----------
+
+def test_the_draft_is_aimed_at_the_vacancy_and_offers_the_comparison(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "3", "intermédio", "saltar", "estudante"] + STUDENT)
     state, replies = answer_rest(state)
     assert state["step"] == "cv_review"
     draft = [c for c in fake_llm.calls if c["schema"] is llm.CV_SCHEMA][-1]
     assert "Contabilista Júnior" in draft["system"] and "Excel (obrigatório)" in draft["system"]
-    assert "A pessoa confirmou: Excel (nível: intermédio)" in draft["system"]
-    assert "NÃO tem: Licenciatura em Contabilidade; Python; Inglês" in draft["system"]
+    assert "A pessoa confirmou: Excel (Intermédio)" in draft["system"]
+    assert "NÃO tem: Licenciatura em Contabilidade; Experiência em contabilidade; Primavera; Inglês" in draft["system"]
+    assert "Carta de condução" not in draft["system"].split("NÃO tem")[1]   # never shown: not a "no"
     assert "*comparar*" in bodies(replies)[-1]
     assert buttons(last_text(replies)) == ["Está bom", "Mais curto", "Ver o que falta"]
     state, replies = run(["comparar"], state)
     assert "Cumpre" in bodies(replies)[0]
 
 
-def test_the_cv_never_claims_more_than_the_person_said(fake_llm, levelled, monkeypatch):
+def test_the_cv_never_claims_more_than_the_person_said(fake_llm, ad_read, monkeypatch):
     bold = json.loads(json.dumps(FAKE_CV))
-    bold["skills"] = ["Excel avançado (tabelas dinâmicas)", "Programação: Python, SQL", "Primavera"]
+    bold["skills"] = ["Excel avançado (tabelas dinâmicas)", "Software: Primavera, Sage"]
     bold["languages"] = ["Português (nativo)", "Inglês (fluente)"]
     monkeypatch.setattr(llm, "draft_cv", lambda *a, **k: json.loads(json.dumps(bold)))
-    state, _ = run(["oi", "1", AD, "2 4", "intermédio", "básico", "estudante"] + STUDENT)
+    state, _ = run(["oi", "1", AD, "3 5", "intermédio", "básico", "saltar", "estudante"] + STUDENT)
     state, _ = answer_rest(state)
     cv = state["cv"]
     assert "Excel intermédio (tabelas dinâmicas)" in cv["skills"]        # lowered to their level
-    assert "Programação: SQL" in cv["skills"]                              # Python: they said no
+    assert "Software: Sage" in cv["skills"]                                # Primavera: not ticked
     assert "Inglês (básico)" in cv["languages"] and "Português (nativo)" in cv["languages"]
 
 
-def test_their_own_words_can_still_add_a_skill_they_did_not_tick(fake_llm, levelled, monkeypatch):
+def test_their_own_words_can_still_add_a_skill_they_did_not_tick(fake_llm, ad_read, monkeypatch):
     cv = json.loads(json.dumps(FAKE_CV))
-    cv["skills"] = ["Excel", "Python"]
+    cv["skills"] = ["Excel", "Primavera"]
     monkeypatch.setattr(llm, "draft_cv", lambda *a, **k: json.loads(json.dumps(cv)))
-    state, _ = run(["oi", "1", AD, "2", "avançado", "estudante", "Ana Machava", "84 123 4567",
-                    "Licenciatura em Contabilidade, UEM", "Estágio na KPMG, automatizei relatórios com Python"])
+    state, _ = run(["oi", "1", AD, "3", "avançado", "lancei facturas no Primavera", "estudante"] + STUDENT)
     state, _ = answer_rest(state)
-    assert "Python" in state["cv"]["skills"]
+    assert "Primavera" in state["cv"]["skills"]
 
 
-def test_an_edit_cannot_raise_a_level_either(fake_llm, levelled, monkeypatch):
-    state, _ = run(["oi", "1", AD, "2", "básico", "estudante"] + STUDENT)
+def test_an_edit_cannot_raise_a_level_either(fake_llm, ad_read, monkeypatch):
+    state, _ = run(["oi", "1", AD, "3", "básico", "saltar", "estudante"] + STUDENT)
     state, _ = answer_rest(state)
     revised = json.loads(json.dumps(state["cv"]))
     revised["skills"] = ["Excel avançado"]
@@ -220,20 +304,36 @@ def test_a_plain_cv_interview_has_no_vacancy_in_the_prompt(fake_llm):
     assert state["step"] == "cv_review"
     draft = [c for c in fake_llm.calls if c["schema"] is llm.CV_SCHEMA][-1]
     assert "O CV é para esta vaga" not in draft["system"]
-    assert "*comparar*" not in bodies(replies)[-1]
     assert buttons(last_text(replies)) == ["Está bom", "Mais curto", "Mais formal"]
 
 
-def test_the_ai_interview_asks_about_what_was_ticked(fake_llm, levelled, monkeypatch):
+def test_the_ai_interview_asks_about_what_was_ticked(fake_llm, ad_read, monkeypatch):
     monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", True)
     fake_llm.next_qs = [("excel", "Onde usou Excel?")]
-    state, _ = run(["oi", "1", AD, "2", "avançado", "estudante", "Ana Machava", "84 123 4567"])
+    state, _ = run(["oi", "1", AD, "3", "avançado", "Word", "estudante", "Ana Machava", "84 123 4567"])
     assert state["interview"] == "ai"
     ask = [c for c in fake_llm.calls if c["schema"] is llm.NEXT_Q_SCHEMA][-1]
-    assert "A pessoa candidata-se a esta vaga" in ask["system"]
-    assert "A pessoa confirmou: Excel (nível: avançado)" in ask["system"]
+    assert "A pessoa confirmou: Excel (Avançado)" in ask["system"]
     assert "Não perguntes pelos requisitos que disse não ter" in ask["system"]
-    assert "competencias: Excel (nível: avançado)" in ask["user"]
+    assert "competencias: Excel (Avançado) (confirmadas pela pessoa). Outras: Word" in ask["user"]
+
+
+# ---------- the website's live preview ----------
+
+def test_the_preview_fills_in_from_their_answers(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "3", "intermédio", "Word", "estudante", "Ana Machava", "84 123 4567",
+                    "Licenciatura em Contabilidade, UEM"])
+    p = flow.preview(state)
+    assert p["name"] == "Ana Machava" and p["contact"] == "84 123 4567" and p["job"] == "Contabilista Júnior"
+    assert p["sections"][0] == {"title": "Competências", "lines": ["Excel (Intermédio)", "Word"]}
+    assert {"title": "Formação", "lines": ["Licenciatura em Contabilidade, UEM"]} in p["sections"]
+
+
+def test_no_preview_outside_the_interview(fake_llm, ad_read):
+    assert flow.preview(run(["oi"])[0]) is None
+    assert flow.preview(run(["oi", "1", AD])[0]) is None        # nothing of theirs yet
+    state, _ = run(["oi", "2", "estudante"] + STUDENT + ["Excel", "Português"])
+    assert state["step"] == "cv_review" and flow.preview(state) is None
 
 
 # ---------- with a CV, and starting over ----------
@@ -247,7 +347,16 @@ def test_with_a_cv_option_one_compares_and_can_reuse_the_ad(fake_llm):
     assert "Cumpre" in bodies(replies)[0]
 
 
-def test_starting_a_cv_without_a_vacancy_forgets_the_old_one(fake_llm, levelled):
-    state, _ = run(["oi", "1", AD, "2", "avançado"])
+def test_starting_a_cv_without_a_vacancy_forgets_the_old_one(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "3", "avançado", "Word"])
     state, _ = run(["menu", "2"], state)
-    assert not state.get("for_job") and "job_reqs" not in state and "picked" not in state
+    for k in ("for_job", "job_reqs", "picked", "other_skills"):
+        assert k not in state
+
+
+def test_a_choice_already_in_the_requirement_is_not_repeated(fake_llm, monkeypatch):
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: {
+        "is_job_ad": True, "job_title": "Vendedor", "requirements": [
+            req("12ª classe concluída", 5, "Formação", ["Concluída", "Em curso"])]})
+    state, _ = run(["oi", "1", AD, "1", "Concluída", "saltar", "estudante"])
+    assert state["answers"]["competencias"].startswith("12ª classe concluída (confirmadas")
