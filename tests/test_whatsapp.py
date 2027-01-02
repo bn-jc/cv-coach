@@ -34,7 +34,7 @@ def test_three_choices_are_buttons_more_are_a_list():
     four = app.wa_interactive(flow.MENU, flow.MENU_BUTTONS)
     assert four["type"] == "list"
     rows = four["action"]["sections"][0]["rows"]
-    assert [r["id"] for r in rows] == ["1", "2", "3", "4"]
+    assert [r["id"] for r in rows] == ["1", "2", "3", "4", "5"]
     assert rows[3]["title"] == "Treinar entrevista"
     assert len(four["action"]["button"]) <= 20
 

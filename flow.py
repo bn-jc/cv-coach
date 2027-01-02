@@ -29,6 +29,7 @@ MENU = (
     "2 Comparar CV com uma vaga\n"
     "3 Carta de apresentação\n"
     "4 Simular entrevista\n"
+    "5 Refinar CV\n"
     "Escreva *menu* para voltar aqui. Para apagar tudo: *apagar os meus dados*."
 )
 # The web page already says hello (static/chat.js), so its menu does not repeat it.
@@ -64,7 +65,8 @@ CV_QUESTIONS_WORKER = [
     ("formacao", "4/6 Formação: curso, escola/universidade e ano de conclusão.\n"
                  "Ex.: Licenciatura em Contabilidade, UEM, 2015"),
     ("competencias", "5/6 O que sabe fazer? Ex.: Excel, Primavera, gestão de equipas, vendas"),
-    ("linguas_extras", "6/6 Línguas e extras: certificados, carta de condução. Se nada, escreva *nenhum*."),
+    ("linguas_extras", "6/6 Línguas e extras: certificados, carta de condução "
+                       "(ex.: inglês fluente, carta de condução). Se nada, escreva *nenhum*."),
 ]
 QUESTION_SETS = {"student": CV_QUESTIONS, "worker": CV_QUESTIONS_WORKER}
 # One-tap answers for questions where "nothing" is a common answer.
@@ -121,9 +123,12 @@ MENU_OPTIONS = {
     "4": Vocab("4", "quatro", "opcao 4", "numero 4", "entrevista", "simular entrevista",
                "treinar entrevista", "treino", "treino de entrevista", "treinar para entrevista",
                "simular uma entrevista"),
+    "5": Vocab("5", "cinco", "opcao 5", "numero 5", "refinar", "refinar cv", "refinar o cv",
+               "refinar o meu cv", "aperfeicoar o cv", "rever o cv"),
 }
 # Checked in this order, so "comparar o meu cv" is option 2, not 1.
 MENU_KEYWORDS = [
+    ("5", ("refinar", "refina", "aperfeicoar")),
     ("2", ("comparar", "compara", "comparacao")),
     ("3", ("carta",)),
     ("4", ("entrevista", "treinar", "treino", "simular")),
@@ -133,7 +138,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "refine", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -174,7 +179,7 @@ def btn(label, send=None, wa=None):
 B_MENU = btn("Menu", "menu")
 PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante", wa="Estudante ou formado"), btn("Já trabalho", "ja trabalho")]
 MENU_BUTTONS = [btn("Criar CV", "1"), btn("Comparar com vaga", "2"),
-                btn("Escrever carta", "3"), btn("Treinar entrevista", "4")]
+                btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
 REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
 LAYOUT_BUTTONS = [btn(pdf.LAYOUTS[k]["name"], str(i)) for i, k in enumerate(LAYOUT_IDS, 1)]
 
@@ -232,8 +237,20 @@ def _questions(state):
     return QUESTION_SETS[_profile(state)]
 
 
+# The example in a question: "Ex.: …" up to the line end, ". Se …" or ")".
+_EXAMPLE = re.compile(r"([Ee]x\.: )(.+?)(?=\. Se |\)|$)", re.M)
+
+
+def _example(body):
+    m = _EXAMPLE.search(body)
+    return m[2] if m else ""
+
+
 def _question(state, q):
     key, body = _questions(state)[q]
+    fitted = state.get("examples", {}).get(key)
+    if fitted:   # fitted to the person's field, e.g. "Python, SQL" for a data engineer
+        body = _EXAMPLE.sub(lambda m: m[1] + fitted, body, count=1)
     buttons = WORKER_QUESTION_BUTTONS if _profile(state) == "worker" else CV_QUESTION_BUTTONS
     extra = buttons.get(key)
     return text(body, [btn(extra.capitalize(), extra)] if extra else None)
@@ -248,13 +265,13 @@ def _with_order(cv, state):
 def _menu_option(msg):
     """'1', '1.', 'um', 'criar cv', '1 Criar CV' -> '1'."""
     n = norm(msg)
-    m = re.match(r"^([1-4])\b", n)
+    m = re.match(r"^([1-5])\b", n)
     if m:
         return m.group(1)
     for key, vocab in MENU_OPTIONS.items():
         if msg in vocab:
             return key
-    # Only four choices here, so a keyword is enough: "kero uma carta", "quero treinar".
+    # Only five choices here, so a keyword is enough: "kero uma carta", "quero treinar".
     words = n.split()
     if NEGATIONS & set(words):
         return None
@@ -319,6 +336,8 @@ def _handle(state, message):
             return _cv_answer(state, msg)
         if step == "cv_tasks":
             return _cv_tasks(state, msg)
+        if step == "refine":
+            return _refine_answer(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg)
         if step == "cv_layout":
@@ -369,9 +388,11 @@ def _menu_choice(state, msg):
         if _locked(state):
             return _pay_wall(state)
         return _interview_start(state)
+    if choice == "5":
+        return _refine_start(state)
     if msg in OK and state.get("cv"):
         return _request_cv(state)
-    return state, [_menu_reply("Não percebi. Responda 1, 2, 3 ou 4, ou escreva *menu*.",
+    return state, [_menu_reply("Não percebi. Responda 1, 2, 3, 4 ou 5, ou escreva *menu*.",
                                "Não percebi. Escolha uma opção:")]
 
 
@@ -396,29 +417,46 @@ TASKS_PROMPT = ("Como {role}, fez alguma destas?\n{options}\n\n"
 _TASK_NUMBERS = re.compile(r"^\s*((?:[1-9]\s*(?:,|;|e\b|\s)\s*)*[1-9])(?!\d)[\s,;.:-]*(.*)$", re.S)
 
 
+# Answers that say what field the person is in: after the first of them, the
+# later questions get examples from that field.
+CONTEXT_KEYS = ("formacao", "experiencia", "competencias")
+
+
 def _cv_answer(state, msg):
     q = state["q"]
     key = _questions(state)[q][0]
     state["answers"][key] = msg[:1500]
-    if key == "experiencia" and msg not in NO_TASKS:
-        offer = _task_offer(msg, state)
-        if offer:
-            state["task_offer"] = offer
-            state["step"] = "cv_tasks"
-            options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
-            return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
-                                [btn("Nenhuma", "nenhuma")])]
+    offer = _tailor(state, q, key, msg)
+    if offer:
+        state["task_offer"] = offer
+        state["step"] = "cv_tasks"
+        options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
+        return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
+                            [btn("Nenhuma", "nenhuma")])]
     return _next_question(state)
 
 
-def _task_offer(experience, state):
-    """Suggested tasks for the latest role; None if there are none or the AI
-    fails (the CV questions go on either way)."""
+def _tailor(state, q, key, msg):
+    """After a course or job answer: fit the later questions' examples to the
+    person's field and, after the experience answer, suggest tasks to confirm.
+    Returns the task offer, or None. If the AI fails, the generic examples stay
+    and the questions go on."""
+    want_tasks = key == "experiencia" and msg not in NO_TASKS
+    have = state.setdefault("examples", {})
+    later = {k: _example(body) for k, body in _questions(state)[q + 1:]
+             if k in llm.EXAMPLE_KEYS and k not in have and _example(body)}
+    if key not in CONTEXT_KEYS or not (want_tasks or later):
+        return None
+    facts = "\n".join(f"{k}: {v}" for k, v in state["answers"].items() if k in CONTEXT_KEYS)
+    have.update(dict.fromkeys(later))    # asked once: None keeps the generic example
     try:
-        offer = llm.suggest_tasks(experience, profile=_profile(state))
+        help_ = llm.suggest_tasks(facts, profile=_profile(state), want_tasks=want_tasks, examples=later)
     except llm.LLMError:
         return None
-    return offer if offer["role"] and offer["tasks"] else None
+    have.update(help_.get("examples", {}))
+    if want_tasks and help_["role"] and help_["tasks"]:
+        return {"role": help_["role"], "tasks": help_["tasks"]}
+    return None
 
 
 def _picked_tasks(msg, tasks):
@@ -458,6 +496,57 @@ def _next_question(state):
     state["step"] = "cv_review"
     return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv), REVIEW_BUTTONS),
                    event("cv_completed")]
+
+
+SKIP = Vocab("saltar", "salta", "passar", "passo", "nenhum", "nenhuma", "nada", "nao tenho", "nao sei")
+B_SKIP = btn("Saltar", "saltar")
+
+
+def _refine_question(state):
+    r = state["refine"]
+    n, i = len(r["questions"]), r["i"]
+    return text(f"{i + 1}/{n} {r['questions'][i]}", [B_SKIP])
+
+
+def _refine_start(state):
+    """Lena asks what would make the finished CV stronger; answers go into it."""
+    if not state.get("cv"):
+        state["step"] = "menu"
+        return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
+                            [btn("Criar CV", "1"), B_MENU])]
+    questions = llm.refine_questions(cv_to_text(state["cv"]), profile=_profile(state))
+    if not questions:
+        state["step"] = "cv_review"
+        return state, [text("O seu CV já está completo. " + EDIT_PROMPT, REVIEW_BUTTONS)]
+    state.update(step="refine", refine={"questions": questions, "i": 0, "answers": []})
+    n = len(questions)
+    intro = text(f"Vamos refinar o seu CV: {n} pergunta{'s' if n > 1 else ''} rápida{'s' if n > 1 else ''}. "
+                 "Escreva *saltar* para passar uma.")
+    return state, [intro, _refine_question(state), event("refine_started")]
+
+
+def _refine_answer(state, msg):
+    r = state["refine"]
+    if msg not in SKIP:
+        r["answers"].append(f"{r['questions'][r['i']]} → {msg[:MAX_EDIT_CHARS]}")
+    r["i"] += 1
+    if r["i"] < len(r["questions"]):
+        return state, [_refine_question(state)]
+    if not r["answers"]:
+        state.pop("refine")
+        state["step"] = "menu"
+        return state, [_menu_reply("Sem alterações ao CV. O que quer fazer agora?")]
+    # On an AI error the global handler keeps the earlier state: resending the
+    # last answer retries.
+    instruction = "Acrescenta ao CV estes factos dados pelo utilizador: " + " | ".join(r["answers"])
+    edits = state.get("edits", [])
+    state["cv"] = _with_order(llm.revise_cv(state["cv"], instruction, state.get("answers", {}),
+                                            earlier_edits=edits, profile=_profile(state)), state)
+    state["edits"] = edits + [instruction]
+    state.pop("refine")
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(state["cv"]), fold=True), text(_review_prompt(state["cv"]), REVIEW_BUTTONS),
+                   event("cv_refined")]
 
 
 def _edit_cv(state):

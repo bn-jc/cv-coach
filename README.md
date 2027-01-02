@@ -344,6 +344,31 @@ It prints PASS / WARN / FAIL per check and the AI cost of the run, and exits
 with 1 if anything failed. The test student deletes their data at the end;
 its anonymous counts remain in `/stats` like any user's.
 
+## Improving a finished CV
+
+- **Refinar CV** (menu option 5, or "refinar"): Lena reads the CV and asks up to
+  3 short questions about what only the student can add: results with
+  numbers, tasks for a job with no details, tools, language levels, projects.
+  She never asks for age, marital status, religion, ID documents or address.
+  "Saltar" skips a question. The answers are added to the CV, which then
+  goes back to review ("está bom" or more changes). If everything is
+  skipped, the CV is left unchanged.
+- **Melhorar o CV** (after a job comparison, or type "editar"): reopens the
+  current CV for free-form changes ("acrescenta: …", "mais curto").
+- **Criar CV** with a CV already made asks "Editar este CV / Criar um novo"
+  first.
+- After the experience question, Lena suggests typical tasks for the latest
+  role; only the ones the student picks go into the CV.
+- Examples fit the person: after the first answer that shows their field
+  (course for students, jobs for workers), the later questions' examples
+  come from that field ("Ex.: Python, SQL, Spark, AWS Glue" for a data
+  engineer, not "Excel, Primavera, vendas"). Workers get this in the same AI
+  call as the tasks; students get one small extra call after the course
+  answer. Only the course and job answers are sent for this, never the name
+  or contact. If the call fails, the generic examples stay.
+- Schools written out from the student's acronym ("UP" → "Universidade
+  Pedagógica") are kept by the check against invented schools.
+
 ## Typed commands and quick replies
 
 Each bot reply can carry its own buttons (`flow.py`: `"buttons"`, each with a

@@ -187,6 +187,9 @@ def _durations(text, this_year=None):
     return found
 
 
+_LINK_WORDS = {"de", "da", "do", "das", "dos", "e", "em", "para", "of", "and", "the"}
+
+
 def ground_cv(cv, source):
     """Remove what the model may have invented: employers or schools the user
     never mentioned, and dates or numbers that are not in the user's text."""
@@ -206,7 +209,16 @@ def ground_cv(cv, source):
 
     def known(org):
         words = [w for w in normalize(org).split() if len(w) > 2]
-        return not words or any(seen(w) for w in words)
+        if not words or any(seen(w) for w in words):
+            return True
+        # The student wrote the acronym and the model wrote the name out:
+        # "UP" -> "Universidade Pedagógica", "UEM" -> "Universidade Eduardo Mondlane".
+        initials = "".join(w[0] for w in normalize(org).split() if w not in _LINK_WORDS)
+        if len(initials) < 2:
+            return False
+        # Longer acronyms are not always exact initials: ISCTEM.
+        slack = 1 if len(initials) >= 4 else 0
+        return any(abs(len(w) - len(initials)) <= slack and osa(w, initials) <= slack for w in src_words)
 
     def clean(line):
         return line if _numbers(line) <= src_nums else ""
@@ -340,37 +352,97 @@ def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
 
 # ---------- Tasks to confirm ----------
 
+# Questions whose example Lena can fit to the person (the rest stay generic).
+EXAMPLE_KEYS = ("formacao", "experiencia", "competencias", "linguas_extras")
+
 TASKS_SCHEMA = {
     "type": "object",
     "properties": {
         "role": {"type": "string"},
         "tasks": {"type": "array", "items": {"type": "string"}},
+        "examples": {
+            "type": "object",
+            "properties": {k: {"type": "string"} for k in EXAMPLE_KEYS},
+            "required": list(EXAMPLE_KEYS),
+            "additionalProperties": False,
+        },
     },
-    "required": ["role", "tasks"],
+    "required": ["role", "tasks", "examples"],
     "additionalProperties": False,
 }
 MAX_TASKS = 5
+MAX_EXAMPLE_CHARS = 90
 
 
-def suggest_tasks(experience, profile="student"):
-    """Typical tasks for the person's most recent role, for them to confirm.
-    Returns {"role", "tasks"}; tasks is empty when there is no role. Nothing
-    here goes into the CV unless the person picks it."""
+def suggest_tasks(facts, profile="student", want_tasks=True, examples=None):
+    """One call that fits the rest of the CV questions to the person.
+
+    facts: what they have said so far (course, jobs). Returns {"role", "tasks",
+    "examples"}: typical tasks for the latest role for them to confirm (only
+    if want_tasks; nothing goes into the CV unless they pick it), and for each
+    key of `examples` ({key: generic example}) an example that fits their field,
+    e.g. "Python, SQL, Spark" for a data engineer instead of "Excel, vendas".
+    """
+    examples = examples or {}
+    wanted = "\n".join(f"- {k}: {v}" for k, v in examples.items()) or "(nenhum)"
     system = BASE_RULES + (
-        " O utilizador descreveu a sua experiência. Escolhe a mais recente (emprego, estágio, "
-        "projecto ou voluntariado) e sugere 5 tarefas ou realizações típicas dessa função, "
-        "que ele vai confirmar ou não: são perguntas, não afirmações. "
-        "Cada tarefa começa por um verbo no pretérito perfeito, na 1.ª pessoa (ex.: 'Criei', "
-        "'Atendi', 'Organizei'), tem no máximo 8 palavras e não tem números, percentagens, "
-        "nomes de clientes nem empresas. Varia os tipos de tarefa. "
-        "'role': cargo e organização, curto (ex.: 'Data Engineer na Vodacom'). "
-        "Se não houver nenhuma experiência, devolve 'role' vazio e 'tasks' vazio."
+        " Ajudas a personalizar as perguntas de um CV para esta pessoa. "
+        + ("Tarefas: escolhe a experiência mais recente (emprego, estágio, projecto ou voluntariado) "
+           "e sugere 5 tarefas ou realizações típicas dessa função, que ela vai confirmar ou não: "
+           "são perguntas, não afirmações. Cada tarefa começa por um verbo no pretérito perfeito, "
+           "na 1.ª pessoa (ex.: 'Criei', 'Atendi'), máx. 8 palavras, sem números, percentagens, "
+           "nomes de clientes nem empresas. Varia os tipos de tarefa. 'role': cargo e organização, "
+           "curto (ex.: 'Data Engineer na Vodacom'). Sem experiência: 'role' e 'tasks' vazios. "
+           if want_tasks else "Não sugiras tarefas: 'role' e 'tasks' vazios. ")
+        + "Exemplos: para cada pergunta pedida, escreve um exemplo curto (máx. 60 caracteres) no "
+        "mesmo formato do exemplo genérico, mas da área e do nível desta pessoa (ex.: para um "
+        "engenheiro de dados, competências 'Python, SQL, Spark, AWS Glue'). São só inspiração: não "
+        "copies o nome, a empresa nem a escola dela. Para perguntas não pedidas, string vazia."
     )
-    out = _call(system, f"Experiência:\n{experience}", TASKS_SCHEMA, max_tokens=600, kind="suggest_tasks")
+    user = f"Dados da pessoa:\n{facts}\n\nExemplos a adaptar (pergunta: exemplo genérico):\n{wanted}"
+    out = _call(system, user, TASKS_SCHEMA, max_tokens=800, kind="suggest_tasks")
     if not isinstance(out, dict):
-        return {"role": "", "tasks": []}
-    tasks = [t.strip() for t in out.get("tasks", []) if isinstance(t, str) and t.strip()]
-    return {"role": str(out.get("role", "")).strip(), "tasks": tasks[:MAX_TASKS]}
+        return {"role": "", "tasks": [], "examples": {}}
+    tasks = [t.strip() for t in out.get("tasks", []) if isinstance(t, str) and t.strip()] if want_tasks else []
+    fitted = {}
+    for k in examples:
+        ex = (out.get("examples") or {}).get(k)
+        if isinstance(ex, str):
+            ex = " ".join(ex.replace("*", "").split()).strip(" .")
+            if 3 <= len(ex) <= MAX_EXAMPLE_CHARS:
+                fitted[k] = ex
+    return {"role": str(out.get("role", "")).strip(), "tasks": tasks[:MAX_TASKS], "examples": fitted}
+
+
+# ---------- Refining a finished CV ----------
+
+REFINE_SCHEMA = {
+    "type": "object",
+    "properties": {"questions": {"type": "array", "items": {"type": "string"}}},
+    "required": ["questions"],
+    "additionalProperties": False,
+}
+MAX_REFINE_QUESTIONS = 3
+
+
+def refine_questions(cv_text, profile="student"):
+    """Up to 3 short questions about what would make this CV stronger and
+    only the person can tell (results, tasks, tools, languages, projects)."""
+    system = BASE_RULES + (
+        " Lê o CV e faz no máximo 3 perguntas ao utilizador sobre o que o tornaria mais forte "
+        "e só ele pode dizer: resultados com números, tarefas de um emprego ou estágio sem "
+        "detalhes, ferramentas, línguas e nível, projectos, certificados. "
+        + PROFILE_CV[_profile(profile)] +
+        "Cada pergunta: máx. 20 palavras, concreta, nomeia o emprego ou curso quando for sobre "
+        "ele, e termina com um exemplo curto depois de 'Ex.:'. Uma coisa por pergunta. "
+        "Não perguntes o que o CV já mostra. Nunca perguntes idade, estado civil, religião, "
+        "documentos de identificação ou morada. Se o CV já estiver completo, devolve lista vazia."
+    )
+    out = _call(system, f"CV:\n{cv_text}", REFINE_SCHEMA, max_tokens=600, kind="refine_questions")
+    if not isinstance(out, dict):
+        return []
+    qs = [q.strip() for q in out.get("questions", []) if isinstance(q, str) and q.strip()]
+    return qs[:MAX_REFINE_QUESTIONS]
 
 
 # ---------- Job ad ----------

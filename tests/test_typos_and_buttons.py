@@ -80,7 +80,8 @@ def test_menu_and_greeting_variants(fake_llm, msg):
     state, _ = run(["oi", "1", "estudante", "Ana"])
     state, replies = flow.handle(state, msg)
     assert state["step"] == "menu"
-    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Escrever carta", "Treinar entrevista"]
+    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Escrever carta", "Treinar entrevista",
+                                     "Refinar CV"]
 
 
 @pytest.mark.parametrize("msg", ["obrigado", "Obrigada!", "obg", "valeu", "Kanimambo"])
@@ -184,7 +185,7 @@ def test_menu_buttons_send_the_option_numbers(fake_llm):
     state, replies = run(["oi"])
     menu = texts(replies)[0]
     assert menu["body"] == flow.MENU and menu["web_body"] == flow.MENU_WEB
-    assert [flow._menu_option(b["send"]) for b in menu["buttons"]] == ["1", "2", "3", "4"]
+    assert [flow._menu_option(b["send"]) for b in menu["buttons"]] == ["1", "2", "3", "4", "5"]
 
 
 def test_buttons_through_the_whole_cv(fake_llm):
@@ -258,7 +259,7 @@ def client(tmp_path, monkeypatch, fake_llm):
 def test_web_gets_short_menu_and_buttons(client):
     replies = client.post("/api/message", json={"text": "oi"}).json()["replies"]
     assert replies[0]["body"] == flow.MENU_WEB
-    assert [b["send"] for b in replies[0]["buttons"]] == ["1", "2", "3", "4"]
+    assert [b["send"] for b in replies[0]["buttons"]] == ["1", "2", "3", "4", "5"]
 
 
 def test_web_marks_the_draft_as_foldable(client):

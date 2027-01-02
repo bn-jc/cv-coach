@@ -13,7 +13,7 @@ anything failed. If payments are on (PAY_MPESA / PAY_EMOLA), it sends a
 made-up transaction code and marks it as a test payment with STATS_TOKEN:
 test payments unlock the files but never count as revenue.
 
-One run makes about 9 AI calls: roughly US$0.10-0.20. It respects the
+One run makes about 10 AI calls: roughly US$0.10-0.20. It respects the
 website's rate limit, so it takes a few minutes. The test student deletes
 their data at the end.
 """

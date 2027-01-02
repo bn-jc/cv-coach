@@ -554,7 +554,9 @@ def test_no_tasks_picked_moves_on(fake_llm):
 def test_no_offer_without_experience_or_when_the_ai_fails(fake_llm, monkeypatch):
     fake_llm.tasks = OFFER
     state, _ = run(["oi", "1", "estudante", "Ana", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
-    assert state["step"] == "cv_q" and not any(c["kind"] == "suggest_tasks" for c in fake_llm.calls)
+    assert state["step"] == "cv_q" and "task_offer" not in state
+    # One call, after the course answer, for examples only: none for "nenhuma".
+    assert [c["kind"] for c in fake_llm.calls] == ["suggest_tasks"]
 
     def down(*a, **k):
         raise llm.LLMError("down")
@@ -623,3 +625,106 @@ def test_summary_keeps_years_of_experience_but_not_invented_numbers():
           "education": [], "skills": [], "languages": [], "extras": []}
     assert llm.ground_cv(cv, "experiencia: Data Engineer, Vodacom, 2019-2026")["summary"] == \
         "Data Engineer com 7 anos na Vodacom."
+
+
+# ---------- Refinar CV (menu option 5) ----------
+
+REFINE_QS = ["Na KPMG, que resultado teve? Ex.: revi 40 contas por mês.",
+             "Que nível de inglês tem? Ex.: intermédio."]
+
+
+def test_refine_asks_questions_and_adds_the_answers(fake_llm):
+    fake_llm.refine = REFINE_QS
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["ok", "1", "menu", "5"], state)
+    assert state["step"] == "refine" and events(replies) == ["refine_started"]
+    assert texts(replies)[0].startswith("Vamos refinar o seu CV: 2 perguntas rápidas.")
+    assert texts(replies)[1] == "1/2 " + REFINE_QS[0]
+    assert [b["label"] for b in replies[1]["buttons"]] == ["Saltar"]
+    state, replies = flow.handle(state, "Revi 40 contas por mês")
+    assert texts(replies)[0] == "2/2 " + REFINE_QS[1]
+    state, replies = flow.handle(state, "saltar")
+    assert state["step"] == "cv_review" and "refine" not in state and events(replies) == ["cv_refined"]
+    revise = [c for c in fake_llm.calls if c["kind"] == "revise_cv"][-1]
+    assert "Revi 40 contas por mês" in revise["user"] and "inglês" not in revise["user"].split("Pedido:")[1]
+    assert state["edits"][-1].startswith("Acrescenta ao CV estes factos")
+
+
+def test_refine_with_everything_skipped_changes_nothing(fake_llm):
+    fake_llm.refine = REFINE_QS
+    state, _ = build_cv(fake_llm)
+    cv = copy.deepcopy(state["cv"])
+    state, replies = run(["menu", "5", "saltar", "nenhum"], state)
+    assert state["step"] == "menu" and state["cv"] == cv
+    assert texts(replies)[0].startswith("Sem alterações")
+    assert not any(c["kind"] == "revise_cv" for c in fake_llm.calls)
+
+
+def test_refine_needs_a_cv_and_says_when_it_is_complete(fake_llm):
+    state, replies = run(["oi", "5"])
+    assert state["step"] == "menu" and "Primeiro preciso do seu CV" in texts(replies)[0]
+    state, _ = build_cv(fake_llm)              # fake_llm.refine is empty: nothing to ask
+    state, replies = run(["menu", "5"], state)
+    assert state["step"] == "cv_review" and texts(replies)[0].startswith("O seu CV já está completo.")
+
+
+@pytest.mark.parametrize("msg", ["5", "refinar", "Refinar CV", "quero refinar o meu cv"])
+def test_refine_menu_words(msg):
+    assert flow._menu_option(msg) == "5"
+
+
+@pytest.mark.parametrize("typed,written", [
+    ("UP", "Universidade Pedagógica"),
+    ("UEM", "Universidade Eduardo Mondlane"),
+    ("ISCTEM", "Instituto Superior de Ciências e Tecnologia de Moçambique"),
+])
+def test_school_written_out_from_the_students_acronym_is_kept(typed, written):
+    cv = {"summary": "", "experience": [], "skills": [], "languages": [], "extras": [],
+          "education": [{"title": "Licenciatura", "org": written, "dates": "2027", "details": []}]}
+    assert llm.ground_cv(cv, f"formacao: Licenciatura, {typed}, 2027")["education"][0]["org"] == written
+
+
+def test_unknown_school_is_still_removed():
+    cv = {"summary": "", "experience": [], "skills": [], "languages": [], "extras": [],
+          "education": [{"title": "Licenciatura", "org": "Universidade Católica", "dates": "", "details": []}]}
+    assert llm.ground_cv(cv, "formacao: Licenciatura, UP, 2027")["education"] == []
+
+
+# ---------- Examples fitted to the person's field ----------
+
+FITTED = {"formacao": "Licenciatura em Engenharia Informática, UEM, 2018",
+          "competencias": "Python, SQL, Spark, AWS Glue",
+          "linguas_extras": "inglês técnico, AWS Certified Data Engineer"}
+
+
+def test_later_questions_get_examples_from_the_persons_field(fake_llm):
+    fake_llm.tasks = {**OFFER, "examples": FITTED}
+    state, _ = run(WORKER)
+    call = [c for c in fake_llm.calls if c["kind"] == "suggest_tasks"][-1]
+    assert "experiencia: Data Engineer, Vodacom, 2019-2026" in call["user"]
+    assert "competencias: Excel, Primavera, gestão de equipas, vendas" in call["user"]   # generic, to adapt
+    assert "Benjamim" not in call["user"] and "849902174" not in call["user"]           # no name or phone
+    state, replies = flow.handle(state, "1 3")
+    assert texts(replies)[0].endswith("\nEx.: Licenciatura em Engenharia Informática, UEM, 2018")
+    state, replies = flow.handle(state, "Licenciatura, UP, 2027")
+    assert texts(replies)[0] == "5/6 O que sabe fazer? Ex.: Python, SQL, Spark, AWS Glue"
+    state, replies = flow.handle(state, "Java, Python")
+    assert "(ex.: inglês técnico, AWS Certified Data Engineer). Se nada" in texts(replies)[0]
+    assert len([c for c in fake_llm.calls if c["kind"] == "suggest_tasks"]) == 1          # one call for all
+
+
+def test_generic_examples_stay_when_the_ai_fails(fake_llm, monkeypatch):
+    def down(*a, **k):
+        raise llm.LLMError("down")
+    monkeypatch.setattr(llm, "suggest_tasks", down)
+    state, _ = run(WORKER + ["Licenciatura, UP, 2027"])
+    assert flow._question(state, 4)["body"] == dict(flow.CV_QUESTIONS_WORKER)["competencias"]
+
+
+def test_every_tailored_question_has_an_example_slot():
+    for questions in flow.QUESTION_SETS.values():
+        for key, body in questions:
+            if key in llm.EXAMPLE_KEYS:
+                assert flow._example(body), key
+    assert flow._example(dict(flow.CV_QUESTIONS)["experiencia"]) == "Estágio na KPMG, 2023; trabalho final sobre auditoria"
+    assert flow._example(dict(flow.CV_QUESTIONS)["linguas_extras"]) == "associação de estudantes, desporto"
