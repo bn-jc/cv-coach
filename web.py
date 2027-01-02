@@ -352,7 +352,8 @@ def message(body: MessageIn, request: Request, response: Response):
                     item[key] = r[key]
             shown = r.get("web_buttons") or r.get("buttons")   # web_buttons: more than WhatsApp's list holds
             if shown:              # label and command only (the "wa" label is for WhatsApp)
-                item["buttons"] = [{"label": b["label"], "send": b["send"]} for b in shown]
+                item["buttons"] = [{"label": b["label"], "send": b["send"], **({"primary": True} if b.get("primary") else {})}
+                                   for b in shown]
             if r.get("pick_extra"):  # what's typed in the box goes along with Confirmar
                 item["pick_extra"] = True
             if r.get("pick_single"):  # one choice only (a city)

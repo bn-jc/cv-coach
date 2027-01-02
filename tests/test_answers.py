@@ -48,7 +48,9 @@ def test_name_and_contact_say_what_to_write(fake_llm):
     state, replies = run(["oi", "2", "estudante", "Ana"])
     assert texts(replies)[0] == answers.NAME_HINT and state["q"] == 0
     state, replies = run(["Ana Machava", "Maputo"], state)
-    assert texts(replies)[0] == answers.CONTACT_HINT and state["q"] == 1
+    assert texts(replies)[0].startswith("Guardei *Maputo*. Falta o telefone") and state["q"] == 1
+    state, replies = run(["ana arroba gmail"], state)          # not a city alone, still no phone
+    assert texts(replies)[0] == answers.CONTACT_HINT
 
 
 def test_gibberish_edit_request_spends_no_ai_call(fake_llm):

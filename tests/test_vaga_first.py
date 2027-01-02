@@ -471,7 +471,7 @@ def test_interview_practice_asks_which_interview_and_uses_the_vacancy_and_cv(fak
 
 def test_interview_practice_for_a_role_without_a_vacancy(fake_llm):
     state, replies = run(["oi", "4"])
-    assert buttons(replies[0]) == ["Colar outra vaga", "Sem vaga: uma função"]
+    assert buttons(replies[0]) == ["Colar uma vaga", "Sem vaga: uma função"]
     state, replies = run(["funcao"], state)
     assert "Maputo" not in str(replies) and replies[0]["pick"][0]["label"] == "Estágio"
     state, replies = run(["Estágio em contabilidade no BCI"], state)

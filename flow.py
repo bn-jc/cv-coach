@@ -281,7 +281,7 @@ PROFILE_QUESTION_ALL = "Antes de começar: qual é o seu caso?"
 B_TRADE = btn("Pedreiro, motorista…", "oficio")
 MENU_BUTTONS = [btn("Candidatar a uma vaga", "1", wa="Candidatar a vaga"), btn("Criar CV sem vaga", "2"),
                 btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
-REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
+REVIEW_BUTTONS = [dict(btn("Está bom", "ok"), primary=True), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
 LAYOUT_BUTTONS = [btn(pdf.LAYOUTS[k]["name"], str(i)) for i, k in enumerate(LAYOUT_IDS, 1)]
 
 
@@ -1244,7 +1244,8 @@ def _tpl_questions(state):
         ("contacto", "text", "Contacto para o CV: telefone e cidade.\nEx.: 84 123 4567, Maputo", None),
         ("experiencia", "text", f"Onde trabalhou como {job} e quanto tempo? Do mais recente.\n"
                                 f"Ex.: {tpl['work_ex']}. Se ainda não trabalhou, escreva *nenhum*.", None),
-        ("tarefas", "tick", f"O que faz como {job}?", tpl["items"]),
+        ("tarefas", "tick", (f"O que sabe fazer como {job}?" if _tpl_no_job(state) else f"O que faz como {job}?"),
+         tpl["items"]),
         ("formacao", "choice", "Até onde estudou?", templates.SCHOOLING),
         ("certificados", "text", f"Tem algum curso ou certificado?\nEx.: {tpl['cert_ex']}. "
                                  "Se não, toque em *Não*.", None),
@@ -1252,6 +1253,11 @@ def _tpl_questions(state):
       + [("qualidades", "tick", f"Que qualidades tem como {job}? Só as que são mesmo suas.", templates.QUALITIES),
          ("disponibilidade", "tick", "Que disponibilidade tem para trabalhar?", templates.AVAILABILITY),
          ("linguas", "tick", "Que línguas fala?", templates.LANGUAGES)])
+
+
+def _tpl_no_job(state):
+    """They answered 'Ainda não trabalhei' (past that question, no job kept)."""
+    return state.get("ti", 0) > 2 and not state.get("answers", {}).get("experiencia")
 
 
 def _tpl_labels(state):
@@ -1284,7 +1290,8 @@ def _tpl_start(state, key, g=None):
 def _tpl_question(state):
     qs = _tpl_questions(state)
     key, kind, body, opts = qs[state["ti"]]
-    head = f"{state['ti'] + 1}/{len(qs)} {body}"
+    last = " (a última)" if state["ti"] == len(qs) - 1 else ""
+    head = f"{state['ti'] + 1}/{len(qs)}{last} {body}"
     if kind == "choice":
         return text(head, [btn(o, o) for o in opts] + [B_SKIP])
     if kind == "tick":
@@ -1296,7 +1303,8 @@ def _tpl_question(state):
         before = f" Antes marcou: {' '.join(map(str, marked))}." if marked else ""
         honest = " Só o que é verdade entra no CV." if tasks else ""
         body_wa = f"{head}\n{lines}\n\nResponda com os números e junte outras (ex.: *1 3, {more}*).{before}{honest}"
-        verb = {"tarefas": "no que faz mesmo", "linguas": "no que fala mesmo"}.get(key, "nas que se aplicam")
+        verb = {"tarefas": "no que sabe fazer mesmo" if _tpl_no_job(state) else "no que faz mesmo",
+                "linguas": "no que fala mesmo"}.get(key, "nas que se aplicam")
         web = (f"{head} Toque {verb}. "
                f"{'Outras tarefas' if tasks else 'Outra'}? Escreva na caixa antes de *Confirmar*.{honest}")
         none = btn("Nenhuma", "nenhuma") if tasks else B_SKIP
@@ -1310,6 +1318,21 @@ def _tpl_question(state):
     if key == "contacto":
         return _contact_reply(head)
     return text(head)
+
+
+PLACES = ["Boane", "Marracuene", "Manhiça", "Namaacha", "Chókwè", "Chibuto", "Mocuba", "Gurúè", "Nacala",
+          "Angoche", "Cuamba", "Montepuez", "Dondo", "Manica", "Gondola", "Massinga", "Vilankulo", "Moatize",
+          "Ilha de Moçambique", "Songo"]
+
+
+def _kept_city(msg):
+    """'Maputo' alone: say it was kept, so they don't type it again."""
+    words = msg.strip(" .").split()
+    known = norm(msg.strip(" .")) in {norm(c) for c in CITIES + PLACES}
+    if re.search(r"\d|@", msg) or not (known or (1 <= len(words) <= 2 and all(w[:1].isupper() for w in words))):
+        return ""
+    return (f"Guardei *{msg.strip()}*. Falta o telefone ou email, para as empresas o contactarem.\n"
+            "Ex.: 84 123 4567")
 
 
 def _with_earlier_contact(state, msg):
@@ -1339,11 +1362,13 @@ def _tpl_answer(state, msg):
     if kind == "text":
         nothing = msg in SKIP or msg in NO_MORE or msg in NO_WORK or answers.says_nothing(msg)
         if not (key in ("experiencia", "certificados") and nothing):
+            raw = msg
             if key == "contacto":
                 msg = _with_earlier_contact(state, msg)
             issue = answers.problem(key if key in ("nome", "contacto") else "extras", msg)
-            if issue and key == "contacto":
-                state["contact_part"] = msg[:120]               # "Maputo": kept for the phone that follows
+            if issue and key == "contacto" and _kept_city(raw):
+                state["contact_part"] = raw[:60]                # "Maputo": kept for the phone that follows
+                issue = _kept_city(raw)
             if issue:
                 q = _tpl_question(state)
                 return state, _rejected(issue if key in ("nome", "contacto") else f"{issue}\n\n{q['body']}",
@@ -1401,11 +1426,13 @@ def _cv_answer(state, msg):
     key = _questions(state)[q][0]
     if key.startswith(REQ_PREFIX) and (answers.says_nothing(msg) or msg in NO_MORE or msg in SKIP):
         return _next_question(state)            # optional: the skill stays, without an example
+    raw = msg
     if key == "contacto":
         msg = _with_earlier_contact(state, msg)
     issue = answers.problem(key, msg)
-    if issue and key == "contacto":
-        state["contact_part"] = msg[:120]       # a city alone, kept for the phone that follows
+    if issue and key == "contacto" and _kept_city(raw):
+        state["contact_part"] = raw[:60]        # a city alone, kept for the phone that follows
+        issue = _kept_city(raw)
     if issue:
         question = _question(state, q)
         if key in ("nome", "contacto"):          # the hint already says what to write
@@ -2159,13 +2186,25 @@ IV_ROLE = ("Para que função ou área é a entrevista? E a empresa, se souber.\
 MAX_IV_CONTEXT = 3500
 
 
+def _cv_job(state):
+    """The job the CV is about: the ready-made one, else the latest job."""
+    if state.get("interview") == "tpl" and state.get("tpl") in templates.TEMPLATES:
+        return _tpl_title(state)
+    exp = (state.get("cv") or {}).get("experience") or []
+    return exp[0].get("title", "") if exp else ""
+
+
 def _interview_choose(state):
     """Before practising: which interview? The last vacancy, another, or a role."""
     buttons = []
     if state.get("job_ad"):
         title = (state.get("job_title") or "a última vaga")[:20]
         buttons.append(btn(f"Vaga: {title}", "mesma"))
-    buttons += [btn("Colar outra vaga", "outra vaga"), btn("Sem vaga: uma função", "funcao")]
+    job = _cv_job(state)
+    if job:
+        buttons.append(btn(f"{job[:22]} (o meu CV)", "o meu cv"))
+    buttons += [btn("Colar outra vaga" if state.get("job_ad") else "Colar uma vaga", "outra vaga"),
+                btn("Sem vaga: uma função", "funcao")]
     state["step"] = "iv_pick"
     return state, [text(IV_PICK + " Pode também colar o anúncio aqui.", buttons)]
 
@@ -2174,10 +2213,13 @@ def _interview_pick(state, msg):
     n = norm(msg)
     if msg in SAME_AD and state.get("job_ad"):
         return _interview_start(state, ad=state["job_ad"])
-    if n in ("outra vaga", "outra", "colar outra vaga"):
+    if n == "o meu cv" and _cv_job(state):
+        return _interview_start(state, role=_cv_job(state))
+    if n in ("outra vaga", "outra", "colar outra vaga", "colar uma vaga"):
         return state, [text("Cole aqui o texto do anúncio da vaga.", [btn("Sem vaga: uma função", "funcao")])]
     if n in ("funcao", "sem vaga", "sem vaga uma funcao", "geral"):
-        return state, [text(IV_ROLE, **choices(IV_ROLES))]
+        roles = ([_cv_job(state)] if _cv_job(state) else []) + IV_ROLES
+        return state, [text(IV_ROLE, **choices(roles, single=True))]
     if len(msg) >= MIN_AD_CHARS and not answers.gibberish(msg):      # a pasted ad
         return _interview_start(state, ad=msg[:MAX_AD_CHARS])
     if len(n) >= 3 and not answers.gibberish(msg):                   # a role ("estágio em contabilidade")

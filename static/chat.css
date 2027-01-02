@@ -228,3 +228,6 @@ textarea {
 }
 .chip-tag.tag-essencial { background: var(--brand); color: var(--brand-ink, #fff); border-color: var(--brand); opacity: 1; }
 .chip-pick[aria-pressed="true"] .chip-tag { border-color: currentColor; background: transparent; color: inherit; }
+
+/* The main action of a row (Está bom): filled like the send button */
+.chip-primary, .chip-primary:hover { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 600; }

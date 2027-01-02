@@ -75,7 +75,7 @@ def test_the_motorista_path_end_to_end(fake_llm):
     state, replies = run(ANSWERS[6:8], state)
     assert texts(replies)[0].startswith("9/11 Que qualidades tem como motorista?")
     state, replies = run(ANSWERS[8:10], state)
-    assert texts(replies)[0].startswith("11/11 Que línguas fala?\n1 Português")
+    assert texts(replies)[0].startswith("11/11 (a última) Que línguas fala?\n1 Português")
     state, replies = run([ANSWERS[10]], state)
     assert state["step"] == "cv_review"
     a = state["answers"]
