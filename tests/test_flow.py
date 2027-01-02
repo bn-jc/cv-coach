@@ -197,12 +197,13 @@ def test_edit_request_regenerates_before_pdf(fake_llm):
     state, _ = build_cv(fake_llm)
     state, replies = flow.handle(state, "mais curto")
     assert state["step"] == "cv_review"
-    assert "Revisto: mais curto" in texts(replies)[0]
+    assert "Revisto: Versão CURTA" in texts(replies)[0]
     assert events(replies) == ["cv_edited"]
     state, replies = flow.handle(state, "mais formal")
-    assert state["edits"] == ["mais curto", "mais formal"]
+    state, replies = flow.handle(state, "destacar Excel")
+    assert state["edits"] == ["mais formal", "destacar Excel"]      # a length is not kept as a fact
     # earlier requests are passed to the model as user-given facts
-    assert "mais curto" in fake_llm.calls[-1]["user"]
+    assert "mais formal" in fake_llm.calls[-1]["user"]
     state, replies = run(["ok", "1"], state)
     assert any(r["type"] == "document" for r in replies)
 
@@ -260,7 +261,7 @@ def test_mais_curto_from_layout_step_edits_the_cv(fake_llm, monkeypatch):
     state, _ = flow.handle(state, "ok")                      # at the layout question
     state, replies = flow.handle(state, "mais curto")
     assert state["step"] == "cv_review"
-    assert "Revisto: mais curto" in texts(replies)[0]
+    assert "Revisto: Versão CURTA" in texts(replies)[0]
 
 
 def test_llm_failure_on_last_answer_can_be_retried(fake_llm):
@@ -797,3 +798,50 @@ def test_cancel_an_addition(fake_llm):
 def test_a_city_alone_then_a_phone_keeps_both(fake_llm):
     state, _ = run(["oi", "2", "estudante", "Ana Machava", "Maputo", "84 123 4567"])
     assert state["answers"]["contacto"] == "84 123 4567, Maputo"
+
+
+def test_three_lengths_show_the_two_others_and_long_may_take_two_pages(fake_llm):
+    from conftest import FAKE_CV
+    state = {"step": "cv_review", "cv": dict(FAKE_CV), "answers": {}, "profile": "student"}
+    def row(r):
+        return [b["label"] for b in [x for x in r if x["type"] == "text"][-1]["buttons"]][:4]
+    state, replies = run(["mais longo"], state)
+    assert state["length"] == "longo" and state["cv"]["two_pages"] is True
+    assert row(replies) == ["Está bom", "Mais curto", "Médio", "Mais formal"]
+    assert "edits" not in state                           # a length is not a fact
+    system = [c for c in fake_llm.calls if c["kind"] == "revise_cv"][-1]
+    assert "Versão LONGA" in system["user"] + system["system"]
+    state, replies = run(["medio"], state)
+    assert state["length"] == "medio" and state["cv"]["two_pages"] is False
+    assert row(replies)[:3] == ["Está bom", "Mais curto", "Mais longo"]
+
+
+def test_real_pdf_a_long_cv_may_take_two_pages():
+    pytest.importorskip("weasyprint")
+    from conftest import FAKE_CV
+    cv = copy.deepcopy(FAKE_CV)
+    cv["experience"] = [dict(FAKE_CV["experience"][0], details=["Apoiei auditorias a clientes do sector bancário"] * 4)] * 9
+    with pytest.raises(pdf.TooLong):
+        REAL_RENDER_PDF(cv, "classico")
+    cv["two_pages"] = True
+    assert REAL_RENDER_PDF(cv, "classico").startswith(b"%PDF")
+
+
+def test_mais_longo_is_measured_and_pushed_past_one_page(fake_llm, monkeypatch):
+    from conftest import FAKE_CV
+    counts = iter([1, 2])
+    monkeypatch.setattr(pdf, "page_count", lambda cv, layout=None: next(counts))
+    state = {"step": "cv_review", "cv": dict(FAKE_CV), "answers": {}, "profile": "student"}
+    state, replies = run(["mais longo"], state)
+    revises = [c for c in fake_llm.calls if c["kind"] == "revise_cv"]
+    assert len(revises) == 2 and "Ainda cabe numa página" in revises[-1]["user"] + revises[-1]["system"]
+    assert texts(replies)[1].startswith("O CV tem agora 2 páginas.")
+
+
+def test_mais_longo_says_so_when_the_facts_dont_reach_a_second_page(fake_llm, monkeypatch):
+    from conftest import FAKE_CV
+    monkeypatch.setattr(pdf, "page_count", lambda cv, layout=None: 1)
+    state = {"step": "cv_review", "cv": dict(FAKE_CV), "answers": {}, "profile": "student"}
+    state, replies = run(["mais longo"], state)
+    assert texts(replies)[1].startswith("Com o que me contou, o CV ainda cabe numa página")
+    assert "+ Competências" in [b["label"] for b in replies[1]["buttons"]]

@@ -117,7 +117,7 @@ def test_thanks_during_review_is_not_an_edit(fake_llm, review):
 
 def test_real_edit_requests_still_work(fake_llm, review):
     state, replies = flow.handle(review, "mais curto")
-    assert "Revisto: mais curto" in texts(replies)[0]["body"]
+    assert "Revisto: Versão CURTA" in texts(replies)[0]["body"]
 
 
 @pytest.mark.parametrize("msg,layout", [
@@ -197,7 +197,7 @@ def test_buttons_through_the_whole_cv(fake_llm):
     state, replies = flow.handle(state, "nenhum")
     draft, prompt = texts(replies)[0], texts(replies)[1]
     assert draft.get("fold") is True and "fold" not in prompt
-    assert last_buttons(replies)[:3] == ["Está bom", "Mais curto", "Mais formal"]
+    assert last_buttons(replies)[:3] == ["Está bom", "Mais curto", "Mais longo"]
     state, replies = flow.handle(state, "ok")
     assert last_buttons(replies) == ["Clássico", "Moderno", "Compacto"]
     state, replies = flow.handle(state, "2")
