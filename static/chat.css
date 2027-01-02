@@ -171,7 +171,11 @@ textarea {
 .chip-pick[aria-pressed="true"], .chip-pick[aria-pressed="true"]:hover { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
 .chip-pick[aria-pressed="true"]::before { content: "✓ "; }
 .chip-confirm { border-color: var(--brand); font-weight: 600; }
-.chip-group { flex-basis: 100%; margin: 4px 0 -2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.chip-group { flex-basis: 100%; margin: 2px 0 -4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pick-list {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px;
+  max-height: 38vh; max-height: 38dvh; overflow-y: auto; overscroll-behavior: contain;
+}
 .chip-confirm:disabled { opacity: .5; cursor: default; }
 
 /* "O seu CV até agora": a folded panel under the header during the interview */

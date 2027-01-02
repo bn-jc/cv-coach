@@ -189,12 +189,15 @@ def test_the_skill_tick_list_reaches_the_website(app_db, monkeypatch):
     say(c, "1")
     reply = say(c, AD)[0]
     assert [(p["label"], p.get("group")) for p in reply["pick"]][:3] == [
-        ("Licenciatura em Contabilidade", "Formação"), ("Experiência em contabilidade (2 anos)", "Experiência"),
+        ("Licenciatura em Contabilidade", None), ("Experiência em contabilidade (2 anos)", None),
         ("Excel (avançado)", "Informática")]
     assert reply["pick"][2]["shown"] == "Excel"
-    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga.")
+    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo")
     assert [b["label"] for b in reply["buttons"]] == ["Nenhuma"]
-    assert bodies(say(c, "3"))[0].startswith("Qual é o seu nível de *Excel*?")
+    assert "1/2 Qual é o seu nível de *Excel*?" in bodies(say(c, "3"))[0]
+    say(c, "avançado")
+    again = say(c, "mudar")[0]                      # the website gets the earlier ticks pre-marked
+    assert [p["send"] for p in again["pick"] if p.get("on")] == ["3"]
 
 
 def test_the_website_gets_a_live_preview_whatsapp_does_not(app_db, monkeypatch):

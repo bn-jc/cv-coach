@@ -150,26 +150,32 @@
       confirm.disabled = chosen.size === 0;
       confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
     };
+    // The options scroll inside their own box, so on a small phone the
+    // question stays in view and Confirmar is always reachable below.
+    const list = document.createElement("div");
+    list.className = "pick-list";
+    chips.appendChild(list);
     let group = null;
     for (const p of pick) {
-      if (p.group && p.group !== group) {       // a heading per group: Formação, Informática...
+      if (p.group && p.group !== group) {       // a heading for a group of two or more
         group = p.group;
         const h = document.createElement("p");
         h.className = "chip-group";
         h.textContent = group;
-        chips.appendChild(h);
-      }
+        list.appendChild(h);
+      } else if (!p.group) group = null;
       const el = document.createElement("button");
       el.type = "button";
       el.className = "chip chip-pick";
-      el.setAttribute("aria-pressed", "false");
+      if (p.on) chosen.add(p);                  // ticked before: they came back to change it
+      el.setAttribute("aria-pressed", String(chosen.has(p)));
       el.textContent = p.label;
       el.addEventListener("click", () => {
         if (chosen.has(p)) chosen.delete(p); else chosen.add(p);
         el.setAttribute("aria-pressed", String(chosen.has(p)));
         update();
       });
-      chips.appendChild(el);
+      list.appendChild(el);
     }
     confirm.addEventListener("click", () => {
       const picked = pick.filter((p) => chosen.has(p));

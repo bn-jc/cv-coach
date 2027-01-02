@@ -410,18 +410,26 @@ comparison uses, and keeps the title and requirements in the state.
 - **Without a CV:** the person ticks what they have, then the interview.
   - **Only what matters most.** The ad reading rates each requirement's
     `importance` (1–5) and puts it in a `group`. The tick list shows the top
-    5 skills (required first on a tie), grouped under Formação, Experiência,
-    Informática, Línguas, Competências or Outros; conditions such as "residir
-    em Maputo" are left out. The message says to tick only what is true.
-    On the website each is a toggle button under its group heading, then
-    *Confirmar*; on WhatsApp, where buttons pick only one, it is a numbered
-    list answered with numbers ("2 4"), plus a *Nenhuma* button.
+    5 skills (required first on a tie), in group order (Formação,
+    Experiência, Informática, Línguas, Competências, Outros), with a heading
+    only for a group of two or more; conditions such as "residir em Maputo"
+    are left out. The message says "Só o que é verdade entra no CV". On the
+    website each is a toggle button in a box that scrolls on its own (at most
+    38% of the screen, so the question stays in view on a small phone), with
+    *Confirmar* always visible below; on WhatsApp, where buttons pick only
+    one, it is a numbered list answered with numbers ("2 4"), plus a
+    *Nenhuma* button.
   - **Choices that fit each requirement.** The same call writes the tap
     options for each one (`options`): levels for a tool (Básico / Intermédio
     / Avançado), levels for a language (up to Nativo), years for experience
     (Menos de 1 ano … Mais de 5 anos), categories for a driving licence,
     Concluída / Em curso for a course. One tap per ticked requirement; typed
     answers work too ("1 a 2", "avancdo", a number). *saltar* leaves it out.
+    The question fits the choices: "Qual é o seu nível de *Excel*?",
+    "*Experiência em vendas*: há quanto tempo?", "*Carta*: que categoria?",
+    "concluída ou em curso?". These quick questions are counted ("Agora 3
+    perguntas rápidas", then 1/3, 2/3, 3/3), and *mudar* (or the "Mudar o que
+    marquei" button) reopens the tick list with the earlier ticks marked.
   - **The rest in their own words.** Then one open question: "Que outras
     competências tem e quer no CV?" (*Saltar* to skip). The answer goes into
     the CV as theirs.

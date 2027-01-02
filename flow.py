@@ -316,8 +316,8 @@ _LEVEL_WORD = re.compile(r"\b(b[áa]sic[oa]|interm[ée]di[oa]|avan[çc]ad[oa]|fl
 
 
 def _forget_job(state):
-    for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "picked", "unpicked", "lvl",
-              "other_skills", "proof_done"):
+    for k in ("for_job", "job_reqs", "job_title", "vq", "vpick", "vitems", "picked", "unpicked", "lvl",
+              "other_skills", "proof_done", "vq_total", "vq_n"):
         state.pop(k, None)
 
 
@@ -379,23 +379,30 @@ def _pick_label(item):
     return item["text"] + tag + (" · vantagem" if item["kind"] == gap.ADVANTAGE else "")
 
 
-def _pick_reply(state, head=""):
+HONEST = "Só o que é verdade entra no CV; as suas outras competências vêm a seguir."
+
+
+def _pick_reply(state, head="", marked=()):
+    """The tick list. A heading only for a group of two or more (Informática:
+    Excel, Primavera), so a small phone isn't filled with one-item groups.
+    `marked`: numbers ticked before, when they come back to change them."""
     items = state["vpick"]
-    grouped = len({r["group"] for r in items}) > 1
+    sizes = {g: sum(r["group"] == g for r in items) for g in {r["group"] for r in items}}
+    headed = lambda r: len(sizes) > 1 and sizes[r["group"]] > 1
     lines, last = [], None
     for i, r in enumerate(items, 1):
-        if grouped and r["group"] != last:
+        if headed(r) and r["group"] != last:
             lines.append(f"*{r['group']}*")
-            last = r["group"]
+        last = r["group"]
         lines.append(f"{i} {_pick_label(r)}")
-    honest = "Marque só o que tem mesmo: o CV só diz o que é verdade."
-    body = (f"{head}O mais importante para esta vaga:\n" + "\n".join(lines) + "\n\nQuais destas tem? Responda com os números "
-            f"(ex.: *1 3*), ou *nenhuma*. {honest} O resto pode juntar a seguir.")
-    web = (f"{head}O mais importante para esta vaga. Toque no que tem e depois em *Confirmar*. "
-           f"{honest} O resto pode juntar a seguir.")
+    before = f" Antes marcou: {' '.join(str(i) for i in marked)}." if marked else ""
+    body = (f"{head}O mais importante para esta vaga:\n" + "\n".join(lines)
+            + f"\n\nResponda com os números do que tem mesmo (ex.: *1 3*), ou *nenhuma*.{before} {HONEST}")
+    web = f"{head}Toque no que tem mesmo e depois em *Confirmar*. {HONEST}"
     return text(body, [btn("Nenhuma", "nenhuma")], web_body=web,
                 pick=[{"label": _pick_label(r), "send": str(i), "shown": r["text"],
-                       **({"group": r["group"]} if grouped else {})}
+                       **({"group": r["group"]} if headed(r) else {}),
+                       **({"on": True} if i in marked else {})}
                       for i, r in enumerate(items, 1)])
 
 
@@ -411,8 +418,52 @@ def _vaga_pick(state, msg):
         return state, [_pick_reply(state)]
     state["picked"] = [dict(items[i], level="") for i in chosen]
     state["unpicked"] = [r["text"] for i, r in enumerate(items) if i not in chosen]
-    state.pop("vpick")
+    state["vitems"] = state.pop("vpick")            # kept, so "mudar" can reopen the list
+    state["vq_total"] = sum(1 for r in state["picked"] if r["options"]) + 1   # + other skills
+    state["vq_n"] = 0
     return _next_level(state)
+
+
+CHANGE = Vocab("mudar", "mudar respostas", "mudar a lista", "corrigir", "enganei me", "enganei-me")
+B_CHANGE = btn("Mudar o que marquei", "mudar", wa="Mudar")
+
+
+def _vaga_change(state):
+    """Back to the tick list, with what they ticked before still marked."""
+    items = state.pop("vitems")
+    picked = {r["text"] for r in state.get("picked") or []}
+    marked = [i for i, r in enumerate(items, 1) if r["text"] in picked]
+    for k in ("picked", "unpicked", "lvl", "vq_total", "vq_n", "other_skills"):
+        state.pop(k, None)
+    state.update(step="vaga_pick", vpick=items)
+    return state, [_pick_reply(state, marked=marked)]
+
+
+def _quick(state, body):
+    """'2/3 …' on the quick questions after the ticks; the first says how many."""
+    state["vq_n"] = state.get("vq_n", 0) + 1
+    n, total = state["vq_n"], state.get("vq_total", 1)
+    if total <= 1:
+        return body
+    intro = f"Agora {total} perguntas rápidas (enganou-se? escreva *mudar*).\n" if n == 1 else ""
+    return f"{intro}{n}/{total} {body}"
+
+
+def _choice_question(item):
+    """The question that fits the choices: a level, how long, which category,
+    or 'concluída ou em curso?'."""
+    opts, name = item["options"], item["text"]
+    if _is_level_scale(opts):
+        ask = f"Qual é o seu nível de *{name}*?"
+    elif any(" ano" in f" {norm(o)}" for o in opts):
+        ask = f"*{name}*: há quanto tempo?"
+    elif any(norm(o).startswith("categoria") for o in opts):
+        ask = f"*{name}*: que categoria?"
+    elif len(opts) == 2:
+        ask = f"*{name}*: {opts[0].lower()} ou {opts[1].lower()}?"
+    else:
+        ask = f"*{name}*: qual destas?"
+    return ask + (f" A vaga pede: {item['ad_level']}." if item["ad_level"] else "")
 
 
 def _is_level_scale(options):
@@ -428,14 +479,10 @@ def _next_level(state):
     for i, item in enumerate(state["picked"]):
         if item["options"] and not item.get("level_asked"):
             state.update(step="vaga_level", lvl=i)
-            asks = (f"Qual é o seu nível de *{item['text']}*?" if _is_level_scale(item["options"])
-                    else f"*{item['text']}*: qual é o seu caso?")
-            if item["ad_level"]:
-                asks += f" A vaga pede: {item['ad_level']}."
-            return state, [text(asks, _choice_buttons(item))]
+            return state, [text(_quick(state, _choice_question(item)), _choice_buttons(item))]
     state.pop("lvl", None)
     state["step"] = "vaga_other"
-    return state, [text(OTHER_SKILLS, [B_SKIP]), event("vaga_picked")]
+    return state, [text(_quick(state, OTHER_SKILLS), [B_SKIP, B_CHANGE]), event("vaga_picked")]
 
 
 def _match_option(msg, options):
@@ -455,20 +502,24 @@ def _match_option(msg, options):
 
 
 def _vaga_level(state, msg):
+    if msg in CHANGE and state.get("vitems"):
+        return _vaga_change(state)
     item = state["picked"][state["lvl"]]
     choice = _match_option(msg, item["options"])
     if choice is None and msg not in SKIP:
-        return state, [text("Toque numa opção. Se preferir não dizer, escreva *saltar*.",
-                            _choice_buttons(item))]
+        return state, [text("Toque numa opção. Se preferir não dizer, escreva *saltar*; "
+                            "para mudar o que marcou, *mudar*.", _choice_buttons(item))]
     item["level"] = choice or ""
     item["level_asked"] = True
     return _next_level(state)
 
 
 def _vaga_other(state, msg):
+    if msg in CHANGE and state.get("vitems"):
+        return _vaga_change(state)
     if msg not in SKIP and not answers.says_nothing(msg):
         if len(norm(msg)) < 2 or answers.gibberish(msg):
-            return state, [text("Não percebi. " + OTHER_SKILLS, [B_SKIP])]
+            return state, [text("Não percebi. " + OTHER_SKILLS, [B_SKIP, B_CHANGE])]
         state["other_skills"] = msg[:MAX_EDIT_CHARS]
     state["step"] = "cv_profile"
     return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]

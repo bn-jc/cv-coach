@@ -103,14 +103,18 @@ def test_the_tick_list_has_only_the_most_important_requirements_grouped(fake_llm
     assert state["step"] == "vaga_pick"
     msg = replies[0]
     assert msg["body"].startswith("Vaga: *Contabilista Júnior*.\nO mais importante para esta vaga:\n")
-    assert ("*Formação*\n1 Licenciatura em Contabilidade\n*Experiência*\n2 Experiência em contabilidade (2 anos)\n"
-            "*Informática*\n3 Excel (avançado)\n4 Primavera\n*Línguas*\n5 Inglês (fluente) · vantagem") in msg["body"]
+    # a heading only where a group has two or more: a small phone isn't filled with headings
+    assert ("1 Licenciatura em Contabilidade\n2 Experiência em contabilidade (2 anos)\n"
+            "*Informática*\n3 Excel (avançado)\n4 Primavera\n5 Inglês (fluente) · vantagem") in msg["body"]
     for minor in ("Carta de condução", "Pontualidade", "Residir"):     # low importance, or a condition
         assert minor not in msg["body"]
-    assert "só o que tem mesmo" in msg["body"] and "O resto pode juntar a seguir" in msg["body"]
-    # website: toggles with their group, then Confirmar
-    assert [(p["send"], p["group"]) for p in msg["pick"]] == [
-        ("1", "Formação"), ("2", "Experiência"), ("3", "Informática"), ("4", "Informática"), ("5", "Línguas")]
+    assert msg["body"].endswith("Responda com os números do que tem mesmo (ex.: *1 3*), ou *nenhuma*. "
+                                "Só o que é verdade entra no CV; as suas outras competências vêm a seguir.")
+    assert msg["web_body"] == ("Vaga: *Contabilista Júnior*.\nToque no que tem mesmo e depois em *Confirmar*. "
+                               "Só o que é verdade entra no CV; as suas outras competências vêm a seguir.")
+    # website: toggles, the two Informática ones under their heading, then Confirmar
+    assert [(p["send"], p.get("group")) for p in msg["pick"]] == [
+        ("1", None), ("2", None), ("3", "Informática"), ("4", "Informática"), ("5", None)]
     assert buttons(msg) == ["Nenhuma"]
 
 
@@ -141,18 +145,20 @@ def test_an_unclear_pick_asks_again(fake_llm, ad_read):
 
 def test_each_requirement_gets_its_own_choices(fake_llm, ad_read):
     state, replies = run(["oi", "1", AD, "1 2 3 5"])
-    assert bodies(replies)[0] == "*Licenciatura em Contabilidade*: qual é o seu caso?"
+    assert bodies(replies)[0] == ("Agora 5 perguntas rápidas (enganou-se? escreva *mudar*).\n"
+                                  "1/5 *Licenciatura em Contabilidade*: concluída ou em curso?")
     assert buttons(replies[0]) == ["Concluída", "Em curso"]
     state, replies = run(["Concluída"], state)
-    assert bodies(replies)[0] == "*Experiência em contabilidade*: qual é o seu caso? A vaga pede: 2 anos."
+    assert bodies(replies)[0] == "2/5 *Experiência em contabilidade*: há quanto tempo? A vaga pede: 2 anos."
     assert buttons(replies[0]) == YEARS
     state, replies = run(["1 a 2 anos"], state)
-    assert bodies(replies)[0] == "Qual é o seu nível de *Excel*? A vaga pede: avançado."
+    assert bodies(replies)[0] == "3/5 Qual é o seu nível de *Excel*? A vaga pede: avançado."
     assert buttons(replies[0]) == LEVELS
     state, replies = run(["intermédio"], state)
+    assert bodies(replies)[0].startswith("4/5 Qual é o seu nível de *Inglês*?")
     assert buttons(replies[0]) == LANGS
     state, replies = run(["Fluente"], state)
-    assert state["step"] == "vaga_other"
+    assert state["step"] == "vaga_other" and bodies(replies)[0].startswith("5/5 Que outras competências")
     assert [(p["text"], p["level"]) for p in state["picked"]] == [
         ("Licenciatura em Contabilidade", "Concluída"), ("Experiência em contabilidade", "1 a 2 anos"),
         ("Excel", "Intermédio"), ("Inglês", "Fluente")]
@@ -178,7 +184,7 @@ def test_a_level_understands_typos_and_can_be_skipped(fake_llm, ad_read):
 
 def test_their_other_skills_come_in_their_own_words(fake_llm, ad_read):
     state, replies = run(["oi", "1", AD, "3", "Avançado"])
-    assert state["step"] == "vaga_other" and buttons(replies[0]) == ["Saltar"]
+    assert state["step"] == "vaga_other" and buttons(replies[0]) == ["Saltar", "Mudar o que marquei"]
     state, replies = run(["Word, atendimento ao cliente", "estudante"], state)
     assert state["answers"]["competencias"] == (
         "Excel (Avançado) (confirmadas pela pessoa). Outras: Word, atendimento ao cliente")
@@ -360,3 +366,31 @@ def test_a_choice_already_in_the_requirement_is_not_repeated(fake_llm, monkeypat
             req("12ª classe concluída", 5, "Formação", ["Concluída", "Em curso"])]})
     state, _ = run(["oi", "1", AD, "1", "Concluída", "saltar", "estudante"])
     assert state["answers"]["competencias"].startswith("12ª classe concluída (confirmadas")
+
+
+def test_a_category_question_and_no_count_for_a_single_question(fake_llm, monkeypatch):
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: {
+        "is_job_ad": True, "job_title": "Motorista", "requirements": [
+            req("Carta de condução", 5, "Outros", ["Categoria A", "Categoria B", "Categoria C"])]})
+    state, replies = run(["oi", "1", AD, "1"])
+    assert bodies(replies)[0].endswith("1/2 *Carta de condução*: que categoria?")
+    state, replies = run(["oi", "1", AD, "nenhuma"])
+    assert bodies(replies)[0].startswith("Que outras competências")      # one question: no "1/1"
+
+
+@pytest.mark.parametrize("step_msgs", [["3 5"], ["3 5", "avançado", "fluente"]])
+def test_mudar_reopens_the_list_with_the_earlier_ticks(fake_llm, ad_read, step_msgs):
+    state, _ = run(["oi", "1", AD] + step_msgs)
+    assert state["step"] in ("vaga_level", "vaga_other")
+    state, replies = run(["mudar"], state)
+    assert state["step"] == "vaga_pick" and "picked" not in state
+    assert [p["send"] for p in replies[0]["pick"] if p.get("on")] == ["3", "5"]
+    assert "Antes marcou: 3 5." in replies[0]["body"]
+    state, replies = run(["3"], state)                                   # now only Excel
+    assert [p["text"] for p in state["picked"]] == ["Excel"]
+    assert bodies(replies)[0].startswith("Agora 2 perguntas rápidas")
+
+
+def test_a_wrong_choice_mentions_how_to_change(fake_llm, ad_read):
+    state, replies = run(["oi", "1", AD, "3", "muito"])
+    assert "*mudar*" in bodies(replies)[0] and state["step"] == "vaga_level"
