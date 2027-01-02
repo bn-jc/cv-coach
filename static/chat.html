@@ -35,7 +35,25 @@
         <p>__SUBTITLE__</p>
       </div>
     </div>
-    <button type="button" class="ghost" id="menu-btn">Menu</button>
+    <button type="button" class="ghost" id="opts-btn" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="opts">Menu</button>
+    <div id="opts" class="opts" role="menu" aria-label="Menu" hidden>
+      <button type="button" role="menuitem" data-act="menu">
+        Menu principal<small>Vaga, CV, carta, entrevista</small></button>
+      <button type="button" role="menuitem" data-act="download" hidden>
+        Descarregar o meu CV<small>Em Word; o PDF a seguir</small></button>
+      <button type="button" role="menuitem" data-act="clear">
+        Limpar conversa<small>Só o ecrã: nada se apaga</small></button>
+      <button type="button" role="menuitem" data-act="restart">
+        Recomeçar<small>Pára o que está a meio e volta ao menu</small></button>
+      <button type="button" role="menuitem" data-act="delete" class="danger">
+        Apagar os meus dados<small>O CV e as respostas. Pede confirmação</small></button>
+      <div class="opts-confirm" id="opts-confirm" hidden>
+        <p id="opts-confirm-text"></p>
+        <div><button type="button" class="chip" id="opts-yes"></button>
+             <button type="button" class="chip" id="opts-no">Cancelar</button></div>
+      </div>
+    </div>
   </header>
   <details id="preview" class="preview" hidden>
     <summary id="preview-title">O seu CV até agora</summary>

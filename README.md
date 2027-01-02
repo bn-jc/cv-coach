@@ -276,6 +276,23 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Menu panel** (the *Menu* button in the header; keyboard: arrows,
+  Home/End, Escape; Tab out closes it):
+  - *Menu principal*: the main menu, as before.
+  - *Descarregar o meu CV*, shown only when there is one: Word (or PDF if
+    that was the last format), the other offered after; asks for a layout
+    the first time. On a return visit the welcome also gets this button.
+  - *Limpar conversa*: clears the screen and the browser's copy of the chat
+    only; the last question and its buttons stay so they can carry on.
+  - *Recomeçar*: stops what was half done and goes back to the menu with a
+    clean screen; asks first only when something is half done. The finished
+    CV, layout and payments stay.
+  - *Apagar os meus dados*: the delete command, still with *Sim, apagar*.
+  The page learns `has_cv` and `busy` (`flow.status`) from `GET /api/status`
+  on load and from a `status` item in each web reply. The panel sends
+  "descarregar o meu cv" and "recomeçar", which work from any step (like the
+  delete command), typed too and on WhatsApp, whose menu now mentions
+  *recomeçar* and *pdf*.
 - **Security:** strict CSP (no inline scripts, no framing), same-origin check
   on POSTs, messages up to 6000 characters, all bot text HTML-escaped.
 - `/stats` has a `by_channel` section (`web`, `whatsapp`, `test`).

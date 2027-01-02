@@ -258,7 +258,9 @@
     const deleted = replies.some((r) => r.type === "text" && /dados foram apagados/.test(r.body));
     if (deleted) { clearHistory(); history = []; log.innerHTML = ""; showPreview(null); }
     showPreview(replies.find((r) => r.type === "preview") || null);
-    replies = replies.filter((r) => r.type !== "preview");
+    const status = replies.find((r) => r.type === "status");
+    if (status) setStatus(status);
+    replies = replies.filter((r) => r.type !== "preview" && r.type !== "status");
     for (const r of replies) {
       const div = render(r);
       if (r.retry) div.classList.add("failed");
@@ -292,7 +294,106 @@
     input.style.height = Math.min(input.scrollHeight, 160) + "px";
   }
   input.addEventListener("input", autosize);
-  document.getElementById("menu-btn").addEventListener("click", () => sendText("menu"));
+
+  // ---- Opções: clean the chat, start again, get the CV files, delete ----
+  const optsBtn = document.getElementById("opts-btn");
+  const opts = document.getElementById("opts");
+  const confirmBox = document.getElementById("opts-confirm");
+  const confirmText = document.getElementById("opts-confirm-text");
+  const confirmYes = document.getElementById("opts-yes");
+  const HAS_CV_KEY = "cvc_has_cv";
+  let inProgress = true;              // until the server says: warn before Recomeçar
+  const DOWNLOAD = { label: "Descarregar o meu CV", send: "descarregar o meu cv" };
+  const items = () => [...opts.querySelectorAll('[role="menuitem"]:not([hidden])')];
+  let onConfirm = null;
+  const hasCv = () => !opts.querySelector('[data-act="download"]').hidden;
+
+  function setStatus(s) {
+    try { sessionStorage.setItem(HAS_CV_KEY, s.has_cv ? "1" : ""); } catch { /* ignore */ }
+    opts.querySelector('[data-act="download"]').hidden = !s.has_cv;
+    if ("busy" in s) inProgress = !!s.busy;
+  }
+  function openOpts() {
+    confirmBox.hidden = true;
+    opts.hidden = false;
+    optsBtn.setAttribute("aria-expanded", "true");
+    items()[0].focus();
+  }
+  function closeOpts(back = true) {
+    opts.hidden = true;
+    optsBtn.setAttribute("aria-expanded", "false");
+    if (back) optsBtn.focus();
+  }
+  function ask(question, yes, then) {          // a second tap before anything is lost
+    confirmText.textContent = question;
+    confirmYes.textContent = yes;
+    onConfirm = then;
+    confirmBox.hidden = false;
+    confirmYes.focus();
+  }
+  function clearScreen() {
+    log.innerHTML = "";
+    history = [];
+    clearHistory();
+    showPreview(null);
+    chips.innerHTML = "";
+  }
+  function note(text) {                         // a quiet line, not kept in the history
+    const div = document.createElement("div");
+    div.className = "msg note";
+    div.textContent = text;
+    log.appendChild(div);
+  }
+  const actions = {
+    menu: () => sendText("menu", { shown: "Menu" }),
+    download: () => sendText("descarregar o meu cv", { shown: "Descarregar o meu CV" }),
+    delete: () => sendText("apagar os meus dados", { shown: "Apagar os meus dados" }),
+    clear: () => {
+      // Keep the last question and its buttons, so they can carry on.
+      const last = [...history].reverse().find((h) => h.who !== "me");
+      clearScreen();
+      note(hasCv() ? "Conversa limpa. O seu CV continua guardado." : "Conversa limpa. As suas respostas continuam guardadas.");
+      if (last) { render(last); remember(last); }
+      showButtons(last ? last.buttons : START, null, last && last.pick, last && last.pick_extra);
+    },
+    restart: () => {
+      const go = () => { clearScreen(); sendText("recomeçar", { shown: "Recomeçar" }); };
+      if (!inProgress) { closeOpts(false); go(); return; }   // nothing would be lost
+      ask(hasCv() ? "O que está a meio perde-se. O CV pronto fica." : "O que está a meio perde-se.", "Recomeçar", go);
+    },
+  };
+  optsBtn.addEventListener("click", () => (opts.hidden ? openOpts() : closeOpts()));
+  opts.addEventListener("click", (e) => {
+    const item = e.target.closest('[role="menuitem"]');
+    if (!item || busy) return;
+    const act = item.dataset.act;
+    if (act === "restart") { actions.restart(); return; }
+    closeOpts(false);
+    actions[act]();
+  });
+  confirmYes.addEventListener("click", () => { closeOpts(false); if (onConfirm) onConfirm(); });
+  document.getElementById("opts-no").addEventListener("click", () => closeOpts());
+  opts.addEventListener("keydown", (e) => {
+    const list = items();
+    const i = list.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); closeOpts(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); list[(i + 1) % list.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
+    else if (e.key === "Home") { e.preventDefault(); list[0].focus(); }
+    else if (e.key === "End") { e.preventDefault(); list[list.length - 1].focus(); }
+  });
+  document.addEventListener("click", (e) => {
+    if (!opts.hidden && !opts.contains(e.target) && !optsBtn.contains(e.target)) closeOpts(false);
+  });
+  opts.addEventListener("focusout", (e) => {         // Tab out of the panel closes it
+    if (e.relatedTarget && !opts.contains(e.relatedTarget) && e.relatedTarget !== optsBtn) closeOpts(false);
+  });
+  try { setStatus({ has_cv: sessionStorage.getItem(HAS_CV_KEY) === "1" }); } catch { /* ignore */ }
+  // Ask on load too: a return visit in a new tab knows nothing yet.
+  fetch("/api/status", { credentials: "same-origin" }).then((r) => r.json()).then((s) => {
+    setStatus(s);
+    if (s.has_cv && !history.length && !busy) showButtons([...START, DOWNLOAD]);   // welcome screen
+  }).catch(() => { /* the panel still works from the stored copy */ });
 
   // ---- start ----
   if (history.length) {
