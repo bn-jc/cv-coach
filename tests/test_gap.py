@@ -209,3 +209,70 @@ def test_real_catalogue_is_valid():
         if not c["verified"]:
             assert c.get("note"), f"{c['id']}: unchecked links need a note saying what to confirm"
     json.dumps(courses)
+
+
+# ---------- Requirement kinds (required / advantage, skill / condition) ----------
+
+SALES_REQS = [
+    {"text": "12ª classe concluída", "kind": "required", "type": "skill"},
+    {"text": "Informática (Office e Internet)", "kind": "required", "type": "skill"},
+    {"text": "Comunicação e influência", "kind": "required", "type": "skill"},
+    {"text": "Possuir computador e smartphone", "kind": "required", "type": "condition"},
+    {"text": "Contrato a prazo incerto", "kind": "required", "type": "condition"},
+    {"text": "Inglês", "kind": "advantage", "type": "skill"},
+    {"text": "Residência em Maputo", "kind": "advantage", "type": "condition"},
+]
+
+
+def _sales_judge(seen):
+    def judge(reqs, cv, cat):
+        seen.append(list(reqs))
+        table = {
+            "12ª classe concluída": ("matched", "", ""),
+            "Informática (Office e Internet)": ("partial", "Office não aparece", "Se usa Word, acrescente-o."),
+            "Comunicação e influência": ("missing", "", "Se fez apresentações, mencione-as."),
+            "Inglês": ("missing", "", "Se fala inglês, indique o nível."),
+        }
+        return [{"requirement": r, "status": table[r][0], "reason": table[r][1],
+                 "tip": table[r][2], "course_ids": []} for r in reqs]
+    return judge
+
+
+def test_conditions_are_not_judged_and_advantages_not_counted():
+    seen = []
+    report = gap.analyse(SALES_REQS, CV, CATALOGUE, judge=_sales_judge(seen))
+    assert seen == [["12ª classe concluída", "Informática (Office e Internet)",
+                     "Comunicação e influência", "Inglês"]]
+    out = gap.format_report(report, CATALOGUE, "Representante de Vendas")
+    assert "Cumpre 1 de 3 requisitos obrigatórios (1 em parte)." in out
+    assert "🟡 Informática (Office e Internet): Office não aparece\n   → Se usa Word, acrescente-o." in out
+    assert "*Vantagens (não obrigatórias)*\n❌ Inglês\n   → Se fala inglês" in out
+    assert "• Possuir computador e smartphone" in out and "• Residência em Maputo" in out
+    assert "❌ Possuir" not in out and "❌ Residência" not in out
+    assert "Sem curso no nosso catálogo" not in out      # every gap has a tip instead
+    assert "acrescente-o ao CV antes de se candidatar" in out
+
+
+def test_keyword_fallback_also_skips_conditions():
+    report = gap.analyse(SALES_REQS, CV, CATALOGUE)
+    assert [r["status"] for r in report if r["type"] == "condition"] == ["condition"] * 3
+
+
+def test_each_gap_gets_a_course_before_second_choices():
+    cat = [_course("xl1", ["excel"]), _course("xl2", ["excel"]),
+           _course("py1", ["python"]), _course("sq1", ["sql"])]
+    assert _suggested(["Excel avançado", "Python", "SQL"], cat) == ["xl1", "py1", "sq1"]
+
+
+def test_all_required_met_even_with_missing_advantages():
+    reqs = [{"text": "Excel", "kind": "required", "type": "skill"},
+            {"text": "Python", "kind": "advantage", "type": "skill"}]
+    out = gap.format_report(gap.analyse(reqs, CV, CATALOGUE), CATALOGUE)
+    assert "Cumpre 1 de 1 requisitos obrigatórios." in out
+    assert "cobre todos os requisitos obrigatórios" in out
+    assert "https://x/py" in out                           # a course for the advantage
+
+
+def test_bad_kind_or_type_from_the_model_means_required_skill():
+    item = gap._as_item({"text": "SQL", "kind": "must", "type": "?"})
+    assert item == {"requirement": "SQL", "kind": "required", "type": "skill"}

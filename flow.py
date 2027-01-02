@@ -133,7 +133,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"cv_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -143,6 +143,21 @@ LAYOUT_NAMES = {k: Vocab(k, v["name"]) for k, v in pdf.LAYOUTS.items()}
 
 REVIEW_PROMPT = ("Responda *está bom* para receber o CV em Word (editável), ou peça uma mudança "
                  "(ex.: *mais curto*, *mais formal*, *destacar Excel*).")
+EDIT_CMDS = Vocab("editar", "editar cv", "editar o cv", "editar este cv", "melhorar o cv", "melhorar cv",
+                  "mudar o cv", "alterar o cv", "alterar cv", "corrigir o cv")
+NEW_CV_CMDS = Vocab("criar novo", "criar um novo", "novo cv", "cv novo", "comecar de novo")
+EDIT_PROMPT = ("O que quer mudar ou acrescentar? Ex.: *acrescenta: fiz apresentações na faculdade*, "
+               "*mais curto*. Quando estiver bom, responda *está bom*.")
+DETAILS_TIP = ("Dica: o CV fica mais forte com o que fez como {title}: tarefas, projectos, "
+               "resultados. Escreva, por exemplo: *acrescenta: criei relatórios semanais em Excel*.")
+
+
+def _review_prompt(cv):
+    """The review question, with a tip when a job has no tasks yet."""
+    bare = next((e for e in cv.get("experience", []) if e.get("title") and not e.get("details")), None)
+    if bare is None:
+        return REVIEW_PROMPT
+    return DETAILS_TIP.format(title=bare["title"]) + "\n\n" + REVIEW_PROMPT
 
 
 # ---------- reply helpers ----------
@@ -284,6 +299,8 @@ def _handle(state, message):
                                        "De nada! Boa sorte. Precisa de mais alguma coisa?")]
         if msg in LAYOUT_CMDS and state.get("cv"):
             return _ask_layout(state)
+        if msg in EDIT_CMDS:
+            return _edit_cv(state)
         if msg in WORD_CMDS:
             return _request_cv(state, "docx")
         if msg in PDF_CMDS:
@@ -300,6 +317,8 @@ def _handle(state, message):
             return _pay_code(state, msg)
         if step == "cv_q":
             return _cv_answer(state, msg)
+        if step == "cv_tasks":
+            return _cv_tasks(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg)
         if step == "cv_layout":
@@ -319,7 +338,12 @@ def _handle(state, message):
 
 def _menu_choice(state, msg):
     choice = _menu_option(msg)
-    if choice == "1":
+    if msg in NEW_CV_CMDS:
+        choice = "new"
+    if choice == "1" and state.get("cv"):
+        return state, [text("Já tem um CV. Quer editar este ou criar um novo?",
+                            [btn("Editar este CV", "editar"), btn("Criar um novo", "criar novo")])]
+    if choice in ("1", "new"):
         state.update(step="cv_profile", answers={})
         return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
     if choice == "2":
@@ -364,11 +388,67 @@ def _cv_profile(state, msg):
     return state, [_question(state, 0), event(f"profile_{profile}")]
 
 
+NO_TASKS = Vocab("nenhuma", "nenhum", "nada", "nenhuma destas", "nao", "nao fiz")
+ALL_TASKS = Vocab("todas", "todas elas", "fiz todas")
+TASKS_PROMPT = ("Como {role}, fez alguma destas?\n{options}\n\n"
+                "Responda com os números (ex.: *1 3*) e acrescente o que mais fez. "
+                "Se nenhuma, escreva *nenhuma*.")
+_TASK_NUMBERS = re.compile(r"^\s*((?:[1-9]\s*(?:,|;|e\b|\s)\s*)*[1-9])(?!\d)[\s,;.:-]*(.*)$", re.S)
+
+
 def _cv_answer(state, msg):
     q = state["q"]
-    questions = _questions(state)
-    state["answers"][questions[q][0]] = msg[:1500]
-    if q + 1 < len(questions):
+    key = _questions(state)[q][0]
+    state["answers"][key] = msg[:1500]
+    if key == "experiencia" and msg not in NO_TASKS:
+        offer = _task_offer(msg, state)
+        if offer:
+            state["task_offer"] = offer
+            state["step"] = "cv_tasks"
+            options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
+            return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
+                                [btn("Nenhuma", "nenhuma")])]
+    return _next_question(state)
+
+
+def _task_offer(experience, state):
+    """Suggested tasks for the latest role; None if there are none or the AI
+    fails (the CV questions go on either way)."""
+    try:
+        offer = llm.suggest_tasks(experience, profile=_profile(state))
+    except llm.LLMError:
+        return None
+    return offer if offer["role"] and offer["tasks"] else None
+
+
+def _picked_tasks(msg, tasks):
+    """(tasks the person picked, what they wrote themselves) from '1 3, criei X'."""
+    if msg in NO_TASKS:
+        return [], ""
+    if msg in ALL_TASKS:
+        return list(tasks), ""
+    if re.fullmatch(r"[\d\s,;.]+", msg):          # "13" or "1,3": each digit is a pick
+        msg = " ".join(re.findall(r"\d", msg))
+    m = _TASK_NUMBERS.match(msg)
+    if not m:
+        return [], msg.strip()
+    picked = [tasks[int(d) - 1] for d in dict.fromkeys(re.findall(r"[1-9]", m[1])) if int(d) <= len(tasks)]
+    return picked, m[2].strip()
+
+
+def _cv_tasks(state, msg):
+    offer = state.pop("task_offer", None) or {"role": "", "tasks": []}
+    picked, own = _picked_tasks(msg, offer["tasks"])
+    done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
+    if done:
+        state["answers"]["tarefas"] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
+    return _next_question(state)
+
+
+def _next_question(state):
+    q = state["q"]
+    state["step"] = "cv_q"
+    if q + 1 < len(_questions(state)):
         state["q"] = q + 1
         return state, [_question(state, q + 1)]
     # Last answer: q stays put until the draft succeeds, so a retry works.
@@ -376,8 +456,19 @@ def _cv_answer(state, msg):
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(cv), fold=True), text(REVIEW_PROMPT, REVIEW_BUTTONS),
+    return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv), REVIEW_BUTTONS),
                    event("cv_completed")]
+
+
+def _edit_cv(state):
+    """Reopen the finished CV for changes (after the gap report, or from the menu)."""
+    if not state.get("cv"):
+        state["step"] = "menu"
+        return state, [text("Ainda não tem um CV criado aqui. Escreva *1* para o criar.",
+                            [btn("Criar CV", "1"), B_MENU])]
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(state["cv"]), fold=True), text(EDIT_PROMPT, REVIEW_BUTTONS),
+                   event("cv_reopened")]
 
 
 def _cv_review(state, msg):
@@ -394,8 +485,8 @@ def _cv_review(state, msg):
                                             earlier_edits=edits, profile=_profile(state)), state)
     state["edits"] = edits + [instruction]
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(state["cv"]), fold=True), text(REVIEW_PROMPT, REVIEW_BUTTONS),
-                   event("cv_edited")]
+    return state, [text(cv_to_text(state["cv"]), fold=True),
+                   text(_review_prompt(state["cv"]), REVIEW_BUTTONS), event("cv_edited")]
 
 
 def _ask_layout(state):
@@ -562,10 +653,15 @@ def _gap_ad(state, msg):
                          judge=llm.judge_requirements)
     state["step"] = "menu"
     body = gap.format_report(report, catalogue, reqs.get("job_title", ""))
-    return state, [text(body),
-                   text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*.",
-                        [btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), B_MENU]),
-                   event("gap_report")]
+    if state.get("cv"):
+        after = text("Escreva *editar* para melhorar o CV, *3* para uma carta para esta vaga, "
+                     "*4* para treinar a entrevista, ou *menu*.",
+                     [btn("Melhorar o CV", "editar"), btn("Escrever carta", "3"),
+                      btn("Treinar entrevista", "4"), B_MENU])
+    else:   # a pasted CV: nothing to edit here
+        after = text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*.",
+                     [btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), B_MENU])
+    return state, [text(body), after, event("gap_report")]
 
 
 # ---------- 3. Cover letter ----------

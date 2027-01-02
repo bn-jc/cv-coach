@@ -483,3 +483,143 @@ def test_education_comes_before_experience():
     assert text.index("*Formação*") < text.index("*Experiência*")
     html = pdf.render_html(FAKE_CV)
     assert html.index(">Formação<") < html.index(">Experiência<")
+
+
+# ---------- CV clean-up found in a live test (Data Engineer, Vodacom) ----------
+
+def test_filler_bullets_that_repeat_the_job_are_dropped():
+    cv = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "dates": "2019 - 2026",
+                          "details": ["Desempenho da função de Data Engineer na Vodacom.",
+                                      "Exercício das funções de Data Engineer na Vodacom.",
+                                      "Criação de pipelines de dados em AWS Glue."]}]}
+    assert llm.drop_filler(cv)["experience"][0]["details"] == ["Criação de pipelines de dados em AWS Glue."]
+
+
+def test_course_ending_this_year_or_later_is_marked_expected():
+    cv = {"education": [{"dates": "2027"}, {"dates": "2026"}, {"dates": "2015 - 2019"}]}
+    dates = [e["dates"] for e in llm.mark_expected(cv, this_year=2027)["education"]]
+    assert dates == ["Conclusão prevista: 2027", "2026", "2015 - 2019"]
+
+
+@pytest.mark.parametrize("contact,expected", [
+    ("849902174, a@b.mz, Maputo", "84 990 2174, a@b.mz, Maputo"),
+    ("Tel: +258849902174", "Tel: +258 84 990 2174"),
+    ("84 123 4567 | Beira", "84 123 4567 | Beira"),
+    ("NUIT 123849902174", "NUIT 123849902174"),
+])
+def test_mozambican_mobiles_are_grouped(contact, expected):
+    assert llm.format_phones({"contact": contact})["contact"] == expected
+
+
+def test_review_tip_when_a_job_has_no_tasks():
+    bare = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "details": []}]}
+    assert flow._review_prompt(bare).startswith("Dica: o CV fica mais forte com o que fez como Data Engineer")
+    full = {"experience": [{"title": "Data Engineer", "org": "Vodacom", "details": ["Pipelines"]}]}
+    assert flow._review_prompt(full) == flow.REVIEW_PROMPT
+    assert flow._review_prompt({"experience": []}) == flow.REVIEW_PROMPT
+
+
+# ---------- Suggested tasks to confirm ----------
+
+OFFER = {"role": "Data Engineer na Vodacom",
+         "tasks": ["Criei pipelines de dados", "Automatizei relatórios", "Modelei bases de dados",
+                   "Trabalhei com dados na cloud", "Melhorei a qualidade dos dados"]}
+WORKER = ["oi", "1", "trabalho", "Benjamim Chambule", "849902174, Maputo", "Data Engineer, Vodacom, 2019-2026"]
+
+
+def test_tasks_are_offered_after_experience_and_confirmed_ones_reach_the_draft(fake_llm):
+    fake_llm.tasks = OFFER
+    state, replies = run(WORKER)
+    assert state["step"] == "cv_tasks"
+    offer = texts(replies)[0]
+    assert offer.startswith("Como Data Engineer na Vodacom, fez alguma destas?\n1 Criei pipelines de dados")
+    assert "5 Melhorei a qualidade dos dados" in offer
+    state, replies = flow.handle(state, "1 3, e dei formação a colegas")
+    assert state["step"] == "cv_q" and texts(replies)[0].startswith("4/6")
+    assert state["answers"]["tarefas"] == ("Tarefas que fez como Data Engineer na Vodacom: Criei pipelines "
+                                           "de dados; Modelei bases de dados; e dei formação a colegas")
+    state, _ = run(["Licenciatura, UP, 2027", "Python", "nenhum"], state)
+    draft = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]
+    assert "Tarefas que fez como Data Engineer na Vodacom: Criei pipelines" in draft["user"]
+    assert "Automatizei relatórios" not in draft["user"]          # not picked, not in the CV
+
+
+def test_no_tasks_picked_moves_on(fake_llm):
+    fake_llm.tasks = OFFER
+    state, _ = run(WORKER)
+    state, replies = flow.handle(state, "nenhuma")
+    assert "tarefas" not in state["answers"] and texts(replies)[0].startswith("4/6")
+
+
+def test_no_offer_without_experience_or_when_the_ai_fails(fake_llm, monkeypatch):
+    fake_llm.tasks = OFFER
+    state, _ = run(["oi", "1", "estudante", "Ana", "84 123 4567", "Contabilidade, UEM, 3º ano", "nenhuma"])
+    assert state["step"] == "cv_q" and not any(c["kind"] == "suggest_tasks" for c in fake_llm.calls)
+
+    def down(*a, **k):
+        raise llm.LLMError("down")
+    monkeypatch.setattr(llm, "suggest_tasks", down)
+    state, replies = run(WORKER)
+    assert state["step"] == "cv_q" and texts(replies)[0].startswith("4/6")
+
+
+@pytest.mark.parametrize("msg,picked,own", [
+    ("1 3", [0, 2], ""), ("1,3", [0, 2], ""), ("13", [0, 2], ""), ("1 e 3", [0, 2], ""),
+    ("2. criei dashboards", [1], "criei dashboards"), ("9", [], ""), ("todas", [0, 1, 2, 3, 4], ""),
+    ("Nenhuma", [], ""), ("Formei estagiários", [], "Formei estagiários"),
+])
+def test_task_answers_are_read(msg, picked, own):
+    got, text_ = flow._picked_tasks(msg, OFFER["tasks"])
+    assert got == [OFFER["tasks"][i] for i in picked] and text_ == own
+
+
+# ---------- Editing the CV after accepting it (critique: the report's advice led nowhere) ----------
+
+def _buttons(reply):
+    return [b["label"] for b in reply.get("buttons") or []]
+
+
+def test_gap_report_offers_to_improve_the_cv_and_reopens_it(fake_llm):
+    fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "tip": "", "course_ids": []}
+                                   for r in REQS]
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["ok", "1", "menu", "2", AD], state)
+    assert _buttons(replies[1])[0] == "Melhorar o CV"
+    state, replies = flow.handle(state, "editar")
+    assert state["step"] == "cv_review" and events(replies) == ["cv_reopened"]
+    assert "Ana Machava" in texts(replies)[0] and texts(replies)[1] == flow.EDIT_PROMPT
+    state, replies = flow.handle(state, "acrescenta: fiz apresentações na faculdade")
+    assert state["cv"]["summary"].startswith("Revisto: acrescenta: fiz apresentações")
+    assert state["edits"][-1] == "acrescenta: fiz apresentações na faculdade"
+
+
+def test_menu_create_asks_before_replacing_an_existing_cv(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["menu", "1"], state)
+    assert state["step"] == "menu" and _buttons(replies[0]) == ["Editar este CV", "Criar um novo"]
+    state, replies = flow.handle(state, "criar novo")
+    assert state["step"] == "cv_profile"
+
+
+def test_edit_without_a_cv_offers_to_create_one(fake_llm):
+    state, replies = run(["oi", "editar"])
+    assert state["step"] == "menu" and "Ainda não tem um CV" in texts(replies)[0]
+
+
+def test_pasted_cv_report_has_no_edit_button(fake_llm):
+    state, replies = run(["oi", "2", "João Cossa. Técnico de vendas na Vodacom 2021-2023. Excel, atendimento.", AD])
+    assert "Melhorar o CV" not in _buttons(replies[1])
+
+
+# ---------- Year counts worked out from the user's own dates ----------
+
+def test_durations_come_from_the_users_date_ranges():
+    text_ = "Vodacom, 2019-2026; BCI, 2016 a 2019; Estágio 2022 – presente; 1990 2000"
+    assert llm._durations(text_, this_year=2027) == {"7", "3", "5"}
+
+
+def test_summary_keeps_years_of_experience_but_not_invented_numbers():
+    cv = {"summary": "Data Engineer com 7 anos na Vodacom. Liderou 12 projectos.", "experience": [],
+          "education": [], "skills": [], "languages": [], "extras": []}
+    assert llm.ground_cv(cv, "experiencia: Data Engineer, Vodacom, 2019-2026")["summary"] == \
+        "Data Engineer com 7 anos na Vodacom."

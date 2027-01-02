@@ -170,12 +170,29 @@ def _numbers(text):
     return set(re.findall(r"\d+", text))
 
 
+_ONGOING = r"(?:presente|actual|atual|hoje|agora|now|present)"
+
+
+def _durations(text, this_year=None):
+    """Year counts the user's own dates give: '2019-2026' allows 7, and
+    '2019 - presente' allows the years up to now. Lets the CV say '7 anos
+    de experiência' without that counting as an invented number."""
+    this_year = this_year or time.localtime().tm_year
+    found = set()
+    for a, b in re.findall(rf"((?:19|20)\d\d)\s*(?:-|–|—|a|até|ate|to)\s*((?:19|20)\d\d|{_ONGOING})",
+                           text.lower()):
+        end = int(b) if b.isdigit() else this_year
+        if end > int(a):
+            found.add(str(end - int(a)))
+    return found
+
+
 def ground_cv(cv, source):
     """Remove what the model may have invented: employers or schools the user
     never mentioned, and dates or numbers that are not in the user's text."""
     src_norm = normalize(source)
     src_words = set(norm(source).split())  # doubled letters collapsed: "bcii" -> "bci"
-    src_nums = _numbers(source)
+    src_nums = _numbers(source) | _durations(source)
 
     def seen(word):
         # Exact, or a close spelling the model corrected ("vodacon" -> "vodacom").
@@ -210,6 +227,49 @@ def ground_cv(cv, source):
     return cv
 
 
+# Words that say nothing about what the person did ("Desempenho da função de
+# Data Engineer na Vodacom" only repeats the job title and employer).
+_FILLER = set("""
+a o as os um uma de do da dos das em no na nos nas e com para por como ao
+desempenho desempenhar desempenhei exercicio exercer exerci exercendo funcao funcoes
+cargo responsavel responsabilidades trabalho trabalhei trabalhar atuacao actuacao atuar
+actuar empresa posicao papel servico servicos actividades atividades
+""".split())
+
+
+def drop_filler(cv):
+    """Remove experience bullets that only restate the job title or employer."""
+    for e in cv.get("experience", []):
+        own = set(normalize(f"{e.get('title', '')} {e.get('org', '')}").split())
+        e["details"] = [d for d in e.get("details", [])
+                        if set(normalize(d).split()) - _FILLER - own]
+    return cv
+
+
+def mark_expected(cv, this_year=None):
+    """A course that ends this year or later is still under way: '2027'
+    becomes 'Conclusão prevista: 2027' instead of looking finished."""
+    this_year = this_year or time.localtime().tm_year
+    for e in cv.get("education", []):
+        year = (e.get("dates") or "").strip()
+        if re.fullmatch(r"\d{4}", year) and int(year) >= this_year:
+            e["dates"] = f"Conclusão prevista: {year}"
+    return cv
+
+
+def format_phones(cv):
+    """Group Mozambican mobile numbers so they read easily: 849902174 ->
+    84 990 2174 (same digits, only spaces added; +258 kept)."""
+    cv["contact"] = re.sub(r"(?<![\d+])(\+?258\s?)?(8[2-7])(\d{3})(\d{4})(?!\d)",
+                           lambda m: f"{'+258 ' if m[1] else ''}{m[2]} {m[3]} {m[4]}",
+                           cv.get("contact", ""))
+    return cv
+
+
+def _clean_cv(cv, facts):
+    return format_phones(mark_expected(drop_filler(ground_cv(cv, facts))))
+
+
 def _facts(answers):
     return "\n".join(f"{k}: {v}" for k, v in answers.items())
 
@@ -241,6 +301,11 @@ def _profile(p):
     return p if p in PROFILE_CV else "student"
 
 
+DETAILS_RULE = ("Em 'details' da experiência, escreve só tarefas, projectos ou resultados dados "
+                "pelo utilizador. Nunca escrevas uma frase que só repete o cargo ou a empresa "
+                "(ex.: 'Desempenho da função de Contabilista na Mcel'); sem factos, deixa 'details' vazio. ")
+
+
 def draft_cv(answers, profile="student"):
     """answers: dict of question key -> user's text. Returns a CV dict."""
     facts = _facts(answers)
@@ -249,9 +314,11 @@ def draft_cv(answers, profile="student"):
         "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
         + PROFILE_CV[_profile(profile)] +
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
-        "Se o utilizador não tem experiência, 'experience' fica vazio."
+        "Se o utilizador não tem experiência, 'experience' fica vazio. "
+        "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
+        + DETAILS_RULE
     )
-    return ground_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
+    return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
@@ -264,11 +331,46 @@ def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
         " Revê o CV segundo o pedido do utilizador. Mantém os factos; "
         "podes reescrever, encurtar ou reorganizar, mas não acrescentes factos "
         "que não estejam nos dados originais. Se o pedido trouxer factos novos "
-        "escritos pelo utilizador, podes usá-los. " + PROFILE_CV[_profile(profile)]
+        "escritos pelo utilizador, podes usá-los. " + PROFILE_CV[_profile(profile)] + DETAILS_RULE
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
-    return ground_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
+    return _clean_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
+
+
+# ---------- Tasks to confirm ----------
+
+TASKS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "role": {"type": "string"},
+        "tasks": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["role", "tasks"],
+    "additionalProperties": False,
+}
+MAX_TASKS = 5
+
+
+def suggest_tasks(experience, profile="student"):
+    """Typical tasks for the person's most recent role, for them to confirm.
+    Returns {"role", "tasks"}; tasks is empty when there is no role. Nothing
+    here goes into the CV unless the person picks it."""
+    system = BASE_RULES + (
+        " O utilizador descreveu a sua experiência. Escolhe a mais recente (emprego, estágio, "
+        "projecto ou voluntariado) e sugere 5 tarefas ou realizações típicas dessa função, "
+        "que ele vai confirmar ou não: são perguntas, não afirmações. "
+        "Cada tarefa começa por um verbo no pretérito perfeito, na 1.ª pessoa (ex.: 'Criei', "
+        "'Atendi', 'Organizei'), tem no máximo 8 palavras e não tem números, percentagens, "
+        "nomes de clientes nem empresas. Varia os tipos de tarefa. "
+        "'role': cargo e organização, curto (ex.: 'Data Engineer na Vodacom'). "
+        "Se não houver nenhuma experiência, devolve 'role' vazio e 'tasks' vazio."
+    )
+    out = _call(system, f"Experiência:\n{experience}", TASKS_SCHEMA, max_tokens=600, kind="suggest_tasks")
+    if not isinstance(out, dict):
+        return {"role": "", "tasks": []}
+    tasks = [t.strip() for t in out.get("tasks", []) if isinstance(t, str) and t.strip()]
+    return {"role": str(out.get("role", "")).strip(), "tasks": tasks[:MAX_TASKS]}
 
 
 # ---------- Job ad ----------
@@ -277,7 +379,19 @@ REQ_SCHEMA = {
     "type": "object",
     "properties": {
         "job_title": {"type": "string"},
-        "requirements": {"type": "array", "items": {"type": "string"}},
+        "requirements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["required", "advantage"]},
+                    "type": {"type": "string", "enum": ["skill", "condition"]},
+                },
+                "required": ["text", "kind", "type"],
+                "additionalProperties": False,
+            },
+        },
     },
     "required": ["job_title", "requirements"],
     "additionalProperties": False,
@@ -286,9 +400,16 @@ REQ_SCHEMA = {
 
 def extract_requirements(job_ad):
     system = BASE_RULES + (
-        " Extrai do anúncio de emprego os requisitos (competências, formação, "
-        "experiência, línguas, carta de condução, etc.). Cada requisito curto "
-        "(máx. 8 palavras), em português. No máximo 12 requisitos."
+        " Extrai do anúncio de emprego os requisitos do candidato. Cada requisito curto "
+        "(máx. 8 palavras), em português, um por linha do anúncio (não dividas uma linha "
+        "em vários). No máximo 12. Ignora funções, benefícios, notas e instruções de candidatura, "
+        "exceto uma preferência por residentes, que é uma condição. "
+        "'kind': advantage se o anúncio diz vantagem, preferência, desejável ou similar; "
+        "senão required. "
+        "'type': skill para o que um CV pode mostrar (formação, experiência, competências, "
+        "línguas, informática, comunicação, carta de condução); condition para o que um CV "
+        "não mostra nem um curso resolve (ter computador ou telemóvel, disponibilidade de "
+        "horário, viagens ou tipo de contrato, local de residência, idade, documentos)."
     )
     return _call(system, f"Anúncio:\n{job_ad}", REQ_SCHEMA, max_tokens=2000, kind="extract_requirements")
 
@@ -304,9 +425,10 @@ JUDGE_SCHEMA = {
                     "requirement": {"type": "string"},
                     "status": {"type": "string", "enum": ["matched", "partial", "missing"]},
                     "reason": {"type": "string"},
+                    "tip": {"type": "string"},
                     "course_ids": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["requirement", "status", "reason", "course_ids"],
+                "required": ["requirement", "status", "reason", "tip", "course_ids"],
                 "additionalProperties": False,
             },
         }
@@ -317,16 +439,25 @@ JUDGE_SCHEMA = {
 
 
 def judge_requirements(requirements, cv_text, catalogue):
-    """For each requirement: matched / partial / missing, a short reason and
-    course ids. Course ids are checked against the catalogue by the caller."""
+    """For each requirement: matched / partial / missing, a short reason, a CV
+    tip and course ids. Course ids are checked against the catalogue by the caller."""
     courses = "\n".join(f"{c['id']}: {c['title']} [{', '.join(c['skills'])}]" for c in catalogue)
     reqs = "\n".join(f"{i + 1}. {r}" for i, r in enumerate(requirements))
     system = BASE_RULES + (
         " Compara cada requisito da vaga com o CV. "
-        "matched = o CV mostra claramente o requisito (aceita sinónimos e equivalentes em inglês). "
+        "matched = o CV mostra claramente o requisito (aceita sinónimos, equivalentes em inglês, "
+        "formação superior à pedida e competências claramente superiores: um programador ou "
+        "engenheiro de dados cumpre 'informática' e 'internet'; uma ferramenta concreta como "
+        "Office só conta se aparecer ou for evidente). "
         "partial = o CV mostra algo relacionado mas mais fraco (nível, anos ou área diferente). "
+        "Para comunicação, negociação, vendas ou organização, conta como partial uma experiência "
+        "que as use (atendimento, vendas, apresentações, liderança de grupo, voluntariado). "
         "missing = o CV não mostra nada. Não assumas competências que o CV não menciona. "
         "'reason': máx. 10 palavras, em português, vazio se matched. "
+        "'tip': se partial ou missing, máx. 14 palavras, em português, a dizer ao candidato "
+        "como mostrar o requisito no CV caso o tenha, começando por 'Se' (ex.: 'Se já usou "
+        "Excel, acrescente-o às competências.'). Nunca afirmes que o candidato o tem. "
+        "Vazio se matched. "
         "'course_ids': só para partial/missing, só ids da lista de cursos, e só se o curso "
         "ensina mesmo esse requisito; senão lista vazia. Nunca inventes ids. "
         "Graus académicos e cartas de condução não se resolvem com cursos: lista vazia. "
