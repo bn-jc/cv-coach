@@ -270,7 +270,8 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
 
     # --- interview practice ---
     chat.say("menu", "back to menu")
-    first = text_of(chat.say("4", "start interview"))
+    chat.say("4", "choose the interview")
+    first = text_of(chat.say("mesma", "start interview for the same vacancy"))
     rep.ok("Pergunta 1/" in first, "interview asks question 1")
     feedback = text_of(chat.say(INTERVIEW_ANSWER, "interview feedback"))
     rep.ok("Pergunta 2/" in feedback, "interview gives feedback and question 2")

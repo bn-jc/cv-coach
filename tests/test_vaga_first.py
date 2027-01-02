@@ -12,6 +12,7 @@ import llm
 from conftest import FAKE_CV
 from test_flow import AD
 from test_payments import run
+from test_flow import texts
 
 STUDENT = ["Ana Machava", "84 123 4567, Maputo", "Licenciatura em Contabilidade, UEM, 2019-2023",
            "Estágio na KPMG, 2023"]
@@ -449,3 +450,38 @@ def test_the_importance_labels():
     assert gap.score([{"importance": 5, "kind": "required", "status": "matched"},
                       {"importance": 5, "kind": "required", "status": "partial"}]) == 75
     assert gap.score([]) is None
+
+
+def test_interview_practice_asks_which_interview_and_uses_the_vacancy_and_cv(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD, "nenhuma", "saltar", "ja trabalho"])
+    state["cv"] = dict(FAKE_CV)
+    state["step"] = "menu"
+    state, replies = run(["4"], state)
+    assert state["step"] == "iv_pick" and texts(replies)[0].startswith("Para que entrevista")
+    assert buttons(replies[0])[0] == "Vaga: Contabilista Júnior"
+    state, replies = run(["mesma"], state)
+    assert texts(replies)[0].startswith("Treino para: *Contabilista*")
+    ctx = [c for c in fake_llm.calls if c["kind"] == "interview_questions"][-1]["user"]
+    assert "Contabilista Júnior" in ctx and "Licenciatura em Contabilidade (essencial)" in ctx
+    assert "CV da pessoa:" in ctx and FAKE_CV["name"] in ctx
+    run(["Trabalhei na contabilidade de uma loja."], state)
+    fb = [c for c in fake_llm.calls if c["kind"] == "interview_feedback"][-1]
+    assert "Contabilista Júnior" in fb["user"] and "Nunca inventes" in fb["system"]
+
+
+def test_interview_practice_for_a_role_without_a_vacancy(fake_llm):
+    state, replies = run(["oi", "4"])
+    assert buttons(replies[0]) == ["Colar uma vaga", "Sem vaga: uma função"]
+    state, replies = run(["funcao"], state)
+    assert "Maputo" not in str(replies) and replies[0]["pick"][0]["label"] == "Estágio"
+    state, replies = run(["Estágio em contabilidade no BCI"], state)
+    assert state["step"] == "interview"
+    ctx = [c for c in fake_llm.calls if c["kind"] == "interview_questions"][-1]["user"]
+    assert "Entrevista para: Estágio em contabilidade no BCI" in ctx
+
+
+def test_treinar_entrevista_after_a_letter_goes_straight_to_that_vacancy(fake_llm, ad_read):
+    state, _ = run(["oi", "1", AD])
+    state["step"] = "menu"
+    state, replies = run(["4 mesma"], state)
+    assert state["step"] == "interview"

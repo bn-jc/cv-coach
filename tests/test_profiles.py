@@ -100,7 +100,7 @@ def test_ai_writes_for_the_profile(fake_llm):
     state, _ = run(["menu", "3", "Procuramos contabilista sénior com 5 anos de experiência em Primavera e Excel."], state)
     letter = [c for c in fake_llm.calls if c["kind"] == "cover_letter"][-1]["system"]
     assert "experiência profissional" in letter and "pouca experiência" not in letter
-    run(["menu", "4"], state)
+    run(["menu", "4", "estágio em contabilidade"], state)
     questions = [c for c in fake_llm.calls if c["kind"] == "interview_questions"][-1]["system"]
     assert "alguém com experiência profissional" in questions
 
@@ -108,7 +108,7 @@ def test_ai_writes_for_the_profile(fake_llm):
 def test_student_is_the_default_for_older_conversations(fake_llm):
     # A conversation saved before the profile question existed has no profile.
     state = {"step": "menu", "cv": dict(FAKE_CV)}
-    run(["4"], state)
+    run(["4", "estágio em contabilidade"], state)
     questions = [c for c in fake_llm.calls if c["kind"] == "interview_questions"][-1]["system"]
     assert "estudante ou recém-formado" in questions
     assert pdf.sections(FAKE_CV)[0] == ("Formação", "education")

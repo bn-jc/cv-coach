@@ -9,7 +9,7 @@ from test_web import app_db, client, say  # noqa: F401
 
 MOTORISTA = ["oi", "2", "motorista"]
 ANSWERS = ["João Cossa", "84 123 4567, Maputo", "Transportes Lalgy, 2018-2024", "1 3, conduzo camiões-cisterna",
-           "12ª classe", "nao", "Categoria C (pesados)", "Mais de 5 anos", "1 3"]
+           "12ª classe", "nao", "Categoria C (pesados)", "Mais de 5 anos", "1 3", "1 4", "1 3"]
 
 
 def buttons(reply):
@@ -51,7 +51,7 @@ def test_typing_the_job_at_the_profile_question_starts_its_template(fake_llm):
     state, replies = run(MOTORISTA)
     assert state["step"] == "tpl_q" and state["tpl"] == "motorista"
     assert texts(replies)[0] == ("As tarefas de motorista já estão escritas: só tem de tocar no que faz. "
-                                 "São 9 perguntas rápidas.\n\n1/9 Qual é o seu nome completo?")
+                                 "São 11 perguntas rápidas.\n\n1/11 Qual é o seu nome completo?")
 
 
 def test_a_job_not_on_the_list_goes_to_the_normal_cv(fake_llm):
@@ -62,26 +62,28 @@ def test_a_job_not_on_the_list_goes_to_the_normal_cv(fake_llm):
 def test_the_motorista_path_end_to_end(fake_llm):
     state, replies = run(MOTORISTA + ANSWERS[:3])
     tick = replies[0]
-    assert tick["body"].startswith("4/9 O que faz como motorista?\n1 Conduzir com segurança e pontualidade")
+    assert tick["body"].startswith("4/11 O que faz como motorista?\n1 Conduzir com segurança e pontualidade")
     assert "(ex.: *1 3, conduzo camiões-cisterna*)" in tick["body"] and "Só o que é verdade entra no CV." in tick["body"]
     assert tick["pick_extra"] and "Escreva na caixa antes de *Confirmar*" in tick["web_body"]
     assert [p["label"] for p in tick["pick"]][:2] == ["Conduzir com segurança e pontualidade", "Transportar pessoas"]
     assert buttons(tick) == ["Nenhuma"]
     state, replies = run([ANSWERS[3]], state)
-    assert texts(replies)[0] == "5/9 Até onde estudou?\nEnganou-se nas tarefas? Escreva *mudar*."
+    assert texts(replies)[0] == "5/11 Até onde estudou?\nEnganou-se nas tarefas? Escreva *mudar*."
     assert buttons(replies[0]) == templates.SCHOOLING + ["Saltar"]
     state, replies = run(ANSWERS[4:6], state)
-    assert texts(replies)[0] == "7/9 Que carta de condução tem?"
+    assert texts(replies)[0] == "7/11 Que carta de condução tem?"
     state, replies = run(ANSWERS[6:8], state)
-    assert texts(replies)[0].startswith("9/9 Que línguas fala?\n1 Português")
-    state, replies = run([ANSWERS[8]], state)
+    assert texts(replies)[0].startswith("9/11 Que qualidades tem como motorista?")
+    state, replies = run(ANSWERS[8:10], state)
+    assert texts(replies)[0].startswith("11/11 (a última) Que línguas fala?\n1 Português")
+    state, replies = run([ANSWERS[10]], state)
     assert state["step"] == "cv_review"
     a = state["answers"]
     assert a["tarefas"] == ("Tarefas e competências como Motorista (confirmadas pela pessoa): Conduzir com "
                             "segurança e pontualidade; Transportar e entregar mercadoria; conduzo camiões-cisterna")
     assert a["linguas"] == "Português, Changana" and "certificados" not in a
     call = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]
-    assert "trabalho prático: Motorista" in call["system"] and "nunca acrescentes outras" in call["system"]
+    assert "trabalho prático: Motorista" in call["system"] and "nunca acrescentes tarefas" in call["system"]
     assert "Carta de condução: Categoria C (pesados)" in call["user"]           # under its label
     assert "Anos a conduzir: Mais de 5 anos" in call["user"] and "Escolaridade: 12ª classe" in call["user"]
     assert state["cv"]["extras"][-1] == "Referências disponíveis a pedido"   # never asked for
@@ -101,9 +103,9 @@ def test_unticked_tasks_are_kept_out_of_the_cv(fake_llm, monkeypatch):
 
 def test_no_experience_and_no_certificate_are_fine(fake_llm):
     state, replies = run(MOTORISTA + ["João Cossa", "84 123 4567", "ainda não trabalhei"])
-    assert "experiencia" not in state["answers"] and texts(replies)[0].startswith("4/9")
+    assert "experiencia" not in state["answers"] and texts(replies)[0].startswith("4/11")
     state, replies = run(["nenhuma", "saltar", "Não"], state)
-    assert texts(replies)[0].startswith("7/9") and "tarefas" not in state["answers"]
+    assert texts(replies)[0].startswith("7/11") and "tarefas" not in state["answers"]
 
 
 def test_bad_answers_are_asked_again(fake_llm):
@@ -151,7 +153,7 @@ def test_the_job_is_named_the_way_they_typed_it(fake_llm, typed, job):
 
 def test_a_tapped_job_uses_both_forms(fake_llm):
     state, replies = run(["oi", "2", "oficio", "1", "Rosa Mabunda", "84 123 4567"])
-    assert texts(replies)[0].startswith("3/7 Onde trabalhou como pedreiro(a)")
+    assert texts(replies)[0].startswith("3/9 Onde trabalhou como pedreiro(a)")
 
 
 def test_mudar_goes_back_to_the_ticks_and_then_on(fake_llm):
@@ -162,7 +164,7 @@ def test_mudar_goes_back_to_the_ticks_and_then_on(fake_llm):
     assert state["ti"] == 3 and [p["send"] for p in tick["pick"] if p.get("on")] == ["1", "3"]
     assert "Antes marcou: 1 3." in tick["body"]
     state, replies = run(["2"], state)
-    assert state["ti"] == 6 and texts(replies)[0] == "7/9 Que carta de condução tem?"   # back where they were
+    assert state["ti"] == 6 and texts(replies)[0] == "7/11 Que carta de condução tem?"   # back where they were
     assert state["answers"]["tarefas"].endswith(": Transportar pessoas")
     assert state["answers"]["formacao"] == "12ª classe"                       # kept
 
@@ -172,3 +174,20 @@ def test_typed_extras_go_with_confirmar_on_the_website(app_db):
     for m in ["2", "motorista", "João Cossa", "84 123 4567", "Lalgy, 2018-2024"]:
         reply = [r for r in say(c, m) if r["type"] == "text"][-1]
     assert reply["pick_extra"] is True                                      # chat.js sends "1 3, <typed>"
+
+
+def test_no_job_yet_means_no_experience_entry_and_the_ai_is_told(fake_llm):
+    """Reported: 'Ainda não trabalhei' still gave an Experiência entry 'Motorista'."""
+    state, _ = run(MOTORISTA + ANSWERS[:2] + ["Ainda não trabalhei"] + ANSWERS[3:])
+    facts = [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["user"]
+    assert "Ainda não trabalhou como Motorista: 'experience' vazio" in facts
+    assert "Qualidades pessoais: Pontualidade, Honestidade" in facts
+    assert "Disponibilidade: Imediata, Turnos" in facts
+
+
+def test_a_city_typed_alone_is_kept_with_the_phone_that_follows(fake_llm):
+    """Reported: 'Maputo' was refused (no phone), then '842217064' replaced it."""
+    state, replies = run(MOTORISTA + ["Benjamim Chambule", "Maputo"])
+    assert state["ti"] == 1
+    state, _ = run(["842217064"], state)
+    assert state["answers"]["contacto"] == "842217064, Maputo"

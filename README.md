@@ -276,6 +276,21 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Add to a finished CV**: *+ Competências*, *+ Formação* and *+ Outro*
+  (Experiência, Língua, Certificado, Actividade) on the review step, each with
+  tap choices (skills: the vacancy's and common ones not yet in the CV).
+  Skills and languages are added as said, without the AI; education,
+  experience, certificates and activities go through `revise_cv` with the
+  words kept as an earlier edit, so the honesty guard keeps them.
+- **Interview practice with context**: *Treinar entrevista* first asks which
+  interview: the last vacancy, another pasted ad, or a role typed or tapped
+  ("Estágio em contabilidade no BCI"). The 4 questions are built from the
+  vacancy, its requirements by importance and the CV (why this role and
+  company, the most important requirement, a named experience from the CV,
+  a hard question typical of the job). Feedback on each answer sees the same
+  context and builds its better answer only from facts the person gave.
+  "Treinar entrevista" buttons after a letter or *comparar* go straight to
+  that vacancy.
 - **Importance and compatibility**: each requirement in the tick list is
   labelled *essencial* (importance 5), *importante* (3–4), *útil* (1–2) or
   *vantagem* (from the ad reading's `importance`; a tag on the website chip).

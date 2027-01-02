@@ -25,6 +25,13 @@
   }
 
   function scrollDown() { log.scrollTop = log.scrollHeight; }
+  // Long option lists take the space: never scroll past the start of the question.
+  function keepQuestionInView() {
+    const q = [...log.querySelectorAll(".msg.bot")].pop();
+    if (!q) return;
+    const above = q.getBoundingClientRect().top - log.getBoundingClientRect().top;
+    if (above < 8) log.scrollTop += above - 8;
+  }
 
   function addBubble(who, html) {
     const div = document.createElement("div");
@@ -149,7 +156,7 @@
     for (const b of all) {
       const el = document.createElement("button");
       el.type = "button";
-      el.className = b.retry ? "chip chip-retry" : "chip chip-plain";
+      el.className = b.retry ? "chip chip-retry" : b.primary ? "chip chip-plain chip-primary" : "chip chip-plain";
       el.textContent = b.label;
       // Show the button's label in the chat; send its command.
       el.addEventListener("click", () => sendText(b.send, { retry: !!b.retry, shown: b.label }));
@@ -157,8 +164,10 @@
     }
     if (refresh) refresh();
     // The buttons take height from the chat: scroll again so the end of the
-    // last message isn't hidden behind them.
+    // last message isn't hidden behind them; but never past the start of the
+    // question (long option lists on a small phone).
     scrollDown();
+    keepQuestionInView();
   }
 
   // Several choices at once ("which of these skills do you have?"): each chip

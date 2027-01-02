@@ -195,7 +195,7 @@ MENU_KEYWORDS = [
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"tpl_pick", "tpl_q", "vaga_ad", "vaga_pick", "vaga_level", "vaga_other", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "iv_pick", "cv_add", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -229,10 +229,11 @@ def _review_buttons(state):
     else:
         base = list(REVIEW_BUTTONS)
     top = next((s.split(":")[0].split("(")[0].strip() for s in (state.get("cv") or {}).get("skills", []) if s), "")
-    more = ([btn(f"Destacar {top}", f"destacar {top}")] if top and len(top) <= 30 else []) + [btn("Mudar modelo", "modelo")]
+    more = ADD_BUTTONS + ([btn(f"Destacar {top}", f"destacar {top}")] if top and len(top) <= 30 else [])
     if state.get("for_job") and state.get("job_ad"):
         more.append(btn("Ver o que falta", "comparar"))
     return base + more
+
 
 
 FOR_JOB_TIP = " Para ver o que ainda falta para a vaga, escreva *comparar*."
@@ -280,7 +281,7 @@ PROFILE_QUESTION_ALL = "Antes de começar: qual é o seu caso?"
 B_TRADE = btn("Pedreiro, motorista…", "oficio")
 MENU_BUTTONS = [btn("Candidatar a uma vaga", "1", wa="Candidatar a vaga"), btn("Criar CV sem vaga", "2"),
                 btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
-REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
+REVIEW_BUTTONS = [dict(btn("Está bom", "ok"), primary=True), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
 LAYOUT_BUTTONS = [btn(pdf.LAYOUTS[k]["name"], str(i)) for i, k in enumerate(LAYOUT_IDS, 1)]
 
 
@@ -1101,6 +1102,10 @@ def _handle(state, message):
             return _letter(state, msg)
         if step == "interview":
             return _interview_answer(state, msg)
+        if step == "iv_pick":
+            return _interview_pick(state, msg)
+        if step == "cv_add":
+            return _add_answer(state, msg)
     except llm.LLMError:
         return original, [text(ERROR_MSG, [B_MENU], retry=True), event("llm_error")]
     return _go_menu(state)
@@ -1134,7 +1139,9 @@ def _menu_choice(state, msg):
     if choice == "4":
         if _locked(state):
             return _pay_wall(state)
-        return _interview_start(state)
+        if "mesma" in norm(msg) and state.get("job_ad"):     # "Treinar entrevista" right after a vacancy
+            return _interview_start(state, ad=state["job_ad"])
+        return _interview_choose(state)
     if choice == "5":
         return _refine_start(state) if _smart(state) else _smart_offer(state)
     if msg in OK and state.get("cv"):
@@ -1237,12 +1244,20 @@ def _tpl_questions(state):
         ("contacto", "text", "Contacto para o CV: telefone e cidade.\nEx.: 84 123 4567, Maputo", None),
         ("experiencia", "text", f"Onde trabalhou como {job} e quanto tempo? Do mais recente.\n"
                                 f"Ex.: {tpl['work_ex']}. Se ainda não trabalhou, escreva *nenhum*.", None),
-        ("tarefas", "tick", f"O que faz como {job}?", tpl["items"]),
+        ("tarefas", "tick", (f"O que sabe fazer como {job}?" if _tpl_no_job(state) else f"O que faz como {job}?"),
+         tpl["items"]),
         ("formacao", "choice", "Até onde estudou?", templates.SCHOOLING),
         ("certificados", "text", f"Tem algum curso ou certificado?\nEx.: {tpl['cert_ex']}. "
                                  "Se não, toque em *Não*.", None),
     ] + [(k, "choice", q, opts) for k, _label, q, opts in tpl["extras"]]
-      + [("linguas", "tick", "Que línguas fala?", templates.LANGUAGES)])
+      + [("qualidades", "tick", f"Que qualidades tem como {job}? Só as que são mesmo suas.", templates.QUALITIES),
+         ("disponibilidade", "tick", "Que disponibilidade tem para trabalhar?", templates.AVAILABILITY),
+         ("linguas", "tick", "Que línguas fala?", templates.LANGUAGES)])
+
+
+def _tpl_no_job(state):
+    """They answered 'Ainda não trabalhei' (past that question, no job kept)."""
+    return state.get("ti", 0) > 2 and not state.get("answers", {}).get("experiencia")
 
 
 def _tpl_labels(state):
@@ -1253,8 +1268,12 @@ def _tpl_labels(state):
 def _tpl_facts(state):
     """What the AI gets: the answers, the extras under their labels."""
     labels = {**_tpl_labels(state), "formacao": "Escolaridade", "certificados": "Cursos e certificados",
-              "linguas": "Línguas"}
-    return {labels.get(k, k): v for k, v in state["answers"].items()}
+              "linguas": "Línguas", "qualidades": "Qualidades pessoais", "disponibilidade": "Disponibilidade"}
+    out = {labels.get(k, k): v for k, v in state["answers"].items()}
+    if not state["answers"].get("experiencia"):        # "ainda não trabalhei": no job to invent
+        out["Experiência profissional"] = (f"Ainda não trabalhou como {_tpl_title(state)}: 'experience' vazio; "
+                                           "as tarefas são o que sabe fazer.")
+    return out
 
 
 def _tpl_start(state, key, g=None):
@@ -1271,18 +1290,22 @@ def _tpl_start(state, key, g=None):
 def _tpl_question(state):
     qs = _tpl_questions(state)
     key, kind, body, opts = qs[state["ti"]]
-    head = f"{state['ti'] + 1}/{len(qs)} {body}"
+    last = " (a última)" if state["ti"] == len(qs) - 1 else ""
+    head = f"{state['ti'] + 1}/{len(qs)}{last} {body}"
     if kind == "choice":
         return text(head, [btn(o, o) for o in opts] + [B_SKIP])
     if kind == "tick":
         tasks = key == "tarefas"
         lines = "\n".join(f"{i} {o}" for i, o in enumerate(opts, 1))
-        more = templates.TEMPLATES[state["tpl"]]["own_ex"] if tasks else "francês"
+        more = (templates.TEMPLATES[state["tpl"]]["own_ex"] if tasks else
+                {"linguas": "francês", "qualidades": "paciência", "disponibilidade": "só de manhã"}.get(key, "outra"))
         marked = state.get("tpl_ticked", []) if tasks else []
         before = f" Antes marcou: {' '.join(map(str, marked))}." if marked else ""
         honest = " Só o que é verdade entra no CV." if tasks else ""
         body_wa = f"{head}\n{lines}\n\nResponda com os números e junte outras (ex.: *1 3, {more}*).{before}{honest}"
-        web = (f"{head} Toque no que {'faz' if tasks else 'fala'} mesmo. "
+        verb = {"tarefas": "no que sabe fazer mesmo" if _tpl_no_job(state) else "no que faz mesmo",
+                "linguas": "no que fala mesmo"}.get(key, "nas que se aplicam")
+        web = (f"{head} Toque {verb}. "
                f"{'Outras tarefas' if tasks else 'Outra'}? Escreva na caixa antes de *Confirmar*.{honest}")
         none = btn("Nenhuma", "nenhuma") if tasks else B_SKIP
         return text(body_wa, [none], web_body=web, pick_extra=True,
@@ -1295,6 +1318,29 @@ def _tpl_question(state):
     if key == "contacto":
         return _contact_reply(head)
     return text(head)
+
+
+PLACES = ["Boane", "Marracuene", "Manhiça", "Namaacha", "Chókwè", "Chibuto", "Mocuba", "Gurúè", "Nacala",
+          "Angoche", "Cuamba", "Montepuez", "Dondo", "Manica", "Gondola", "Massinga", "Vilankulo", "Moatize",
+          "Ilha de Moçambique", "Songo"]
+
+
+def _kept_city(msg):
+    """'Maputo' alone: say it was kept, so they don't type it again."""
+    words = msg.strip(" .").split()
+    known = norm(msg.strip(" .")) in {norm(c) for c in CITIES + PLACES}
+    if re.search(r"\d|@", msg) or not (known or (1 <= len(words) <= 2 and all(w[:1].isupper() for w in words))):
+        return ""
+    return (f"Guardei *{msg.strip()}*. Falta o telefone ou email, para as empresas o contactarem.\n"
+            "Ex.: 84 123 4567")
+
+
+def _with_earlier_contact(state, msg):
+    """'Maputo' was refused (no phone), then '842217064': the CV gets both."""
+    part = state.pop("contact_part", "")
+    if part and norm(part) not in norm(msg):
+        return f"{msg}, {part}"
+    return msg
 
 
 def _tpl_with_change_hint(state, reply):
@@ -1316,7 +1362,13 @@ def _tpl_answer(state, msg):
     if kind == "text":
         nothing = msg in SKIP or msg in NO_MORE or msg in NO_WORK or answers.says_nothing(msg)
         if not (key in ("experiencia", "certificados") and nothing):
+            raw = msg
+            if key == "contacto":
+                msg = _with_earlier_contact(state, msg)
             issue = answers.problem(key if key in ("nome", "contacto") else "extras", msg)
+            if issue and key == "contacto" and _kept_city(raw):
+                state["contact_part"] = raw[:60]                # "Maputo": kept for the phone that follows
+                issue = _kept_city(raw)
             if issue:
                 q = _tpl_question(state)
                 return state, _rejected(issue if key in ("nome", "contacto") else f"{issue}\n\n{q['body']}",
@@ -1374,7 +1426,13 @@ def _cv_answer(state, msg):
     key = _questions(state)[q][0]
     if key.startswith(REQ_PREFIX) and (answers.says_nothing(msg) or msg in NO_MORE or msg in SKIP):
         return _next_question(state)            # optional: the skill stays, without an example
+    raw = msg
+    if key == "contacto":
+        msg = _with_earlier_contact(state, msg)
     issue = answers.problem(key, msg)
+    if issue and key == "contacto" and _kept_city(raw):
+        state["contact_part"] = raw[:60]        # a city alone, kept for the phone that follows
+        issue = _kept_city(raw)
     if issue:
         question = _question(state, q)
         if key in ("nome", "contacto"):          # the hint already says what to write
@@ -1775,9 +1833,93 @@ def _edit_cv(state):
                    event("cv_reopened")]
 
 
+# ---------- Adding to a finished CV ----------
+
+ADD_BUTTONS = [btn("+ Competências", "adicionar competencias"), btn("+ Formação", "adicionar formacao"),
+               btn("+ Outro", "adicionar outro")]
+ADD_CMDS = {"adicionar competencias": "competencias", "adicionar competencia": "competencias",
+            "acrescentar competencias": "competencias", "adicionar formacao": "formacao",
+            "acrescentar formacao": "formacao", "adicionar outro": "outro", "acrescentar outro": "outro"}
+B_CANCEL_ADD = btn("Cancelar", "nao acrescentar")   # "cancelar" alone goes to the menu
+ADD_OTHER = {   # kind: (button, question, choices, CV section for the AI)
+    "experiencia": ("Experiência", "Que experiência quer acrescentar? Função, empresa ou lugar, datas e o que fazia.\n"
+                    "Ex.: Vendedora, loja Vodacom Maputo, 2023, atendia clientes e vendia recargas",
+                    ["Estágio", "Voluntariado", "Part-time", "Até hoje", "Menos de 1 ano", "1 a 2 anos"], "Experiência"),
+    "linguas": ("Língua", "Que línguas fala, e a que nível?",
+                ["Português (nativo)", "Inglês (básico)", "Inglês (intermédio)", "Inglês (fluente)", "Francês (básico)",
+                 "Changana (nativo)", "Emakhuwa (nativo)", "Sena (nativo)", "Ronga (nativo)"], None),
+    "certificado": ("Certificado", "Que certificado ou curso curto quer acrescentar? Nome, onde e ano.\n"
+                    "Ex.: Curso de Excel, INEFP, 2024", templates.CERTS, "Formação (certificados e cursos)"),
+    "actividade": ("Actividade", "Que actividade quer acrescentar? Ex.: Associação de estudantes, futebol, igreja",
+                   ["Voluntariado", "Associação de estudantes", "Desporto", "Igreja", "Música", "Clube de debate"], "Outros"),
+}
+
+
+def _add_start(state, kind):
+    """'+ Competências', '+ Formação', '+ Outro' on the finished CV."""
+    state.update(step="cv_add", add_kind=kind)
+    cv = state.get("cv") or {}
+    if kind == "competencias":
+        have = {norm(s.split(":")[0].split("(")[0]) for s in cv.get("skills", [])}
+        from_job = [r["text"] for r in _req_items(state.get("job_reqs") or [], limit=99)]
+        opts = [o for o in from_job + list(state.get("job_extra") or []) + SKILL_CHOICES[_profile(state)]
+                if norm(o) not in have and not any(norm(o) in h or h in norm(o) for h in have if len(h) > 3)]
+        return state, [tappable("Que competências quer acrescentar? Só as que tem mesmo.", opts,
+                                buttons=[B_CANCEL_ADD])]
+    if kind == "formacao":
+        return state, [tappable("Que formação quer acrescentar? Curso, escola ou universidade e ano.\n"
+                                "Ex.: Licenciatura em Contabilidade, UEM, 2024", EDU_CHOICES, buttons=[B_CANCEL_ADD])]
+    if kind == "outro":
+        return state, [text("O que quer acrescentar?", [btn(v[0], f"adicionar {k}") for k, v in ADD_OTHER.items()]
+                            + [B_CANCEL_ADD])]
+    label, question, opts, _ = ADD_OTHER[kind]
+    return state, [tappable(question, opts, buttons=[B_CANCEL_ADD])]
+
+
+def _split_items(msg):
+    return [p.strip(" .") for p in re.split(r"[,;\n]| e (?=[A-ZÁÉÍÓÚ])", msg) if len(p.strip(" .")) >= 2]
+
+
+def _add_answer(state, msg):
+    kind = state.get("add_kind")
+    n = norm(msg)
+    if n.startswith("adicionar ") and n[len("adicionar "):] in ADD_OTHER:
+        return _add_start(state, n[len("adicionar "):])
+    if n in ("nao acrescentar", "nada") or msg in SKIP or kind not in ("competencias", "formacao", *ADD_OTHER):
+        state.pop("add_kind", None)
+        state["step"] = "cv_review"
+        return state, [text(_review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state))]
+    if len(n) < 2 or answers.gibberish(msg):
+        return _add_start(state, kind)
+    cv = state["cv"]
+    if kind in ("competencias", "linguas"):          # plain lists: added as said, no AI
+        key = "skills" if kind == "competencias" else "languages"
+        have = {norm(x) for x in cv.get(key, [])}
+        new = [x[:60] for x in _split_items(msg) if norm(x) not in have]
+        cv[key] = list(cv.get(key, [])) + new
+        what = ", ".join(new) or "nada de novo"
+    else:
+        section = "Formação" if kind == "formacao" else ADD_OTHER[kind][3]
+        instruction = f"Acrescenta à secção {section}, sem mudar o resto: {msg[:MAX_EDIT_CHARS]}"
+        edits = state.get("edits", [])
+        state["cv"] = _with_order(_keep_honest(llm.revise_cv(cv, instruction, state.get("answers", {}),
+                                                             earlier_edits=edits, profile=_profile(state)),
+                                               state, also_said=msg), state)
+        state["edits"] = edits + [instruction]
+        what = msg[:60]
+    state.pop("add_kind", None)
+    state["step"] = "cv_review"
+    return state, [text(cv_to_text(state["cv"]), fold=True),
+                   text(f"Acrescentado: {what}. Quer acrescentar mais alguma coisa? "
+                        + _review_prompt(state["cv"], bool(state.get("for_job")), state), _review_buttons(state)),
+                   event("cv_added")]
+
+
 def _cv_review(state, msg):
     if msg in OK:
         return _request_cv(state)
+    if norm(msg) in ADD_CMDS:
+        return _add_start(state, ADD_CMDS[norm(msg)])
     if state.get("job_ad") and msg in GAP_NOW:
         return _gap_report(state, state["job_ad"], state.get("job_reqs"), state.get("job_title", ""))
     if norm(msg) in {"1", "2", "3", "4"}:
@@ -2006,10 +2148,10 @@ def _gap_report(state, ad, reqs=None, title=""):
         after = text("Escreva *editar* para melhorar o CV, *3* para uma carta para esta vaga, "
                      "*4* para treinar a entrevista, ou *menu*.",
                      [btn("Melhorar o CV", "editar"), btn("Escrever carta", "3"),
-                      btn("Treinar entrevista", "4"), B_MENU])
+                      btn("Treinar entrevista", "4 mesma"), B_MENU])
     else:   # a pasted CV: nothing to edit here
         after = text("Escreva *3* para uma carta para esta vaga, *4* para treinar a entrevista, ou *menu*.",
-                     [btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), B_MENU])
+                     [btn("Escrever carta", "3"), btn("Treinar entrevista", "4 mesma"), B_MENU])
     return state, [text(body), after, event("gap_report")]
 
 
@@ -2027,7 +2169,7 @@ def _letter(state, msg):
     state["step"] = "menu"
     return state, [text(letter),
                    text("Reveja e ajuste antes de enviar. Escreva *menu* para voltar.",
-                        [btn("Treinar entrevista", "4"), B_MENU]),
+                        [btn("Treinar entrevista", "4 mesma"), B_MENU]),
                    event("cover_letter")]
 
 
@@ -2036,28 +2178,100 @@ def _letter(state, msg):
 B_STOP = btn("Parar treino", "menu")
 
 
-def _interview_start(state):
-    context = state.get("job_ad") or _cv_text_for_analysis(state) or "Vaga de entrada, sem detalhes."
-    questions = llm.interview_questions(context, profile=_profile(state))
+IV_ROLES = ["Estágio", "Vendas", "Atendimento ao cliente", "Contabilidade", "Administração", "Informática",
+            "Motorista", "Professor(a)", "Enfermagem", "Logística"]
+IV_PICK = "Para que entrevista quer treinar? Assim as perguntas são as dessa vaga e do seu CV."
+IV_ROLE = ("Para que função ou área é a entrevista? E a empresa, se souber.\n"
+           "Ex.: Estágio em contabilidade no BCI")
+MAX_IV_CONTEXT = 3500
+
+
+def _cv_job(state):
+    """The job the CV is about: the ready-made one, else the latest job."""
+    if state.get("interview") == "tpl" and state.get("tpl") in templates.TEMPLATES:
+        return _tpl_title(state)
+    exp = (state.get("cv") or {}).get("experience") or []
+    return exp[0].get("title", "") if exp else ""
+
+
+def _interview_choose(state):
+    """Before practising: which interview? The last vacancy, another, or a role."""
+    buttons = []
+    if state.get("job_ad"):
+        title = (state.get("job_title") or "a última vaga")[:20]
+        buttons.append(btn(f"Vaga: {title}", "mesma"))
+    job = _cv_job(state)
+    if job:
+        buttons.append(btn(f"{job[:22]} (o meu CV)", "o meu cv"))
+    buttons += [btn("Colar outra vaga" if state.get("job_ad") else "Colar uma vaga", "outra vaga"),
+                btn("Sem vaga: uma função", "funcao")]
+    state["step"] = "iv_pick"
+    return state, [text(IV_PICK + " Pode também colar o anúncio aqui.", buttons)]
+
+
+def _interview_pick(state, msg):
+    n = norm(msg)
+    if msg in SAME_AD and state.get("job_ad"):
+        return _interview_start(state, ad=state["job_ad"])
+    if n == "o meu cv" and _cv_job(state):
+        return _interview_start(state, role=_cv_job(state))
+    if n in ("outra vaga", "outra", "colar outra vaga", "colar uma vaga"):
+        return state, [text("Cole aqui o texto do anúncio da vaga.", [btn("Sem vaga: uma função", "funcao")])]
+    if n in ("funcao", "sem vaga", "sem vaga uma funcao", "geral"):
+        roles = ([_cv_job(state)] if _cv_job(state) else []) + IV_ROLES
+        return state, [text(IV_ROLE, **choices(roles, single=True))]
+    if len(msg) >= MIN_AD_CHARS and not answers.gibberish(msg):      # a pasted ad
+        return _interview_start(state, ad=msg[:MAX_AD_CHARS])
+    if len(n) >= 3 and not answers.gibberish(msg):                   # a role ("estágio em contabilidade")
+        return _interview_start(state, role=msg[:200])
+    return _interview_choose(state)
+
+
+def _interview_context(state, ad="", role=""):
+    """What the practice knows: the vacancy (or the role they typed), its
+    requirements by importance, and the CV."""
+    parts = [f"Perfil: {'com experiência profissional' if _profile(state) == 'worker' else 'estudante ou recém-formado'}."]
+    if ad:
+        same = ad == state.get("job_ad")
+        if same and state.get("job_reqs"):
+            reqs = sorted((gap._as_item(r) for r in state["job_reqs"]), key=lambda r: -r["importance"])
+            parts.append(f"Vaga: {state.get('job_title') or ''}. Requisitos por importância: " + "; ".join(
+                f"{r['requirement']} ({gap.importance_label(r['importance'], r['kind'])})" for r in reqs) + ".")
+        parts.append("Anúncio:\n" + ad[:1800])
+    elif role:
+        parts.append(f"Entrevista para: {role} (sem anúncio).")
+    cv = _cv_text_for_analysis(state)
+    parts.append("CV da pessoa:\n" + cv[:1500] if cv else "Ainda não há CV: pergunta sobre a formação e experiência em geral.")
+    return "\n".join(parts)[:MAX_IV_CONTEXT]
+
+
+def _interview_start(state, ad="", role=""):
+    context = _interview_context(state, ad, role)
+    out = llm.interview_questions(context, profile=_profile(state))
+    questions = out["questions"]
     if not questions:
         raise llm.LLMError("no questions")
-    state.update(step="interview", iq=0, questions=questions)
-    return state, [text(f"Vamos treinar. Responda como numa entrevista.\n\nPergunta 1/{len(questions)}: {questions[0]}",
-                        [B_STOP]),
+    target = out["role"] or role or state.get("job_title") or "a sua entrevista"
+    if out["company"]:
+        target += f" na {out['company']}"
+    state.update(step="interview", iq=0, questions=questions, iv_ctx=context, iv_target=target)
+    return state, [text(f"Treino para: *{target}*. {len(questions)} perguntas, como as faria o recrutador; "
+                        f"responda como na entrevista.\n\nPergunta 1/{len(questions)}: {questions[0]}", [B_STOP]),
                    event("interview_started")]
 
 
 def _interview_answer(state, msg):
     qs, i = state["questions"], state["iq"]
-    feedback = llm.interview_feedback(qs[i], msg)
+    feedback = llm.interview_feedback(qs[i], msg, state.get("iv_ctx", ""))
     i += 1
     if i < len(qs):
         state["iq"] = i
         return state, [text(feedback), text(f"Pergunta {i + 1}/{len(qs)}: {qs[i]}", [B_STOP])]
+    target = state.get("iv_target", "")
     state["step"] = "menu"
-    state.pop("questions", None)
-    state.pop("iq", None)
+    for k in ("questions", "iq", "iv_ctx", "iv_target"):
+        state.pop(k, None)
     return state, [text(feedback),
-                   text("Fim do treino. Escreva *4* para repetir ou *menu*.",
-                        [btn("Repetir", "4"), B_MENU]),
+                   text(f"Fim do treino{' para ' + target if target else ''}. Escreva *4* para outro treino ou *menu*.",
+                        [btn("Novo treino", "4"), B_MENU]),
                    event("interview_completed")]

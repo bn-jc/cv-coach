@@ -23,6 +23,11 @@ from textmatch import norm
 SCHOOLING = ["Até à 7ª classe", "10ª classe", "12ª classe", "Curso técnico / médio", "Ensino superior"]
 CERTS = ["Carta de condução", "Curso no INEFP", "Curso profissional", "Primeiros socorros",
          "Curso de informática", "Higiene e segurança no trabalho"]
+# Asked of every practical job: what employers in these jobs look for first.
+QUALITIES = ["Pontualidade", "Responsabilidade", "Honestidade", "Boa apresentação", "Respeito pelas regras",
+             "Trabalho em equipa", "Calma sob pressão", "Vontade de aprender", "Cuidado com o material"]
+AVAILABILITY = ["Imediata", "Tempo inteiro", "Part-time", "Turnos", "Fins-de-semana", "Noites", "Viagens",
+                "Mudar de cidade"]
 LANGUAGES = ["Português", "Inglês", "Changana", "Ronga", "Emakhuwa", "Sena", "Ndau", "Chuwabo"]
 
 TEMPLATES = {

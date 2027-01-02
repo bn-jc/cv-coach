@@ -63,8 +63,8 @@ class FakeLLM:
             return self.tasks or {"role": "", "tasks": []}
         if schema is llm.PROOF_SCHEMA:
             return {"questions": list(self.proof or [])}
-        if schema is llm.Q_SCHEMA:
-            return {"questions": ["Fale de si.", "Porquê esta vaga?", "Um defeito?"]}
+        if schema is llm.IV_SCHEMA:
+            return {"role": "Contabilista", "company": "", "questions": ["Fale de si.", "Porquê esta vaga?", "Um defeito?"]}
         return "Texto gerado."
 
     def count(self, schema):

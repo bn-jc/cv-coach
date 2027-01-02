@@ -353,12 +353,26 @@ def draft_cv(answers, profile="student", job="", trade=""):
 
 # Ready-made CVs for practical jobs (templates.py): the person ticked tasks from a list.
 TRADE_RULE = (
-    "O CV é para um trabalho prático: {trade}. Linguagem simples e concreta, sem palavras de escritório. "
-    "O resumo diz o trabalho, os anos de experiência (só a partir das datas dadas) e dois pontos fortes "
-    "tirados das tarefas confirmadas. Em 'details' de cada emprego põe as tarefas confirmadas que lhe "
-    "cabem, e em 'skills' as mesmas como competências curtas (ex.: 'Assentamento de blocos'). Usa só as "
-    "tarefas que a pessoa confirmou: nunca acrescentes outras típicas do trabalho. A escolaridade vai em "
-    "'education'; carta de condução e cursos em 'certifications'. Não escrevas referências. ")
+    "O CV é para um trabalho prático: {trade}. Linguagem simples e concreta, sem palavras de escritório, "
+    "mas um CV completo e cheio, nunca uma lista seca de palavras. "
+    "'summary': 3 a 4 frases: o trabalho que procura; os anos de experiência (só a partir das datas dadas) "
+    "ou, se ainda não trabalhou nesta função, que procura o primeiro emprego; dois ou três pontos fortes "
+    "tirados das tarefas confirmadas e das qualidades que a pessoa escolheu; e a disponibilidade, se a deu. "
+    "Se trabalhou: em 'details' de cada emprego, cada tarefa confirmada vira uma frase completa de 10 a 18 "
+    "palavras, na primeira pessoa, que explica como e para quê a faz (ex.: 'Transportar pessoas' -> "
+    "'Transporto passageiros com conforto e segurança, cumprindo os horários e os percursos combinados'). "
+    "Se ainda não trabalhou nesta função: 'experience' fica VAZIO (nunca um emprego sem empresa nem datas); "
+    "as tarefas confirmadas vão em 'skills', uma por linha no formato 'Tema: frase de 8 a 14 palavras' "
+    "(ex.: 'Condução: segura e pontual, também em longas distâncias e com carga'). "
+    "Se trabalhou, 'skills' tem as tarefas como competências curtas diferentes das frases dos empregos "
+    "(ex.: 'Assentamento de blocos', 'Leitura de plantas simples'). Em ambos os casos junta a 'skills' as "
+    "qualidades escolhidas (ex.: 'Pontualidade', 'Honestidade'). "
+    "Elaborar é explicar melhor o que a pessoa confirmou; nunca acrescentes tarefas, empresas, números, "
+    "veículos ou lugares que ela não deu. "
+    "A escolaridade vai em 'education'; carta de condução (com o que a categoria permite conduzir, ex.: "
+    "'Carta de condução - Categoria C: veículos pesados de mercadorias') e cursos em 'certifications'. "
+    "Em 'extras': a disponibilidade numa linha ('Disponibilidade: imediata, turnos, viagens'), o regime e "
+    "outras escolhas dadas. Não escrevas referências. ")
 
 
 def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
@@ -725,18 +739,46 @@ Q_SCHEMA = {
 }
 
 
+IV_SCHEMA = {
+    "type": "object",
+    "properties": {"role": {"type": "string"}, "company": {"type": "string"},
+                   "questions": {"type": "array", "items": {"type": "string"}}},
+    "required": ["role", "company", "questions"],
+    "additionalProperties": False,
+}
+
+
 def interview_questions(context, profile="student"):
+    """Questions for THIS interview: the role, the company, what the vacancy
+    asks and what the CV says. Returns {"role", "company", "questions"}."""
     system = BASE_RULES + (
-        " Cria 3 perguntas de entrevista de emprego ou estágio, curtas, típicas em Moçambique, "
-        f"{PROFILE_INTERVIEW[_profile(profile)]}, adequadas ao contexto dado."
+        " Vais treinar a pessoa para uma entrevista concreta, " f"{PROFILE_INTERVIEW[_profile(profile)]}. "
+        "Cria 4 perguntas curtas (máx. 25 palavras cada), como as faria o recrutador desta vaga em "
+        "Moçambique, por esta ordem: 1) porquê esta função e esta empresa (nomeia-as se souberes); "
+        "2) sobre o requisito mais importante da vaga, pedindo um exemplo; 3) sobre uma experiência ou "
+        "projecto concreto do CV dela, nomeando-o; 4) uma pergunta difícil típica desta função (ex.: um "
+        "cliente difícil, um prazo falhado, uma fraqueza). Sem vaga, usa a função ou área dada e o CV. "
+        "'role': a função (curta); 'company': a empresa, ou vazio se o contexto não a diz. "
+        "Nunca inventes factos sobre a pessoa."
     )
-    out = _call(system, f"Contexto:\n{context}", Q_SCHEMA, max_tokens=1000, kind="interview_questions")
-    return out["questions"][:3]
+    out = _call(system, f"Contexto:\n{context}", IV_SCHEMA, max_tokens=1000, kind="interview_questions")
+    if not isinstance(out, dict):
+        raise LLMError("bad interview_questions reply")
+    return {"role": " ".join(str(out.get("role", "")).split())[:80],
+            "company": " ".join(str(out.get("company", "")).split())[:80],
+            "questions": [q for q in out.get("questions", []) if str(q).strip()][:4]}
 
 
-def interview_feedback(question, answer):
+def interview_feedback(question, answer, context=""):
+    """Feedback on one answer, knowing the vacancy and the CV: what this
+    recruiter wants to hear, and a better answer built only from facts the
+    person gave."""
     system = BASE_RULES + (
-        " Dá feedback a um estudante sobre uma resposta de entrevista em no máximo 3 frases: "
-        "um ponto forte, uma melhoria e um exemplo de frase melhor."
+        " Dá feedback, no tratamento 'você', sobre uma resposta de entrevista para a vaga do contexto, "
+        "em no máximo 4 frases curtas: um ponto forte; o que este recrutador queria ouvir e faltou "
+        "(ligado aos requisitos da vaga); e um exemplo de resposta melhor, usando só factos da resposta "
+        "ou do CV (ex.: uma experiência ou um resultado que ela tem e não mencionou). Nunca inventes "
+        "números, empresas ou experiências."
     )
-    return _call(system, f"Pergunta: {question}\nResposta: {answer}", max_tokens=800, kind="interview_feedback")
+    user = (f"Contexto:\n{context}\n\n" if context else "") + f"Pergunta: {question}\nResposta: {answer}"
+    return _call(system, user, max_tokens=800, kind="interview_feedback")
