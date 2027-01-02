@@ -407,20 +407,35 @@ its anonymous counts remain in `/stats` like any user's.
 first message) reads the ad with `llm.extract_requirements`, the same call the
 comparison uses, and keeps the title and requirements in the state.
 
-- **Without a CV:** the interview is about the vacancy.
+- **Without a CV:** the person ticks what they have, then the interview.
+  - **Tick list:** the skills the ad asks for (up to 8, required first;
+    conditions such as "residir em Maputo" are left out). On the website
+    each is a toggle button, then *Confirmar*. On WhatsApp, where buttons
+    pick only one, it is a numbered list answered with numbers ("2 4"), plus
+    a *Nenhuma* button. The message says to tick only what is true.
+  - **Levels:** for each ticked skill with a level, one tap: Básico /
+    Intermédio / Avançado, or for languages Básico / Intermédio / Fluente /
+    Nativo (a WhatsApp list). When the ad names a level, Lena shows it.
+    *saltar* leaves the level out. The level comes from the same AI call that
+    reads the ad (`level`, `scale` in `REQ_SCHEMA`), so it costs nothing extra.
   - **AI interview** (Smart, or the pilot with payments off):
-    `next_question` gets the title and requirements and asks about the
-    required ones first, one at a time.
+    `next_question` is told what was ticked (with levels) and what wasn't,
+    asks where the ticked ones were used, and never asks about the others.
   - **Fixed questions** (payments on, not Smart): name, contact, education,
-    experience, then one question per skill the ad asks for (required first,
-    at most 5): "A vaga pede *Excel avançado*. Tem isto? Diga onde o usou ou
-    aprendeu." Then languages and extras. "Não tenho" skips the requirement,
-    and nothing about it is saved, so the CV never claims it. This costs no
-    extra AI calls.
+    experience, then "Onde usou ou aprendeu *Excel*?" for up to 3 ticked
+    required skills (not languages), each optional (*Saltar*). Nothing
+    ticked: the usual skills question instead.
 - **The draft** is aimed at the vacancy: the summary and the order of skills
-  follow the requirements, and the AI is told never to claim one the person
-  didn't confirm. After the draft, "Ver o que falta" (`comparar`) shows the
-  comparison with the same ad, without reading it again.
+  follow the requirements. The ticked skills reach it as the person's
+  answer ("Excel (nível: intermédio)").
+- **Honest by design.** The AI is told what the person has, at which level,
+  and what they said they don't have. After every draft and edit,
+  `flow._keep_honest` also checks the result: a level above the one picked
+  is lowered ("Excel avançado" → "Excel intermédio"), and a requirement
+  they didn't tick is removed unless their own words (answers or edit
+  requests) mention it.
+- After the draft, "Ver o que falta" (`comparar`) shows the comparison with
+  the same ad, without reading it again.
 - **With a CV:** option 1 compares it with the ad, as before. *mesma* reuses
   the last ad.
 - *2 Criar CV sem vaga* forgets the vacancy.

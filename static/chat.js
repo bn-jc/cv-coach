@@ -88,8 +88,9 @@
   }
 
   // ---- quick replies: the server says which buttons go with each message ----
-  function showButtons(buttons, retryText) {
+  function showButtons(buttons, retryText, pick) {
     chips.innerHTML = "";
+    if (pick && pick.length) showPicks(pick);
     const all = [];
     if (retryText) all.push({ label: RETRY_LABEL, send: retryText, retry: true });
     for (const b of buttons || []) all.push(b);
@@ -105,6 +106,39 @@
     // The buttons take height from the chat: scroll again so the end of the
     // last message isn't hidden behind them.
     scrollDown();
+  }
+
+  // Several choices at once ("which of these skills do you have?"): each chip
+  // toggles, Confirmar sends the numbers ("2 4") and shows the labels.
+  function showPicks(pick) {
+    const chosen = new Set();
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.className = "chip chip-confirm";
+    confirm.disabled = true;
+    const update = () => {
+      confirm.disabled = chosen.size === 0;
+      confirm.textContent = chosen.size ? `Confirmar (${chosen.size})` : "Confirmar";
+    };
+    for (const p of pick) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "chip chip-pick";
+      el.setAttribute("aria-pressed", "false");
+      el.textContent = p.label;
+      el.addEventListener("click", () => {
+        if (chosen.has(p)) chosen.delete(p); else chosen.add(p);
+        el.setAttribute("aria-pressed", String(chosen.has(p)));
+        update();
+      });
+      chips.appendChild(el);
+    }
+    confirm.addEventListener("click", () => {
+      const picked = pick.filter((p) => chosen.has(p));
+      sendText(picked.map((p) => p.send).join(" "), { shown: picked.map((p) => p.shown || p.label).join(", ") });
+    });
+    update();
+    chips.appendChild(confirm);
   }
 
   // ---- sending ----
@@ -152,7 +186,7 @@
       if (!deleted) remember(r);
     }
     const last = [...replies].reverse().find((r) => r.type === "text") || {};
-    showButtons(last.buttons, last.retry ? lastSent : null);
+    showButtons(last.buttons, last.retry ? lastSent : null, last.pick);
 
     busy = false;
     send.disabled = false;
@@ -185,7 +219,7 @@
   if (history.length) {
     history.forEach(render);
     const last = [...history].reverse().find((h) => h.who !== "me");
-    showButtons(last && last.buttons);
+    showButtons(last && last.buttons, null, last && last.pick);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
     const start = new URLSearchParams(location.search);

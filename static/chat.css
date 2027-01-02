@@ -166,3 +166,9 @@ textarea {
   .ghost:hover, .chip:hover, .doc:hover, #send:hover,
   .ghost:active, .chip:active, .doc:active, #send:active, .fold-toggle:active { transform: none; }
 }
+
+/* Tick several: a pressed chip fills with the brand colour and gets a tick */
+.chip-pick[aria-pressed="true"], .chip-pick[aria-pressed="true"]:hover { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.chip-pick[aria-pressed="true"]::before { content: "✓ "; }
+.chip-confirm { border-color: var(--brand); font-weight: 600; }
+.chip-confirm:disabled { opacity: .5; cursor: default; }

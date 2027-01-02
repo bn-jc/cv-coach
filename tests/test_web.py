@@ -177,3 +177,18 @@ def test_old_database_gets_channel_column(tmp_path):
         "unknown": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "docx_sent": 0, "gap_report": 0},
         "web": {"users": 1, "messages": 1, "cv_completed": 0, "pdf_sent": 0, "docx_sent": 0, "gap_report": 0},
     }
+
+
+def test_the_skill_tick_list_reaches_the_website(app_db, monkeypatch):
+    import llm
+    from test_vaga_first import LEVELLED
+    from test_flow import AD
+    monkeypatch.setattr(llm, "extract_requirements", lambda ad: LEVELLED)
+    c = client(app_db[0])
+    say(c, "oi")
+    say(c, "1")
+    reply = say(c, AD)[0]
+    assert [p["label"] for p in reply["pick"]][:2] == ["Licenciatura em Contabilidade", "Excel (avançado)"]
+    assert reply["body"].startswith("Vaga: *Contabilista Júnior*.\nA vaga pede estas competências")
+    assert [b["label"] for b in reply["buttons"]] == ["Nenhuma"]
+    assert bodies(say(c, "2 4"))[0].startswith("Qual é o seu nível de *Excel*?")

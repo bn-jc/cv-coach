@@ -334,9 +334,10 @@ def draft_cv(answers, profile="student", job=""):
     `job` (the vacancy's title and requirements), the CV is aimed at it."""
     facts = _facts(answers)
     for_job = (
-        f"O CV é para esta vaga: {job}. Dá destaque aos factos que respondem aos requisitos: no resumo, "
+        f"O CV é para esta vaga: {job} Dá destaque aos factos que respondem aos requisitos: no resumo, "
         "e pondo primeiro as competências pedidas. Nunca digas que a pessoa tem um requisito que ela "
-        "não confirmou nos dados. " if job else "")
+        "não confirmou nos dados, e nunca ponhas um que disse não ter. Usa exactamente o nível que "
+        "a pessoa escolheu (ex.: 'Excel (intermédio)'), nunca um maior. " if job else "")
     system = BASE_RULES + (
         " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
         "verbos de ação, sem tabelas. 'summary' tem 2 a 3 frases: quem é, o que faz melhor e o que "
@@ -465,9 +466,10 @@ def next_question(facts, profile="student", asked=0, max_questions=8, last_quest
         "Se ok, 'clarify' vazio e continua, contando com essa resposta. "
         if last_question else "Ainda não há resposta a avaliar: 'answer_ok' true, 'clarify' vazio. ")
     for_job = (
-        f"A pessoa candidata-se a esta vaga: {job}. Pergunta primeiro pelo que a vaga pede, um requisito "
-        "de cada vez, começando pelos obrigatórios (onde o usou ou aprendeu, com exemplos), sem deixar o "
-        "básico (experiência, formação); se a pessoa disser que não tem um requisito, passa ao seguinte. "
+        f"A pessoa candidata-se a esta vaga: {job} Pergunta primeiro onde usou ou aprendeu os requisitos "
+        "que confirmou, um de cada vez, obrigatórios primeiro, pedindo um exemplo concreto, sem deixar o "
+        "básico (experiência, formação). Não perguntes pelos requisitos que disse não ter. Se a pessoa "
+        "ainda não escolheu, pergunta pelos requisitos obrigatórios, e se não tiver um, passa ao seguinte. "
         if job else "")
     system = BASE_RULES + (
         " Estás a entrevistar a pessoa para escrever o CV dela, uma pergunta de cada vez. " + for_job
@@ -544,8 +546,10 @@ REQ_SCHEMA = {
                     "text": {"type": "string"},
                     "kind": {"type": "string", "enum": ["required", "advantage"]},
                     "type": {"type": "string", "enum": ["skill", "condition"]},
+                    "level": {"type": "string"},
+                    "scale": {"type": "string", "enum": ["none", "skill", "language"]},
                 },
-                "required": ["text", "kind", "type"],
+                "required": ["text", "kind", "type", "level", "scale"],
                 "additionalProperties": False,
             },
         },
@@ -567,6 +571,11 @@ def extract_requirements(job_ad):
         "línguas, informática, comunicação, carta de condução); condition para o que um CV "
         "não mostra nem um curso resolve (ter computador ou telemóvel, disponibilidade de "
         "horário, viagens ou tipo de contrato, local de residência, idade, documentos). "
+        "'level': o nível que o anúncio pede, em poucas palavras (ex.: 'avançado', 'fluente', "
+        "'3 anos'), ou vazio se não diz. "
+        "'scale': language para uma língua; skill para uma competência que se mede por nível "
+        "(programa, ferramenta, técnica: básico, intermédio, avançado); none para o resto "
+        "(formação, anos de experiência, carta de condução, condições). "
         "'is_job_ad': false se o texto não for um anúncio de emprego, estágio ou bolsa (ex.: um CV, "
         "uma conversa, texto sem sentido); nesse caso 'requirements' vazio."
     )
