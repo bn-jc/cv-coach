@@ -191,3 +191,10 @@ def test_a_city_typed_alone_is_kept_with_the_phone_that_follows(fake_llm):
     assert state["ti"] == 1
     state, _ = run(["842217064"], state)
     assert state["answers"]["contacto"] == "842217064, Maputo"
+
+
+def test_the_ready_made_cvs_are_one_tap_from_the_menu(fake_llm):
+    for first in ("6", "oficio"):
+        state, replies = run(["oi", first])
+        assert state["step"] == "tpl_pick" and "Motorista" in [b["label"] for b in replies[0]["web_buttons"]]
+    assert "6 CV pronto para ofícios" in flow.MENU
