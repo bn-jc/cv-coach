@@ -276,6 +276,15 @@ WhatsApp and for demos. It runs the same flow as WhatsApp.
   proxy, run `uvicorn --proxy-headers` so the real client IP is used.
 - **Deleting data** ("apagar os meus dados" + SIM) also forgets PDF links and
   gives the browser a new anonymous id.
+- **Fuller CVs**: the first draft writes full sentences from short answers
+  (`llm.FULL_RULE`: a 3-4 sentence summary, each task explained in 12-20
+  words, never a new fact). Before the CV is shown, quick tap questions fill
+  what it lacks (`flow._gaps`: when the latest job started, where the course
+  was done, languages, more tasks for a job with few lines); each can be
+  skipped and answers go in as typed. If the page is still under about half
+  full (`pdf.is_thin`), one "Médio" pass runs. A short CV is set in larger
+  type (12pt down to 9pt to fit). `CV_FILL_GAPS=0` turns the questions and
+  the extra pass off.
 - **Validation**: after every CV is written or revised (`draft_cv`,
   `revise_cv`, so also lengths, additions and edits), `llm.validate_cv` has
   the AI check it against the person's data: invented facts, notes to the

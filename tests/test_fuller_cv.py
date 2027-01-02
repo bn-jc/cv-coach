@@ -147,7 +147,7 @@ def test_prompts_ask_for_the_fuller_layout_and_untranslated_titles(fake_llm):
     for kind in ("draft_cv", "revise_cv"):
         system = [c for c in fake_llm.calls if c["kind"] == kind][-1]["system"]
         assert "'projects'" in system and "'certifications'" in system and "Não traduzas cargos" in system
-    assert "2 a 3 frases" in [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["system"]
+    assert "3 a 4 frases (50 a 80 palavras)" in [c for c in fake_llm.calls if c["kind"] == "draft_cv"][-1]["system"]
 
 
 # ---------- more than one job ----------

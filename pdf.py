@@ -11,12 +11,14 @@ _env = Environment(loader=FileSystemLoader(Path(__file__).with_name("templates")
 # All layouts are single-column with real text, so all stay ATS-friendly.
 # For each, try the first font size, then shrink a little to stay on one page.
 LAYOUTS = {
+    # A short CV is set larger so it uses the page; a long one shrinks to fit.
+    # "base": the usual size (Word, and for measuring how long a CV is).
     "classico": {"name": "Clássico", "desc": "simples, preto e branco",
-                 "sizes": (10.5, 10, 9.5, 9)},
+                 "sizes": (12, 11.5, 11, 10.5, 10, 9.5, 9), "base": 10.5},
     "moderno": {"name": "Moderno", "desc": "nome e títulos a cor",
-                "sizes": (10.5, 10, 9.5, 9)},
+                "sizes": (12, 11.5, 11, 10.5, 10, 9.5, 9), "base": 10.5},
     "compacto": {"name": "Compacto", "desc": "cabe mais numa página",
-                 "sizes": (9.5, 9, 8.5, 8)},
+                 "sizes": (10.5, 10, 9.5, 9, 8.5, 8), "base": 9.5},
 }
 DEFAULT_LAYOUT = "classico"
 FONT_SIZES = LAYOUTS[DEFAULT_LAYOUT]["sizes"]
@@ -81,7 +83,21 @@ def page_count(cv, layout=DEFAULT_LAYOUT):
     except (ImportError, OSError):
         return None
     layout = _layout(layout)
-    return len(HTML(string=render_html(cv, LAYOUTS[layout]["sizes"][0], layout)).render().pages)
+    return len(HTML(string=render_html(cv, LAYOUTS[layout]["base"], layout)).render().pages)
+
+
+def is_thin(cv, share=0.55, layout=DEFAULT_LAYOUT):
+    """True when the CV fills less than `share` of one page at the usual size:
+    it is rendered with an empty block taking the rest; still one page means
+    the content is shorter. None when the PDF library isn't installed."""
+    try:
+        from weasyprint import HTML
+    except (ImportError, OSError):
+        return None
+    layout = _layout(layout)
+    html = render_html(cv, LAYOUTS[layout]["base"], layout).replace(
+        "</body>", f'<div style="height:{(1 - share) * 267:.0f}mm"></div></body>')   # 267mm: A4 inside the margins
+    return len(HTML(string=html).render().pages) == 1
 
 
 def filename(cv):

@@ -347,6 +347,14 @@ def _profile(p):
 DETAILS_RULE = ("Em 'details' da experiência, escreve só tarefas, projectos ou resultados dados "
                 "pelo utilizador. Nunca escrevas uma frase que só repete o cargo ou a empresa "
                 "(ex.: 'Desempenho da função de Contabilista na Mcel'); sem factos, deixa 'details' vazio. ")
+# A full CV from the facts given: short answers still make full sentences.
+FULL_RULE = ("Escreve um CV cheio, nunca uma lista seca: 'summary' com 3 a 4 frases (50 a 80 palavras): quem é, "
+             "a experiência ou formação, o que faz melhor e o que traz à função. Em 'details' de cada emprego, "
+             "estágio ou curso com tarefas dadas, cada tarefa numa frase completa de 12 a 20 palavras que explica "
+             "como, com quê e para quê, a partir do que a pessoa disse (ex.: 'Corrigi erros' -> 'Corrigi erros "
+             "reportados pelos utilizadores, analisando a causa e testando a correcção antes de a publicar'). "
+             "Competências agrupadas por tema, uma por linha ('Tema: a, b, c'). Cheio é explicar melhor, nunca "
+             "inventar: sem tarefas, números, empresas, datas ou ferramentas que a pessoa não deu. ")
 # Structure that uses every fact the person gave, without adding any.
 LAYOUT_RULE = ("Usa todos os factos dados. Resultados com números vão no emprego ou estágio a que "
                "pertencem, em 'details'. Projectos (pessoais, do curso ou do emprego) com "
@@ -429,14 +437,13 @@ def draft_cv(answers, profile="student", job="", trade=""):
         "não confirmou nos dados, e nunca ponhas um que disse não ter. Usa exactamente o nível que "
         "a pessoa escolheu (ex.: 'Excel (intermédio)'), nunca um maior. " if job else "")
     system = BASE_RULES + (
-        " Cria um CV de uma página, adequado a sistemas ATS: frases curtas, "
-        "verbos de ação, sem tabelas. 'summary' tem 2 a 3 frases: quem é, o que faz melhor e o que "
-        "traz, só com factos dados. "
+        " Cria um CV de uma página, adequado a sistemas ATS: frases claras, "
+        "verbos de ação, sem tabelas. "
         + PROFILE_CV[_profile(profile)] +
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
         "Se o utilizador não tem experiência, 'experience' fica vazio. "
         "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
-        + DETAILS_RULE + LAYOUT_RULE + for_job + (TRADE_RULE.format(trade=trade) if trade else "")
+        + DETAILS_RULE + LAYOUT_RULE + for_job + (TRADE_RULE.format(trade=trade) if trade else FULL_RULE)
     )
     cv = _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
     return validate_cv(cv, facts, job=job, trade=trade)[0]
