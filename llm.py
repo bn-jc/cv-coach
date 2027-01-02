@@ -8,6 +8,7 @@ certificates. If the user did not give it, leave it out.
 """
 import contextvars
 import json
+import logging
 import os
 import re
 import time
@@ -357,6 +358,67 @@ LAYOUT_RULE = ("Usa todos os factos dados. Resultados com números vão no empre
                "experiência. ")
 
 
+# ---------- Validation: the AI checks the CV it wrote ----------
+
+log = logging.getLogger("cv_coach.llm")
+VALIDATE_CV = os.environ.get("CV_VALIDATION", "1") != "0"
+ISSUE_KINDS = ["inventado", "nota_a_pessoa", "duplicado", "seccao_errada", "voz_misturada", "nivel_acima",
+               "requisito_nao_confirmado"]
+VALIDATE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "issues": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"problem": {"type": "string", "enum": ISSUE_KINDS}, "text": {"type": "string"}},
+            "required": ["problem", "text"], "additionalProperties": False}},
+        "cv": CV_SCHEMA,
+    },
+    "required": ["issues", "cv"],
+    "additionalProperties": False,
+}
+
+
+def validate_cv(cv, facts, request="", job="", trade=""):
+    """A second look, by the AI, at the CV it just wrote: everything in it
+    must come from the person's data. Returns (cv, issue kinds). Without
+    issues the CV is returned unchanged; with issues, the corrected one,
+    cleaned again. If the check itself fails, the CV stands as it was."""
+    if not VALIDATE_CV:
+        return cv, []
+    content = {k: v for k, v in cv.items() if k in CV_SCHEMA["properties"]}
+    system = BASE_RULES + (
+        " És o revisor. Verifica o CV contra os dados da pessoa, frase a frase, e aponta em 'issues': "
+        "inventado (tarefa, resultado, número, empresa, escola, data, ferramenta, lugar ou certificado que "
+        "não está nos dados; explicar melhor uma tarefa dada NÃO é inventar); nota_a_pessoa (notas, "
+        "explicações ou pedidos à pessoa dentro do CV); duplicado (o mesmo facto repetido, ex.: a língua em "
+        "competências e em línguas); seccao_errada (ex.: carta de condução em competências); voz_misturada "
+        "('eu' numa parte e terceira pessoa noutra); nivel_acima (um nível maior do que a pessoa deu); "
+        "requisito_nao_confirmado (um requisito da vaga que a pessoa não confirmou). Em 'text', a frase "
+        "com o problema. Em 'cv', o CV corrigido: tira ou corrige só o que apontaste e deixa o resto "
+        "igual, palavra por palavra. Sem problemas: 'issues' vazio e 'cv' igual ao recebido. "
+        + (f"Vaga (a pessoa confirmou só o que está nos dados): {job} " if job else "")
+        + (f"Trabalho prático: {trade}; as tarefas vêm de uma lista que a pessoa marcou. " if trade else "")
+    )
+    user = (f"Dados da pessoa:\n{facts}\n\n"
+            + (f"Último pedido (um pedido de estilo; só é facto o que a pessoa escreveu nele): {request}\n\n"
+               if request else "")
+            + f"CV (JSON):\n{json.dumps(content, ensure_ascii=False)}")
+    try:
+        out = _call(system, user, VALIDATE_SCHEMA, max_tokens=4000, kind="validate_cv")
+    except LLMError:
+        log.warning("CV validation failed; keeping the CV as written")
+        return cv, []
+    if not isinstance(out, dict):
+        return cv, []
+    issues = [i for i in out.get("issues") or [] if isinstance(i, dict) and i.get("problem") in ISSUE_KINDS]
+    kinds = sorted({i["problem"] for i in issues})
+    if not issues or not isinstance(out.get("cv"), dict) or not out["cv"].get("name"):
+        return cv, kinds
+    log.info("CV validation fixed: %s", ", ".join(kinds))      # kinds only: no CV text in the logs
+    fixed = _clean_cv(out["cv"], facts + ("\n" + request if request else ""))
+    return {**cv, **{k: fixed[k] for k in fixed if k in CV_SCHEMA["properties"]}}, kinds
+
+
 def draft_cv(answers, profile="student", job="", trade=""):
     """answers: dict of question key -> user's text. Returns a CV dict. With
     `job` (the vacancy's title and requirements), the CV is aimed at it."""
@@ -376,7 +438,8 @@ def draft_cv(answers, profile="student", job="", trade=""):
         "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
         + DETAILS_RULE + LAYOUT_RULE + for_job + (TRADE_RULE.format(trade=trade) if trade else "")
     )
-    return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
+    cv = _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
+    return validate_cv(cv, facts, job=job, trade=trade)[0]
 
 
 # Ready-made CVs for practical jobs (templates.py): the person ticked tasks from a list.
@@ -418,7 +481,8 @@ def revise_cv(cv, instruction, answers, earlier_edits=(), profile="student"):
     )
     user = (f"Dados originais:\n{facts}\n\nCV atual (JSON):\n"
             f"{json.dumps(cv, ensure_ascii=False)}\n\nPedido: {instruction}")
-    return _clean_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
+    out = _clean_cv(_call(system, user, CV_SCHEMA, kind="revise_cv"), facts + "\n" + instruction)
+    return validate_cv(out, facts, request=instruction)[0]
 
 
 # ---------- Tasks to confirm ----------

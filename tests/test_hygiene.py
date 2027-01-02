@@ -45,6 +45,8 @@ class FakeClient:
         elif schema is llm.JUDGE_SCHEMA:
             out = json.dumps({"results": [{"requirement": r, "status": "missing", "reason": "", "course_ids": []}
                                           for r in ["Excel avançado", "SQL"]]})
+        elif schema is llm.VALIDATE_SCHEMA:
+            out = json.dumps({"issues": [], "cv": {}})
         elif schema is llm.IV_SCHEMA:
             out = json.dumps({"role": "Contabilista", "company": "", "questions": ["A?", "B?", "C?"]})
         elif schema is llm.TASKS_SCHEMA:
@@ -120,7 +122,7 @@ def test_each_step_names_its_kind(fake_llm):
         state, _ = flow.handle(state, m)
     assert {c["kind"] for c in fake_llm.calls} == {
         "suggest_tasks", "draft_cv", "revise_cv", "extract_requirements", "judge_requirements",
-        "cover_letter", "interview_questions", "interview_feedback"}
+        "cover_letter", "interview_questions", "interview_feedback", "validate_cv"}
 
 
 # ---------- /stats ----------
@@ -129,16 +131,17 @@ def test_stats_show_tokens_cost_and_unit_costs(app_db, client_api):
     for m in ["oi", "2", "estudante"] + ANSWERS + ["menu", "1", AD]:
         app_db.process("258840000001", m, channel="web")
     s = stats(app_db)["llm"]
-    # examples (after the course) + tasks (after experience) + draft + extract + judge
-    assert s["calls"] == 5
-    assert s["input_tokens"] == 5000 and s["output_tokens"] == 2500
-    assert s["estimated_cost_usd"] == pytest.approx(5 * 0.014)
-    assert s["cost_per_cv_usd"] == pytest.approx(5 * 0.014)
-    assert s["cost_per_gap_report_usd"] == pytest.approx(5 * 0.014)
-    assert set(s["by_kind"]) == {"suggest_tasks", "draft_cv", "extract_requirements", "judge_requirements"}
+    # examples (after the course) + tasks (after experience) + draft + its check + extract + judge
+    assert s["calls"] == 6
+    assert s["input_tokens"] == 6000 and s["output_tokens"] == 3000
+    assert s["estimated_cost_usd"] == pytest.approx(6 * 0.014)
+    assert s["cost_per_cv_usd"] == pytest.approx(6 * 0.014)
+    assert s["cost_per_gap_report_usd"] == pytest.approx(6 * 0.014)
+    assert set(s["by_kind"]) == {"suggest_tasks", "draft_cv", "validate_cv", "extract_requirements",
+                                 "judge_requirements"}
     assert s["by_kind"]["draft_cv"]["avg_input_tokens"] == 1000
-    assert s["by_model"] == {"claude-opus-5-5": 5}
-    assert s["daily"][0]["calls"] == 5
+    assert s["by_model"] == {"claude-opus-5-5": 6}
+    assert s["daily"][0]["calls"] == 6
 
 
 def test_usage_rows_have_no_user_link(app_db, client_api):

@@ -30,6 +30,7 @@ class FakeLLM:
         self.tasks = None   # optional: {"role", "tasks"} offered after the experience answer
         self.refine = None  # optional: questions for "Refinar CV"
         self.verdict = None  # optional: {"answer_ok", "clarify"} for the Smart answer check
+        self.validate = None   # optional: the validator's reply ({"issues": [...], "cv": {...}})
         self.next_qs = None  # optional: Smart interview questions, as (topic, question); then done
         self.fail = False
         self.proof = None    # optional: personal "where did you use it?" questions
@@ -63,6 +64,8 @@ class FakeLLM:
             return self.tasks or {"role": "", "tasks": []}
         if schema is llm.PROOF_SCHEMA:
             return {"questions": list(self.proof or [])}
+        if schema is llm.VALIDATE_SCHEMA:   # default: nothing wrong; tests set .validate to a reply
+            return self.validate if self.validate is not None else {"issues": [], "cv": {}}
         if schema is llm.IV_SCHEMA:
             return {"role": "Contabilista", "company": "", "questions": ["Fale de si.", "Porquê esta vaga?", "Um defeito?"]}
         return "Texto gerado."
