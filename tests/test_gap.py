@@ -250,7 +250,7 @@ def test_conditions_are_not_judged_and_advantages_not_counted():
     assert "• Possuir computador e smartphone" in out and "• Residência em Maputo" in out
     assert "❌ Possuir" not in out and "❌ Residência" not in out
     assert "Sem curso no nosso catálogo" not in out      # every gap has a tip instead
-    assert "mostre-o no CV (→)" in out
+    assert "acrescente-o ao CV antes de se candidatar" in out
 
 
 def test_keyword_fallback_also_skips_conditions():

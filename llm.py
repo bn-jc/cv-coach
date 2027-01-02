@@ -170,12 +170,29 @@ def _numbers(text):
     return set(re.findall(r"\d+", text))
 
 
+_ONGOING = r"(?:presente|actual|atual|hoje|agora|now|present)"
+
+
+def _durations(text, this_year=None):
+    """Year counts the user's own dates give: '2019-2026' allows 7, and
+    '2019 - presente' allows the years up to now. Lets the CV say '7 anos
+    de experiência' without that counting as an invented number."""
+    this_year = this_year or time.localtime().tm_year
+    found = set()
+    for a, b in re.findall(rf"((?:19|20)\d\d)\s*(?:-|–|—|a|até|ate|to)\s*((?:19|20)\d\d|{_ONGOING})",
+                           text.lower()):
+        end = int(b) if b.isdigit() else this_year
+        if end > int(a):
+            found.add(str(end - int(a)))
+    return found
+
+
 def ground_cv(cv, source):
     """Remove what the model may have invented: employers or schools the user
     never mentioned, and dates or numbers that are not in the user's text."""
     src_norm = normalize(source)
     src_words = set(norm(source).split())  # doubled letters collapsed: "bcii" -> "bci"
-    src_nums = _numbers(source)
+    src_nums = _numbers(source) | _durations(source)
 
     def seen(word):
         # Exact, or a close spelling the model corrected ("vodacon" -> "vodacom").
@@ -297,7 +314,9 @@ def draft_cv(answers, profile="student"):
         "verbos de ação, sem tabelas. 'summary' tem no máximo 2 frases. "
         + PROFILE_CV[_profile(profile)] +
         "Em 'dates' usa só datas dadas pelo utilizador; se não houver, deixa vazio. "
-        "Se o utilizador não tem experiência, 'experience' fica vazio. " + DETAILS_RULE
+        "Se o utilizador não tem experiência, 'experience' fica vazio. "
+        "Podes dizer quantos anos de experiência tem, calculados só a partir das datas que deu. "
+        + DETAILS_RULE
     )
     return _clean_cv(_call(system, f"Dados do utilizador:\n{facts}", CV_SCHEMA, kind="draft_cv"), facts)
 

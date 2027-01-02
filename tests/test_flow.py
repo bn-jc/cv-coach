@@ -571,3 +571,55 @@ def test_no_offer_without_experience_or_when_the_ai_fails(fake_llm, monkeypatch)
 def test_task_answers_are_read(msg, picked, own):
     got, text_ = flow._picked_tasks(msg, OFFER["tasks"])
     assert got == [OFFER["tasks"][i] for i in picked] and text_ == own
+
+
+# ---------- Editing the CV after accepting it (critique: the report's advice led nowhere) ----------
+
+def _buttons(reply):
+    return [b["label"] for b in reply.get("buttons") or []]
+
+
+def test_gap_report_offers_to_improve_the_cv_and_reopens_it(fake_llm):
+    fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "tip": "", "course_ids": []}
+                                   for r in REQS]
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["ok", "1", "menu", "2", AD], state)
+    assert _buttons(replies[1])[0] == "Melhorar o CV"
+    state, replies = flow.handle(state, "editar")
+    assert state["step"] == "cv_review" and events(replies) == ["cv_reopened"]
+    assert "Ana Machava" in texts(replies)[0] and texts(replies)[1] == flow.EDIT_PROMPT
+    state, replies = flow.handle(state, "acrescenta: fiz apresentações na faculdade")
+    assert state["cv"]["summary"].startswith("Revisto: acrescenta: fiz apresentações")
+    assert state["edits"][-1] == "acrescenta: fiz apresentações na faculdade"
+
+
+def test_menu_create_asks_before_replacing_an_existing_cv(fake_llm):
+    state, _ = build_cv(fake_llm)
+    state, replies = run(["menu", "1"], state)
+    assert state["step"] == "menu" and _buttons(replies[0]) == ["Editar este CV", "Criar um novo"]
+    state, replies = flow.handle(state, "criar novo")
+    assert state["step"] == "cv_profile"
+
+
+def test_edit_without_a_cv_offers_to_create_one(fake_llm):
+    state, replies = run(["oi", "editar"])
+    assert state["step"] == "menu" and "Ainda não tem um CV" in texts(replies)[0]
+
+
+def test_pasted_cv_report_has_no_edit_button(fake_llm):
+    state, replies = run(["oi", "2", "João Cossa. Técnico de vendas na Vodacom 2021-2023. Excel, atendimento.", AD])
+    assert "Melhorar o CV" not in _buttons(replies[1])
+
+
+# ---------- Year counts worked out from the user's own dates ----------
+
+def test_durations_come_from_the_users_date_ranges():
+    text_ = "Vodacom, 2019-2026; BCI, 2016 a 2019; Estágio 2022 – presente; 1990 2000"
+    assert llm._durations(text_, this_year=2027) == {"7", "3", "5"}
+
+
+def test_summary_keeps_years_of_experience_but_not_invented_numbers():
+    cv = {"summary": "Data Engineer com 7 anos na Vodacom. Liderou 12 projectos.", "experience": [],
+          "education": [], "skills": [], "languages": [], "extras": []}
+    assert llm.ground_cv(cv, "experiencia: Data Engineer, Vodacom, 2019-2026")["summary"] == \
+        "Data Engineer com 7 anos na Vodacom."

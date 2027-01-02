@@ -277,5 +277,5 @@ def format_report(report, catalogue, job_title=""):
     if required and not required_gaps:
         lines.append("\nO seu CV cobre todos os requisitos obrigatórios. Candidate-se!")
     elif any(r.get("tip") for r in gaps):
-        lines.append("\nSe tem o que falta, mostre-o no CV (→) antes de se candidatar.")
+        lines.append("\nSe tem o que falta, acrescente-o ao CV antes de se candidatar.")
     return "\n".join(lines)
