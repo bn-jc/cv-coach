@@ -11,8 +11,9 @@ whatever address the site is served on. Change them with environment variables:
   BRAND_TAGLINE  one line under the name
 
 The chat, the website and the link preview text all read from here. (The
-link-preview image static/og.png has the name drawn in it, so regenerate it
-if it changes.) Internal names such as CV_COACH_MODEL stay as they are.
+link-preview image static/og.png has the name drawn in it, and the icons
+static/icon*.svg/png and apple-touch-icon.png show the letter L, so redraw
+them if the name changes.) Internal names such as CV_COACH_MODEL stay as they are.
 """
 import os
 

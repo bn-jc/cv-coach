@@ -37,7 +37,7 @@ def last_buttons(replies):
 
 @pytest.fixture
 def review(fake_llm):
-    state, _ = run(["oi", "1", "estudante"] + ANSWERS)
+    state, _ = run(["oi", "2", "estudante"] + ANSWERS)
     assert state["step"] == "cv_review"
     return state
 
@@ -69,19 +69,20 @@ def test_vocab_typos_only_on_long_enough_words():
 
 # ---------- menu ----------
 
-@pytest.mark.parametrize("msg", ["1", "1.", "1)", "um", "Criar CV", "criar curriculo", "1 Criar CV", "opção 1"])
-def test_menu_option_one_variants(fake_llm, msg):
+@pytest.mark.parametrize("msg", ["2", "2.", "2)", "dois", "Criar CV", "criar curriculo", "2 Criar CV sem vaga", "opção 2",
+                                 "Criar CV sem vaga"])
+def test_menu_option_create_variants(fake_llm, msg):
     state, replies = run(["oi", msg])
     assert state["step"] == "cv_profile"                 # "Criar CV" first asks student or worker
 
 
 @pytest.mark.parametrize("msg", ["menu", "Menu!", "mneu", "MENU", "voltar", "Olá!", "ola", "bom dia!", "Boa tarde"])
 def test_menu_and_greeting_variants(fake_llm, msg):
-    state, _ = run(["oi", "1", "estudante", "Ana Machava"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava"])
     state, replies = flow.handle(state, msg)
     assert state["step"] == "menu"
-    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Escrever carta", "Treinar entrevista",
-                                     "Refinar CV"]
+    assert last_buttons(replies) == ["Candidatar a uma vaga", "Criar CV sem vaga", "Escrever carta",
+                                     "Treinar entrevista", "Refinar CV"]
 
 
 @pytest.mark.parametrize("msg", ["obrigado", "Obrigada!", "obg", "valeu", "Kanimambo"])
@@ -157,7 +158,7 @@ def test_anything_else_cancels_delete(fake_llm, msg):
 # ---------- free-text steps keep the student's words ----------
 
 def test_command_words_are_answers_inside_the_cv_questions(fake_llm):
-    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Apagar dados pessoais de clientes, KPMG"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Apagar dados pessoais de clientes, KPMG"])
     assert state["answers"]["formacao"] == "Apagar dados pessoais de clientes, KPMG"
     assert state["step"] == "cv_q"
 
@@ -174,7 +175,7 @@ def test_sim_is_an_interview_answer(fake_llm):
 def test_same_ad_variants(fake_llm, review, msg):
     fake_llm.judge = lambda user: [{"requirement": r, "status": "missing", "reason": "", "course_ids": []}
                                    for r in ["a", "b", "c", "d"]]
-    state, _ = run(["menu", "2", AD, "3"], review)
+    state, _ = run(["menu", "1", AD, "3"], review)
     state, replies = flow.handle(state, msg)
     assert texts(replies)[0]["body"] == "Texto gerado."
 
@@ -189,7 +190,7 @@ def test_menu_buttons_send_the_option_numbers(fake_llm):
 
 
 def test_buttons_through_the_whole_cv(fake_llm):
-    state, replies = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Lic"])
+    state, replies = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Lic"])
     assert last_buttons(replies) == ["Nenhuma"]                        # question 4
     state, replies = run(["nenhuma", "Excel"], state)
     assert last_buttons(replies) == ["Nenhum"]                         # question 6
@@ -219,7 +220,7 @@ def test_delete_buttons(fake_llm):
 
 
 def test_llm_error_offers_retry_and_menu(fake_llm):
-    state, _ = run(["oi", "1", "estudante"] + ANSWERS[:-1])
+    state, _ = run(["oi", "2", "estudante"] + ANSWERS[:-1])
     fake_llm.fail = True
     state, replies = flow.handle(state, ANSWERS[-1])
     err = texts(replies)[0]
@@ -263,14 +264,14 @@ def test_web_gets_short_menu_and_buttons(client):
 
 
 def test_web_marks_the_draft_as_foldable(client):
-    for m in ["oi", "1", "estudante"] + ANSWERS[:-1]:
+    for m in ["oi", "2", "estudante"] + ANSWERS[:-1]:
         client.post("/api/message", json={"text": m})
     replies = client.post("/api/message", json={"text": ANSWERS[-1]}).json()["replies"]
     assert replies[0]["fold"] is True and "fold" not in replies[1]
 
 
 def test_web_error_offers_retry(client, fake_llm):
-    for m in ["oi", "1", "estudante"] + ANSWERS[:-1]:
+    for m in ["oi", "2", "estudante"] + ANSWERS[:-1]:
         client.post("/api/message", json={"text": m})
     fake_llm.fail = True
     replies = client.post("/api/message", json={"text": ANSWERS[-1]}).json()["replies"]
@@ -362,8 +363,8 @@ def test_answers_and_edit_requests_are_not_commands(message):
 
 
 @pytest.mark.parametrize("message,option", [
-    ("kero uma carta", "3"), ("quero treinar", "4"), ("kero comparar com uma vaga", "2"),
-    ("comparar o meu cv", "2"), ("fazer curriculum vitae", "1"), ("entrevista pf lena", "4"),
+    ("kero uma carta", "3"), ("quero treinar", "4"), ("kero comparar com uma vaga", "1"),
+    ("comparar o meu cv", "1"), ("fazer curriculum vitae", "2"), ("entrevista pf lena", "4"),
     ("carta apresentacao", "3"), ("nao quero carta", None), ("bom dia", None),
 ])
 def test_menu_understands_keywords(message, option):

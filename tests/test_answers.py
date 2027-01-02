@@ -34,7 +34,7 @@ def test_nonsense_is_caught(key, msg, hint):
 
 
 def test_a_bad_answer_is_asked_again_and_not_stored(fake_llm):
-    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567"])
     state, replies = run(["asdfgh"], state)
     assert "formacao" not in state["answers"] and state["q"] == 2
     body = texts(replies)[0]
@@ -45,14 +45,14 @@ def test_a_bad_answer_is_asked_again_and_not_stored(fake_llm):
 
 
 def test_name_and_contact_say_what_to_write(fake_llm):
-    state, replies = run(["oi", "1", "estudante", "Ana"])
+    state, replies = run(["oi", "2", "estudante", "Ana"])
     assert texts(replies)[0] == answers.NAME_HINT and state["q"] == 0
     state, replies = run(["Ana Machava", "Maputo"], state)
     assert texts(replies)[0] == answers.CONTACT_HINT and state["q"] == 1
 
 
 def test_gibberish_edit_request_spends_no_ai_call(fake_llm):
-    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM",
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM",
                     "nenhuma", "Excel", "Português"])
     calls = len(fake_llm.calls)
     state, replies = run(["qwerty asdfgh"], state)
@@ -63,8 +63,8 @@ def test_text_that_is_not_a_job_ad_is_refused(fake_llm, monkeypatch):
     import llm
     monkeypatch.setattr(llm, "extract_requirements",
                         lambda ad: {"is_job_ad": False, "job_title": "", "requirements": []})
-    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM",
-                    "nenhuma", "Excel", "Português", "ok", "menu", "2"])
+    state, _ = run(["oi", "2", "estudante", "Ana Machava", "84 123 4567", "Contabilidade, UEM",
+                    "nenhuma", "Excel", "Português", "ok", "menu", "1"])
     state, replies = run(["Olá, hoje fui à praia com os meus amigos e depois comemos matapa em casa da avó."],
                          state)
     assert texts(replies)[0] == flow.NOT_AN_AD and "job_ad" not in state

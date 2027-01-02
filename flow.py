@@ -13,6 +13,7 @@ deleted. Replies:
 - {"type": "event", "name": str}  usage tracking only, never sent
 """
 import copy
+import os
 import re
 
 import answers
@@ -26,9 +27,9 @@ import word
 from textmatch import NEGATIONS, Vocab, norm, same_word
 
 MENU = (
-    f"{brand.HELLO} Toque numa opção ou responda com um número:\n"
-    "1 Criar CV\n"
-    "2 Comparar CV com uma vaga\n"
+    f"{brand.HELLO} Cole aqui o anúncio de uma vaga e eu faço o CV para ela. Ou escolha um número:\n"
+    "1 Candidatar a uma vaga\n"
+    "2 Criar CV sem vaga\n"
     "3 Carta de apresentação\n"
     "4 Simular entrevista\n"
     "5 Refinar CV\n"
@@ -71,18 +72,40 @@ CV_QUESTIONS_WORKER = [
                        "(ex.: inglês fluente, carta de condução). Se nada, escreva *nenhum*."),
 ]
 QUESTION_SETS = {"student": CV_QUESTIONS, "worker": CV_QUESTIONS_WORKER}
+# Optional follow-ups after the experience answer (not counted in "6
+# perguntas"): a result, and for workers an earlier job. More facts, fuller CV.
+FOLLOW_UPS = {
+    "resultados": {
+        "worker": ("Um resultado concreto nesse trabalho, com números se puder?\n"
+                   "Ex.: reduzi o tempo dos relatórios de 2 dias para 2 horas"),
+        "student": ("Um resultado concreto nisso, com números se puder?\n"
+                    "Ex.: nota 17 no trabalho final; organizei uma feira com 200 visitantes"),
+    },
+    "anterior": {
+        "worker": ("Teve outro emprego antes deste? Cargo, empresa e anos.\n"
+                   "Ex.: Assistente, BCI, 2016-2019"),
+    },
+}
+# Tests turn this off to keep the plain 6-question path; on in production.
+ASK_FOLLOW_UPS = True
+NO_MORE = Vocab("nao", "nao tive", "nao tenho", "nenhum", "nenhuma", "so esse", "so este", "e o unico",
+                "foi o unico", "primeiro emprego")
 # Smart mode: name and contact are fixed; the AI writes every later question.
 SMART_QUESTIONS = [(k, re.sub(r"^\d/\d ", "", body)) for k, body in CV_QUESTIONS[:2]]
 MAX_AI_QUESTIONS = 8
+# While payments are off (the pilot: everything free), "Criar CV" uses the AI
+# interview, which gets more facts and so a fuller CV. AI_INTERVIEW_WHEN_FREE=0
+# keeps the 6 fixed questions.
+AI_INTERVIEW_WHEN_FREE = os.getenv("AI_INTERVIEW_WHEN_FREE", "1") == "1"
 ENOUGH = Vocab("ja chega", "chega", "terminar", "termina", "acabar", "acabei", "e tudo", "so isso",
                "pronto", "ja esta")
 SMART_YES = Vocab("sim", "quero", "quero o smart", "quero smart", "pagar", "activar", "ativar", "aceito")
 SMART_NO = Vocab("agora nao", "nao", "nao quero", "depois", "mais tarde", "nao obrigado", "nao obrigada")
 NOT_NOW = "Sem problema. O que quer fazer agora?"
-SMART_ACTIVE = ("O modo Smart já está activo. Escreva *1* para criar o CV com perguntas à sua medida, "
-                "ou *5* para refinar o CV.")
-SMART_ON = ("Modo Smart activado. Escreva *1* para criar o CV com perguntas à sua medida, "
-            "ou *5* para refinar o CV.")
+SMART_ACTIVE = ("O modo Smart já está activo: as perguntas do CV são feitas à sua medida. Escreva *1* "
+                "para se candidatar a uma vaga, *2* para criar o CV sem vaga, ou *5* para refinar o CV.")
+SMART_ON = ("Modo Smart activado: as perguntas do CV são feitas à sua medida. Escreva *1* para se "
+            "candidatar a uma vaga, *2* para criar o CV sem vaga, ou *5* para refinar o CV.")
 NO_CHANGES = "Sem alterações ao CV. O que quer fazer agora?"
 SMART_HINT = ("Dica: no modo *Smart* a IA faz perguntas à sua medida e o CV fica mais completo. "
               "Escreva *smart* para saber mais.")
@@ -132,12 +155,14 @@ LAYOUT_CMDS = Vocab("modelo", "modelos", "mudar modelo", "mudar o modelo", "outr
 SAME_AD = Vocab("mesma", "a mesma", "mesma vaga", "a mesma vaga", "essa", "essa vaga", "essa mesma",
                 "sim a mesma", "sim essa", "sim", "s")
 MENU_OPTIONS = {
-    "1": Vocab("1", "um", "uma", "opcao 1", "numero 1", "criar cv", "criar o cv", "criar curriculo",
-               "fazer cv", "fazer o cv", "fazer curriculo", "cv", "curriculo", "criar o meu cv",
-               "criar meu cv", "fazer o meu cv", "fazer meu cv", "fazer um cv"),
-    "2": Vocab("2", "dois", "duas", "opcao 2", "numero 2", "comparar", "comparar cv",
-               "comparar com vaga", "comparar cv com uma vaga", "comparar com uma vaga", "vaga",
-               "comparar o meu cv", "comparar meu cv"),
+    "1": Vocab("1", "um", "uma", "opcao 1", "numero 1", "candidatar", "candidatar a uma vaga",
+               "candidatar a vaga", "tenho uma vaga", "colar vaga", "colar uma vaga", "comparar",
+               "comparar cv", "comparar com vaga", "comparar cv com uma vaga", "comparar com uma vaga",
+               "vaga", "comparar o meu cv", "comparar meu cv"),
+    "2": Vocab("2", "dois", "duas", "opcao 2", "numero 2", "criar cv", "criar o cv", "criar curriculo",
+               "criar cv sem vaga", "sem vaga", "nao tenho vaga", "fazer cv", "fazer o cv",
+               "fazer curriculo", "cv", "curriculo", "criar o meu cv", "criar meu cv", "fazer o meu cv",
+               "fazer meu cv", "fazer um cv"),
     "3": Vocab("3", "tres", "opcao 3", "numero 3", "carta", "carta de apresentacao", "fazer carta"),
     "4": Vocab("4", "quatro", "opcao 4", "numero 4", "entrevista", "simular entrevista",
                "treinar entrevista", "treino", "treino de entrevista", "treinar para entrevista",
@@ -148,16 +173,16 @@ MENU_OPTIONS = {
 # Checked in this order, so "comparar o meu cv" is option 2, not 1.
 MENU_KEYWORDS = [
     ("5", ("refinar", "refina", "aperfeicoar")),
-    ("2", ("comparar", "compara", "comparacao")),
+    ("1", ("comparar", "compara", "comparacao", "candidatar", "anuncio")),
     ("3", ("carta",)),
     ("4", ("entrevista", "treinar", "treino", "simular")),
-    ("2", ("vaga",)),
-    ("1", ("cv", "curriculo", "curriculum", "criar")),
+    ("1", ("vaga",)),
+    ("2", ("cv", "curriculo", "curriculum", "criar")),
 ]
 NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4}
 # Steps where the student writes free text; commands that could be a real
 # answer ("obrigado", "sim", "cv") are not interpreted there.
-FREE_TEXT_STEPS = {"cv_q", "cv_tasks", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
+FREE_TEXT_STEPS = {"vaga_ad", "cv_q", "cv_tasks", "cv_more", "refine", "ai_q", "gap_cv", "gap_ad", "letter_ad", "interview", "pay_code"}
 
 LAYOUT_IDS = list(pdf.LAYOUTS)  # number shown to the user = position + 1
 LAYOUT_PROMPT = "Escolha o modelo do CV:\n" + "\n".join(
@@ -183,12 +208,24 @@ DETAILS_TIP = ("Dica: o CV fica mais forte com o que fez como {title}: tarefas, 
                "resultados. Escreva, por exemplo: *acrescenta: criei relatórios semanais em Excel*.")
 
 
-def _review_prompt(cv):
+def _review_buttons(state):
+    """For a CV made for a vacancy, 'Ver o que falta' replaces 'Mais formal'
+    (WhatsApp shows at most 3 buttons)."""
+    if state.get("for_job") and state.get("job_ad"):
+        return REVIEW_BUTTONS[:2] + [btn("Ver o que falta", "comparar")]
+    return REVIEW_BUTTONS
+
+
+FOR_JOB_TIP = " Para ver o que ainda falta para a vaga, escreva *comparar*."
+
+
+def _review_prompt(cv, for_job=False):
     """The review question, with a tip when a job has no tasks yet."""
+    prompt = REVIEW_PROMPT + (FOR_JOB_TIP if for_job else "")
     bare = next((e for e in cv.get("experience", []) if e.get("title") and not e.get("details")), None)
     if bare is None:
-        return REVIEW_PROMPT
-    return DETAILS_TIP.format(title=bare["title"]) + "\n\n" + REVIEW_PROMPT
+        return prompt
+    return DETAILS_TIP.format(title=bare["title"]) + "\n\n" + prompt
 
 
 # ---------- reply helpers ----------
@@ -204,7 +241,7 @@ def btn(label, send=None, wa=None):
 
 B_MENU = btn("Menu", "menu")
 PROFILE_BUTTONS = [btn("Estudante / recém-formado", "estudante", wa="Estudante ou formado"), btn("Já trabalho", "ja trabalho")]
-MENU_BUTTONS = [btn("Criar CV", "1"), btn("Comparar com vaga", "2"),
+MENU_BUTTONS = [btn("Candidatar a uma vaga", "1", wa="Candidatar a vaga"), btn("Criar CV sem vaga", "2"),
                 btn("Escrever carta", "3"), btn("Treinar entrevista", "4"), btn("Refinar CV", "5")]
 REVIEW_BUTTONS = [btn("Está bom", "ok"), btn("Mais curto", "mais curto"), btn("Mais formal", "mais formal")]
 LAYOUT_BUTTONS = [btn(pdf.LAYOUTS[k]["name"], str(i)) for i, k in enumerate(LAYOUT_IDS, 1)]
@@ -234,10 +271,104 @@ def cv_to_text(cv):
                 head = " - ".join(x for x in (e["title"], e["org"]) if x)
                 out.append(f"{head} ({e['dates']})" if e.get("dates") else head)
                 out += [f"• {d}" for d in e.get("details", [])]
-    for title, key in (("Competências", "skills"), ("Línguas", "languages"), ("Outros", "extras")):
-        if cv.get(key):
-            out += ["", f"*{title}*", ", ".join(cv[key])]
+    for title, lines in pdf.list_sections(cv):
+        out += ["", f"*{title}*"] + lines
+    if cv.get("extras"):
+        out += ["", "*Outros*", ", ".join(cv["extras"])]
     return "\n".join(out)
+
+
+# ---------- vacancy first: the CV is built for the ad ----------
+
+LONG_PASTE = 200     # a message this long in the menu is a pasted ad, not a choice
+MAX_JOB_QUESTIONS = 5
+VAGA_PROMPT = ("Cole aqui o texto do anúncio da vaga ou do estágio. Eu faço-lhe perguntas sobre o que "
+               "a vaga pede e escrevo o CV para ela.")
+VAGA_BUTTONS = [btn("Criar CV sem vaga", "2"), btn("Já tenho CV", "ja tenho cv")]
+HAVE_CV = Vocab("ja tenho cv", "ja tenho um cv", "tenho cv", "tenho o meu cv", "colar cv", "colar o cv")
+GAP_NOW = Vocab("comparar", "o que falta", "ver o que falta", "comparar com a vaga", "comparar com vaga")
+REQ_EXAMPLE = "Ex.: uso no estágio desde 2023; aprendi num curso da UEM"
+REQ_PREFIX = "a vaga pede "
+
+
+def _forget_job(state):
+    for k in ("for_job", "job_reqs", "job_title", "vq"):
+        state.pop(k, None)
+
+
+def _vaga_start(state):
+    if _cv_text_for_analysis(state):            # already has a CV: compare it
+        state["step"] = "gap_ad"
+        if state.get("job_ad"):
+            return state, [text("Cole o anúncio da vaga, ou escreva *mesma* para a última vaga.",
+                                [btn("Mesma vaga", "mesma")])]
+        return state, [text("Cole aqui o texto do anúncio da vaga.")]
+    state["step"] = "vaga_ad"
+    return state, [text(VAGA_PROMPT, VAGA_BUTTONS), event("vaga_asked")]
+
+
+def _vaga_paste(state, msg):
+    if _cv_text_for_analysis(state):
+        return _gap_ad(state, msg)
+    return _vaga_ad(state, msg)
+
+
+def _req_items(reqs):
+    """The skills a vacancy asks for, required ones first, as plain text."""
+    items = [gap._as_item(r) for r in reqs]
+    skills = [r for r in items if r["type"] == gap.SKILL and r["requirement"]]
+    skills.sort(key=lambda r: r["kind"] != gap.REQUIRED)   # stable: keeps the ad's order
+    return skills
+
+
+def _vaga_ad(state, msg):
+    if msg in HAVE_CV:                       # before option 2: it contains the word "CV"
+        state["step"] = "gap_cv"
+        return state, [text("Cole aqui o texto do seu CV.", [B_MENU])]
+    if len(msg) < MIN_AD_CHARS and (norm(msg) == "2" or _menu_option(msg) == "2"):
+        return _menu_choice(state, "2")
+    if len(msg) < MIN_AD_CHARS or answers.gibberish(msg):
+        return state, [text("Isso parece curto para um anúncio. " + VAGA_PROMPT, VAGA_BUTTONS)]
+    reqs = llm.extract_requirements(msg[:MAX_AD_CHARS])
+    if reqs.get("is_job_ad") is False or not reqs.get("requirements"):
+        return state, [text(NOT_AN_AD, VAGA_BUTTONS), event("ad_rejected")]
+    title = (reqs.get("job_title") or "").strip()
+    state.update(job_ad=msg[:MAX_AD_CHARS], job_reqs=reqs["requirements"], job_title=title,
+                 for_job=True, step="cv_profile", answers={})
+    wanted = [r["requirement"] for r in _req_items(reqs["requirements"])][:MAX_JOB_QUESTIONS]
+    head = f"Vaga: *{title}*." if title else "Li o anúncio."
+    if wanted:
+        head += " Pede, entre outras coisas: " + ", ".join(wanted[:3]) + "."
+    return state, [text(f"{head}\n{PROFILE_QUESTION}", PROFILE_BUTTONS), event("vaga_started")]
+
+
+def _job_context(state):
+    """'Contabilista Júnior. Requisitos: Excel avançado (obrigatório); ...' for the AI."""
+    if not state.get("for_job") or not state.get("job_reqs"):
+        return ""
+    parts = []
+    for r in (gap._as_item(x) for x in state["job_reqs"]):
+        kind = "obrigatório" if r["kind"] == gap.REQUIRED else "vantagem"
+        parts.append(f"{r['requirement']} ({kind})")
+    return f"{state.get('job_title') or 'Vaga'}. Requisitos: " + "; ".join(parts)
+
+
+def _vaga_questions(state):
+    """The fixed interview for a vacancy: the essentials, then one question per
+    skill the ad asks for (required first), then languages and extras."""
+    base = dict(QUESTION_SETS[_profile(state)])
+    order = ["nome", "contacto"] + (["formacao", "experiencia"] if _profile(state) == "student"
+                                    else ["experiencia", "formacao"])
+    qs = [(k, re.sub(r"^\d/\d ", "", base[k])) for k in order]
+    for r in _req_items(state.get("job_reqs") or [])[:MAX_JOB_QUESTIONS]:
+        extra = " (não é obrigatório)" if r["kind"] == gap.ADVANTAGE else ""
+        qs.append((REQ_PREFIX + r["requirement"],
+                   f"A vaga pede *{r['requirement']}*{extra}. Tem isto? Diga onde o usou ou aprendeu.\n{REQ_EXAMPLE}"))
+    if len(qs) == len(order):                   # the ad named no skills: ask the usual one
+        qs.append(("competencias", re.sub(r"^\d/\d ", "", base["competencias"])))
+    qs.append(("linguas_extras", re.sub(r"^\d/\d ", "", base["linguas_extras"])))
+    n = len(qs)
+    return [(k, f"{i}/{n} {body}") for i, (k, body) in enumerate(qs, 1)]
 
 
 def _cv_text_for_analysis(state):
@@ -262,6 +393,8 @@ def _profile(state):
 def _questions(state):
     if state.get("interview") == "ai":
         return SMART_QUESTIONS
+    if state.get("interview") == "vaga" and state.get("vq"):
+        return state["vq"]
     return QUESTION_SETS[_profile(state)]
 
 
@@ -279,6 +412,8 @@ def _question(state, q):
     fitted = state.get("examples", {}).get(key)
     if fitted:   # fitted to the person's field, e.g. "Python, SQL" for a data engineer
         body = _EXAMPLE.sub(lambda m: m[1] + fitted, body, count=1)
+    if key.startswith(REQ_PREFIX):
+        return text(body, [btn("Não tenho", "nao tenho")])
     buttons = WORKER_QUESTION_BUTTONS if _profile(state) == "worker" else CV_QUESTION_BUTTONS
     extra = buttons.get(key)
     return text(body, [btn(extra.capitalize(), extra)] if extra else None)
@@ -293,7 +428,7 @@ def _with_order(cv, state):
 def _menu_option(msg):
     """'1', '1.', 'um', 'criar cv', '1 Criar CV' -> '1'."""
     n = norm(msg)
-    m = re.match(r"^([1-5])\b", n)
+    m = re.match(r"^([1-5])\b", n) or re.fullmatch(r"(?:opcao|numero|n)\s*([1-5])", n)
     if m:
         return m.group(1)
     for key, vocab in MENU_OPTIONS.items():
@@ -315,8 +450,8 @@ def handle(state, message):
     state, replies = _handle(state, message)
     notice = state.pop("paid_notice", False) if state else False   # set by app.process on confirmation
     if notice == "smart":
-        replies = [text("✅ Pagamento confirmado: o modo Smart está activo. Escreva *1* para criar o CV "
-                        "com perguntas à sua medida, ou *5* para refinar o que já tem.")] + replies
+        replies = [text("✅ Pagamento confirmado: o modo Smart está activo. Escreva *1* para um CV para "
+                        "uma vaga, *2* para um CV sem vaga, ou *5* para refinar o que já tem.")] + replies
     elif notice:
         replies = [text("✅ Pagamento confirmado. Obrigado!")] + replies
     return state, replies
@@ -343,7 +478,9 @@ def _handle(state, message):
         return state, [text(legal.chat_summary(), [B_MENU]), event("terms_asked")]
     if norm(msg) in SMART_WORDS and step not in FREE_TEXT_STEPS:
         return _smart_offer(state)
-    if not step or msg in GREETINGS or msg in MENU_WORDS:
+    if not step and (len(msg) >= LONG_PASTE or (_menu_option(msg) and msg not in GREETINGS)):
+        state["step"] = step = "menu"       # the web page's first buttons, or an ad pasted first
+    elif not step or msg in GREETINGS or msg in MENU_WORDS:
         return _go_menu(state)
     if step not in FREE_TEXT_STEPS:
         if msg in THANKS:
@@ -383,6 +520,10 @@ def _handle(state, message):
             return _refine_answer(state, msg)
         if step == "ai_q":
             return _ai_answer(state, msg)
+        if step == "cv_more":
+            return _cv_more(state, msg)
+        if step == "vaga_ad":
+            return _vaga_ad(state, msg)
         if step == "cv_review":
             return _cv_review(state, msg)
         if step == "cv_layout":
@@ -404,24 +545,20 @@ def _menu_choice(state, msg):
     choice = _menu_option(msg)
     if msg in NEW_CV_CMDS:
         choice = "new"
-    if choice == "1" and state.get("cv"):
+    if choice == "2" and state.get("cv"):
         return state, [text("Já tem um CV. Quer editar este ou criar um novo?",
                             [btn("Editar este CV", "editar"), btn("Criar um novo", "criar novo")])]
-    if choice in ("1", "new"):
+    if choice in ("2", "new"):
+        _forget_job(state)
         state.update(step="cv_profile", answers={})
         return state, [text(PROFILE_QUESTION, PROFILE_BUTTONS)]
-    if choice == "2":
-        if _cv_text_for_analysis(state):
-            state["step"] = "gap_ad"
-            return state, [text("Cole aqui o texto do anúncio da vaga.")]
-        state["step"] = "gap_cv"
-        return state, [text("Ainda não tenho o seu CV. Cole o texto do CV aqui, ou escreva *1* para o criar.",
-                            [btn("Criar CV", "1"), B_MENU])]
+    if choice == "1":
+        return _vaga_start(state)
     if choice == "3":
         if not _cv_text_for_analysis(state):
             state["step"] = "menu"
-            return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
-                                [btn("Criar CV", "1"), B_MENU])]
+            return state, [text("Primeiro preciso do seu CV. Escreva *2* para o criar.",
+                                [btn("Criar CV", "2"), B_MENU])]
         if _locked(state):
             return _pay_wall(state)
         state["step"] = "letter_ad"
@@ -437,6 +574,8 @@ def _menu_choice(state, msg):
         return _refine_start(state) if _smart(state) else _smart_offer(state)
     if msg in OK and state.get("cv"):
         return _request_cv(state)
+    if len(msg) >= LONG_PASTE:          # an ad pasted straight into the menu
+        return _vaga_paste(state, msg)
     return state, [_menu_reply("Não percebi. Responda 1, 2, 3, 4 ou 5, ou escreva *menu*.",
                                "Não percebi. Escolha uma opção:")]
 
@@ -450,8 +589,12 @@ def _cv_profile(state, msg):
         profile = "student"
     else:
         return state, [text("Toque num botão, ou escreva *estudante* ou *já trabalho*.", PROFILE_BUTTONS)]
-    state.update(profile=profile, step="cv_q", q=0, answers={},
-                 interview="ai" if state.get("smart") else "fixed")
+    ai = state.get("smart") or (AI_INTERVIEW_WHEN_FREE and not payments.enabled())
+    mode = "ai" if ai else ("vaga" if state.get("for_job") else "fixed")
+    state.update(profile=profile, step="cv_q", q=0, answers={}, interview=mode)
+    if mode == "vaga":
+        state["vq"] = _vaga_questions(state)
+    state.pop("more", None)
     state.pop("examples", None)
     state.pop("ai", None)
     replies = [_question(state, 0), event(f"profile_{profile}")]
@@ -480,6 +623,8 @@ def _rejected(body, buttons=None):
 def _cv_answer(state, msg):
     q = state["q"]
     key = _questions(state)[q][0]
+    if key.startswith(REQ_PREFIX) and (answers.says_nothing(msg) or msg in NO_MORE):
+        return _next_question(state)            # never claim a requirement they don't have
     issue = answers.problem(key, msg)
     if issue:
         question = _question(state, q)
@@ -494,6 +639,8 @@ def _cv_answer(state, msg):
         options = "\n".join(f"{i} {task}" for i, task in enumerate(offer["tasks"], 1))
         return state, [text(TASKS_PROMPT.format(role=offer["role"], options=options),
                             [btn("Nenhuma", "nenhuma")])]
+    if key == "experiencia":
+        return _after_experience(state)
     return _next_question(state)
 
 
@@ -537,6 +684,48 @@ def _picked_tasks(msg, tasks):
     return picked, m[2].strip()
 
 
+def _after_experience(state):
+    """After the experience answer (and the tasks step): the follow-ups, then
+    the next question. Only in the fixed interview; the AI interview asks its own."""
+    if state.get("interview") == "ai" or not ASK_FOLLOW_UPS:
+        return _next_question(state)
+    exp = state["answers"].get("experiencia", "")
+    if not exp or answers.says_nothing(exp):
+        return _next_question(state)
+    profile = _profile(state)
+    more = [k for k, by in FOLLOW_UPS.items() if profile in by]
+    if ";" in exp:                       # already listed more than one job
+        more = [k for k in more if k != "anterior"]
+    state["more"] = more
+    return _more_question(state)
+
+
+def _more_question(state):
+    if not state.get("more"):
+        state.pop("more", None)
+        return _next_question(state)
+    key = state["more"][0]
+    state["step"] = "cv_more"
+    button = btn("Não", "nao") if key == "anterior" else B_SKIP
+    return state, [text(FOLLOW_UPS[key][_profile(state)], [button])]
+
+
+def _cv_more(state, msg):
+    key = state["more"][0]
+    if msg in SKIP or msg in NO_MORE:
+        state["more"].pop(0)
+        return _more_question(state)
+    issue = answers.problem(key, msg, allow_nothing=False)
+    if issue:
+        tail = " Se não tiver, toque em *Saltar*." if key == "resultados" else " Se não, escreva *não*."
+        return state, _rejected(issue.split(" Se não tiver")[0] + tail + "\n\n"
+                                + FOLLOW_UPS[key][_profile(state)],
+                                [btn("Não", "nao") if key == "anterior" else B_SKIP])
+    state["answers"][key] = msg[:1500]
+    state["more"].pop(0)
+    return _more_question(state)
+
+
 def _cv_tasks(state, msg):
     offer = state.get("task_offer") or {"role": "", "tasks": []}
     picked, own = _picked_tasks(msg, offer["tasks"])
@@ -547,7 +736,7 @@ def _cv_tasks(state, msg):
     done = picked + ([own[:MAX_EDIT_CHARS]] if own else [])
     if done:
         state["answers"]["tarefas"] = f"Tarefas que fez como {offer['role']}: " + "; ".join(done)
-    return _next_question(state)
+    return _after_experience(state)
 
 
 def _next_question(state):
@@ -563,11 +752,11 @@ def _next_question(state):
 
 def _draft(state):
     # Last answer: q stays put until the draft succeeds, so a retry works.
-    cv = _with_order(llm.draft_cv(state["answers"], profile=_profile(state)), state)
+    cv = _with_order(llm.draft_cv(state["answers"], profile=_profile(state), job=_job_context(state)), state)
     state["cv"] = cv
     state["edits"] = []
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv), REVIEW_BUTTONS),
+    return state, [text(cv_to_text(cv), fold=True), text(_review_prompt(cv, bool(state.get("for_job"))), _review_buttons(state)),
                    event("cv_completed")]
 
 
@@ -587,7 +776,8 @@ def _ai_next(state):
     if ai["n"] >= MAX_AI_QUESTIONS:
         return _draft(state)
     nxt = ai.pop("next", None) or llm.next_question(
-        _ai_facts(state), profile=_profile(state), asked=ai["n"], max_questions=MAX_AI_QUESTIONS)
+        _ai_facts(state), profile=_profile(state), asked=ai["n"], max_questions=MAX_AI_QUESTIONS,
+        job=_job_context(state))
     if nxt["done"] and ai["n"] > 0:
         return _draft(state)
     if nxt["done"] or not nxt.get("question"):   # never draft from a name alone
@@ -614,7 +804,7 @@ def _ai_answer(state, msg):
     # One call judges this answer and writes the next question.
     nxt = llm.next_question(_ai_facts(state), profile=_profile(state), asked=ai["n"] + 1,
                             max_questions=MAX_AI_QUESTIONS, last_question=pending["question"],
-                            last_answer=msg[:1500])
+                            last_answer=msg[:1500], job=_job_context(state))
     if not nxt["answer_ok"] and ai.get("clarified", 0) < MAX_CLARIFY:
         ai["clarified"] = ai.get("clarified", 0) + 1
         body = nxt["clarify"] or f"{answers.NOT_UNDERSTOOD}\n\n{pending['question']}"
@@ -651,8 +841,8 @@ def _refine_start(state):
     """Lena asks what would make the finished CV stronger; answers go into it."""
     if not state.get("cv"):
         state["step"] = "menu"
-        return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
-                            [btn("Criar CV", "1"), B_MENU])]
+        return state, [text("Primeiro preciso do seu CV. Escreva *2* para o criar.",
+                            [btn("Criar CV", "2"), B_MENU])]
     questions = llm.refine_questions(cv_to_text(state["cv"]), profile=_profile(state))
     if not questions:
         state["step"] = "cv_review"
@@ -688,7 +878,7 @@ def _refine_answer(state, msg):
     state["edits"] = edits + [instruction]
     state.pop("refine")
     state["step"] = "cv_review"
-    return state, [text(cv_to_text(state["cv"]), fold=True), text(_review_prompt(state["cv"]), REVIEW_BUTTONS),
+    return state, [text(cv_to_text(state["cv"]), fold=True), text(_review_prompt(state["cv"], bool(state.get("for_job"))), _review_buttons(state)),
                    event("cv_refined")]
 
 
@@ -696,8 +886,8 @@ def _edit_cv(state):
     """Reopen the finished CV for changes (after the gap report, or from the menu)."""
     if not state.get("cv"):
         state["step"] = "menu"
-        return state, [text("Ainda não tem um CV criado aqui. Escreva *1* para o criar.",
-                            [btn("Criar CV", "1"), B_MENU])]
+        return state, [text("Ainda não tem um CV criado aqui. Escreva *2* para o criar.",
+                            [btn("Criar CV", "2"), B_MENU])]
     state["step"] = "cv_review"
     return state, [text(cv_to_text(state["cv"]), fold=True), text(EDIT_PROMPT, REVIEW_BUTTONS),
                    event("cv_reopened")]
@@ -706,6 +896,8 @@ def _edit_cv(state):
 def _cv_review(state, msg):
     if msg in OK:
         return _request_cv(state)
+    if state.get("job_ad") and msg in GAP_NOW:
+        return _gap_report(state, state["job_ad"], state.get("job_reqs"), state.get("job_title", ""))
     if norm(msg) in {"1", "2", "3", "4"}:
         return _menu_choice(state, msg)
     if len(norm(msg)) < 4 or answers.gibberish(msg):
@@ -718,7 +910,7 @@ def _cv_review(state, msg):
     state["edits"] = edits + [instruction]
     state["step"] = "cv_review"
     return state, [text(cv_to_text(state["cv"]), fold=True),
-                   text(_review_prompt(state["cv"]), REVIEW_BUTTONS), event("cv_edited")]
+                   text(_review_prompt(state["cv"], bool(state.get("for_job"))), _review_buttons(state)), event("cv_edited")]
 
 
 def _ask_layout(state):
@@ -742,8 +934,8 @@ def _request_cv(state, fmt="docx"):
     layout and remember which format was asked for."""
     if not state.get("cv"):
         state["step"] = "menu"
-        return state, [text("Primeiro preciso do seu CV. Escreva *1* para o criar.",
-                            [btn("Criar CV", "1"), B_MENU])]
+        return state, [text("Primeiro preciso do seu CV. Escreva *2* para o criar.",
+                            [btn("Criar CV", "2"), B_MENU])]
     if _locked(state):
         return _pay_wall(state)
     if state.get("layout") in pdf.LAYOUTS:
@@ -861,7 +1053,7 @@ def _send_word(state):
          "filename": word.filename(state["cv"])},
         text(f"Aqui está o seu CV em Word (modelo {name}). Pode editá-lo no Word, WPS Office ou "
              "Google Docs. Para enviar a empresas, peça também o *PDF*.",
-             [btn("PDF", "pdf"), btn("Mudar modelo", "modelo"), btn("Comparar com vaga", "2"), B_MENU]),
+             [btn("PDF", "pdf"), btn("Mudar modelo", "modelo"), btn("Comparar com vaga", "1"), B_MENU]),
         event("docx_sent"),
     ]
 
@@ -889,7 +1081,7 @@ def _send_pdf(state):
         text(f"Aqui está o seu CV em PDF (modelo {name}), pronto a enviar a empresas. "
              "Escreva *word* para a versão editável, *modelo* para mudar o modelo, ou *menu*.",
              [btn("Word (editável)", "word"), btn("Mudar modelo", "modelo"),
-              btn("Comparar com vaga", "2"), B_MENU]),
+              btn("Comparar com vaga", "1"), B_MENU]),
         event("pdf_sent"),
     ]
 
@@ -897,28 +1089,36 @@ def _send_pdf(state):
 # ---------- 2. Gap analysis ----------
 
 def _gap_cv(state, msg):
-    if norm(msg) == "1":
-        return _menu_choice(state, "1")
+    if norm(msg) == "2":
+        return _menu_choice(state, "2")
     if len(msg) < MIN_AD_CHARS or answers.gibberish(msg):
-        return state, [text("Isso não parece um CV. Cole o texto completo do CV, ou escreva *1* para o criar.",
-                            [btn("Criar CV", "1"), B_MENU])]
+        return state, [text("Isso não parece um CV. Cole o texto completo do CV, ou escreva *2* para o criar.",
+                            [btn("Criar CV", "2"), B_MENU])]
     state["cv_raw"] = msg[:MAX_CV_CHARS]
     state["step"] = "gap_ad"
     return state, [text("Obrigado. Agora cole o texto do anúncio da vaga.")]
 
 
 def _gap_ad(state, msg):
+    if state.get("job_ad") and msg in SAME_AD:
+        return _gap_report(state, state["job_ad"], state.get("job_reqs"), state.get("job_title", ""))
     if len(msg) < MIN_AD_CHARS or answers.gibberish(msg):
         return state, [text("O anúncio parece curto demais. Cole o texto completo da vaga.")]
-    reqs = llm.extract_requirements(msg[:MAX_AD_CHARS])
-    if reqs.get("is_job_ad") is False or not reqs.get("requirements"):
-        return state, [text(NOT_AN_AD, [B_MENU]), event("ad_rejected")]
-    state["job_ad"] = msg[:MAX_AD_CHARS]
+    return _gap_report(state, msg[:MAX_AD_CHARS])
+
+
+def _gap_report(state, ad, reqs=None, title=""):
+    if not reqs:
+        out = llm.extract_requirements(ad)
+        if out.get("is_job_ad") is False or not out.get("requirements"):
+            return state, [text(NOT_AN_AD, [B_MENU]), event("ad_rejected")]
+        reqs, title = out["requirements"], out.get("job_title", "")
+        state.update(job_reqs=reqs, job_title=title)
+    state["job_ad"] = ad
     catalogue = gap.load_courses()
-    report = gap.analyse(reqs["requirements"], _cv_text_for_analysis(state), catalogue,
-                         judge=llm.judge_requirements)
+    report = gap.analyse(reqs, _cv_text_for_analysis(state), catalogue, judge=llm.judge_requirements)
     state["step"] = "menu"
-    body = gap.format_report(report, catalogue, reqs.get("job_title", ""))
+    body = gap.format_report(report, catalogue, title)
     if state.get("cv"):
         after = text("Escreva *editar* para melhorar o CV, *3* para uma carta para esta vaga, "
                      "*4* para treinar a entrevista, ou *menu*.",

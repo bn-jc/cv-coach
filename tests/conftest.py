@@ -95,3 +95,13 @@ def wa_post(client, payload, secret=WA_SECRET):
     sig = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     return client.post("/webhook", content=raw,
                        headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig})
+
+
+@pytest.fixture(autouse=True)
+def plain_interview(monkeypatch):
+    """Most tests walk the plain 6 questions. The AI interview by default
+    (payments off) and the follow-ups have their own tests, which switch
+    these back on."""
+    import flow
+    monkeypatch.setattr(flow, "AI_INTERVIEW_WHEN_FREE", False)
+    monkeypatch.setattr(flow, "ASK_FOLLOW_UPS", False)

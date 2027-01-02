@@ -41,8 +41,7 @@
 {% endif %}
 {% endfor %}
 
-{% if cv.skills %}<h2>Competências</h2><p>{{ cv.skills | join(", ") }}</p>{% endif %}
-{% if cv.languages %}<h2>Línguas</h2><p>{{ cv.languages | join(", ") }}</p>{% endif %}
+{% for title, lines in lists %}<h2>{{ title }}</h2>{% for line in lines %}<p>{{ line }}</p>{% endfor %}{% endfor %}
 {% if cv.extras %}<h2>Outros</h2><ul>{% for x in cv.extras %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
 </body>
 </html>

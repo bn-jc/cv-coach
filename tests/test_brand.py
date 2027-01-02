@@ -47,7 +47,7 @@ def test_brand_is_html_escaped(client, monkeypatch):
 
 
 def test_menus_and_llm_instructions_use_the_brand(fake_llm):
-    assert flow.MENU.startswith("Olá! Sou a *Lena*. Toque numa opção")
+    assert flow.MENU.startswith("Olá! Sou a *Lena*. Cole aqui o anúncio de uma vaga")
     assert flow.MENU_WEB == "O que quer fazer?"   # the page itself greets on the web
     state = None
     for m in ["oi", "4"]:

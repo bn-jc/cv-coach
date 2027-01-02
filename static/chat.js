@@ -6,7 +6,7 @@
   const send = document.getElementById("send");
   const chips = document.getElementById("chips");
   const HISTORY_KEY = "cvc_history";
-  const START = [{ label: "Começar", send: "oi" }];
+  const START = [{ label: "Tenho uma vaga", send: "1" }, { label: "Criar CV sem vaga", send: "2" }];
   const RETRY_LABEL = "Tentar de novo";
   let busy = false;
   let lastSent = null;
@@ -188,7 +188,14 @@
     showButtons(last && last.buttons);
   } else {
     const hello = document.body.dataset.hello || "Olá!";
-    render({ type: "text", body: `${hello} Ajudo estudantes, recém-formados e quem já trabalha a criar o CV, compará-lo com vagas e estágios, e encontrar cursos para o que falta.\n\nToque em *Começar*.` });
-    showButtons(START);
+    const start = new URLSearchParams(location.search);
+    const from = start.has("vaga") ? START[0] : start.has("sem-vaga") ? START[1] : null;
+    if (from) {                                         // a landing page button: as if tapped here
+      window.history.replaceState(null, "", location.pathname);
+      sendText(from.send, { shown: from.label });
+    } else {
+      render({ type: "text", body: `${hello} Tem o anúncio de uma vaga ou estágio? Cole-o aqui e eu faço-lhe perguntas sobre o que pede e escrevo o CV para essa vaga.\n\nSem vaga? Toque em *Criar CV sem vaga*.` });
+      showButtons(START);
+    }
   }
 })();
