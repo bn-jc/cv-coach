@@ -19,10 +19,12 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 import brand
+import legal
+import payments
 import flow
 import word
 
@@ -148,23 +150,100 @@ def _same_origin(request):
 
 
 _PAGE = (STATIC / "chat.html").read_text(encoding="utf-8")
+_LANDING = (STATIC / "landing.html").read_text(encoding="utf-8")
 
 
-@router.get("/", include_in_schema=False)
-def page(request: Request):
+def _fill(page, request):
+    """Placeholders shared by the landing page and the chat."""
     # Link previews (WhatsApp, Facebook) need absolute URLs. Behind Coolify's
     # proxy, uvicorn's --proxy-headers makes base_url the public https address.
     base = str(request.base_url).rstrip("/")
     import app  # late import: app imports this module
     days = app.RETENTION_DAYS
     note = f" e apagamo-lo após {days} dias sem uso" if days > 0 else ""
-    page = (_PAGE.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note)
+    return (page.replace("__BASE_URL__", base).replace("__RETENTION_NOTE__", note)
             .replace("__BRAND__", html.escape(brand.NAME))
+            .replace("__AGENT__", html.escape(brand.AGENT))
+            .replace("__ARTICLE_CAP__", brand.ARTICLE.upper())
+            .replace("__ARTICLE__", brand.ARTICLE)
             .replace("__SUBTITLE__", html.escape(brand.SUBTITLE))
             .replace("__HELLO__", html.escape(brand.HELLO))
             .replace("__TAGLINE__", html.escape(brand.TAGLINE.rstrip(".")))
             .replace("__INITIAL__", html.escape(brand.AGENT[:1].upper() or "L")))
+
+
+_LEGAL = (STATIC / "legal.html").read_text(encoding="utf-8")
+
+
+def _legal_page(request, title, body):
+    page = (_LEGAL.replace("__BODY__", body).replace("__FOOTER__", legal.footer_html())
+            .replace("__TITLE__", title).replace("__UPDATED__", legal.UPDATED))
+    return HTMLResponse(_fill(page, request))
+
+
+@router.get("/termos", include_in_schema=False)
+def terms(request: Request):
+    return _legal_page(request, "Termos e condições", legal.terms_body(brand.AGENT, brand.ARTICLE))
+
+
+@router.get("/privacidade", include_in_schema=False)
+def privacy(request: Request):
+    import app
+    return _legal_page(request, "Política de privacidade",
+                       legal.privacy_body(brand.AGENT, brand.ARTICLE, app.RETENTION_DAYS, app.BACKUP_KEEP))
+
+
+def _ways_to_pay():
+    ways = [w for w, on in (("M-Pesa", payments.MPESA), ("e-Mola", payments.EMOLA)) if on]
+    return " ou ".join(ways)
+
+
+def _prices():
+    """The price section, with the real prices; a one-line note when payments are off."""
+    if not payments.enabled():
+        return ('<section class="band" id="precos" aria-labelledby="precos-t">'
+                '<h2 id="precos-t">Quanto custa</h2>'
+                '<p class="lead">Durante o piloto, é tudo grátis: o CV em Word e PDF, a comparação com '
+                'vagas, a carta e o treino de entrevista.</p></section>')
+    rows = [
+        ("Grátis", "Criar o CV no chat, ver o CV completo, pedir mudanças e comparar com vagas."),
+        (f"Pacote · {payments.PRICE_MT} MT", "O CV em Word e PDF, a carta de apresentação para a vaga e "
+                                             "o treino de entrevista."),
+        (f"Smart · {payments.SMART_PRICE_MT} MT", "Tudo o que está no pacote, e a IA faz as perguntas do CV "
+                                                  "para o seu caso (até 8), sugere as tarefas do seu trabalho "
+                                                  "e ajuda a refinar o CV."),
+    ]
+    items = "".join(f'<div class="price"><dt>{a}</dt><dd>{b}</dd></div>' for a, b in rows)
+    return ('<section class="band" id="precos" aria-labelledby="precos-t">'
+            '<h2 id="precos-t">Quanto custa</h2>'
+            f'<dl class="prices">{items}</dl>'
+            f'<p class="small">Pagamento único por {_ways_to_pay()}, sem subscrição. Vê o CV completo '
+            'antes de pagar. Reembolso se não conseguirmos entregar: veja os '
+            '<a href="/termos">termos</a>.</p></section>')
+
+
+@router.get("/", include_in_schema=False)
+def landing(request: Request):
+    """The landing page. Someone who already chatted here (has a session
+    cookie) goes straight back to the chat; /?inicio shows the page anyway."""
+    if read_session(request) and "inicio" not in request.query_params:
+        return RedirectResponse("/chat", status_code=303)
+    free_note = ("Sem registo. Vê o CV completo antes de pagar." if payments.enabled()
+                 else "Sem registo. Grátis durante o piloto.")
+    pay_faq = html.escape(
+        f"Por {_ways_to_pay()}, no próprio telemóvel. {brand.ARTICLE.upper()} {brand.AGENT} dá-lhe "
+        "uma referência; depois de pagar, envia o código do SMS no chat e nós confirmamos."
+        if payments.enabled() else "Durante o piloto não paga nada.")
+    pay_faq += f" Dúvidas: {legal.contact_html()}."
+    page = (_fill(_LANDING.replace("__FOOTER__", legal.footer_html()), request)
+            .replace("__PRICES__", _prices())
+            .replace("__FREE_NOTE__", free_note).replace("__PAY_FAQ__", pay_faq))
     return HTMLResponse(page)
+
+
+@router.get("/chat", include_in_schema=False)
+def page(request: Request):
+    return HTMLResponse(_fill(_PAGE, request))
 
 
 _PANEL = (STATIC / "painel.html").read_text(encoding="utf-8")

@@ -1,0 +1,125 @@
+/* Landing page. Same colours and bubbles as the chat; no web fonts, no
+   images, no scripts, so it opens fast on limited mobile data. */
+:root {
+  --bg: #f4f6f5; --surface: #ffffff; --text: #17201c; --muted: #5b6a63;
+  --brand: #0f6b4f; --brand-ink: #ffffff; --bot: #ffffff; --me: #d9f2e6;
+  --border: #dfe5e2; --focus: #1f8f6b; --ring: rgb(31 143 107 / .25);
+  --r-sm: 10px; --r-md: 16px; --r-pill: 999px; --r-tail: 4px;
+  --measure: 34rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1412; --surface: #151d1a; --text: #e6eeea; --muted: #9aaba3;
+    --brand: #2fa37c; --brand-ink: #06110c; --bot: #1b2622; --me: #1d4a3a;
+    --border: #26332e; --focus: #4cc79c; --ring: rgb(76 199 156 / .3);
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--surface); color: var(--text);
+  font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+a { color: var(--brand); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  max-width: 64rem; margin: 0 auto; padding: 12px 20px;
+}
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
+.logo {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm);
+  background: var(--brand); color: var(--brand-ink); font-weight: 700;
+}
+.name { font-weight: 700; font-size: 1.1rem; }
+.ghost {
+  padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--r-pill);
+  color: var(--text); text-decoration: none; font-size: .95rem; white-space: nowrap;
+}
+
+main { max-width: 64rem; margin: 0 auto; padding: 0 20px; }
+
+.hero { padding: 40px 0 48px; }
+.hero .phone { margin-top: 36px; }
+.hero h1 {
+  margin: 0 0 16px; max-width: 15ch;
+  font-size: clamp(2.2rem, 8.5vw, 4rem); line-height: 1.05; letter-spacing: -.02em;
+}
+h1, h2 { text-wrap: balance; }
+p, li, dd { text-wrap: pretty; }
+h2 { margin: 0 0 10px; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.15; letter-spacing: -.01em; }
+.lead { margin: 0 0 20px; max-width: var(--measure); font-size: 1.1rem; color: var(--text); }
+.small { margin: 12px 0 0; color: var(--muted); font-size: .95rem; }
+.muted { color: var(--muted); }
+
+.button {
+  display: inline-block; padding: 15px 26px; border-radius: var(--r-pill);
+  background: var(--brand); color: var(--brand-ink); font-weight: 700; font-size: 1.05rem;
+  text-decoration: none; transition: transform 90ms;
+}
+.button:active { transform: scale(.98); }
+
+.band { padding: 40px 0; border-top: 1px solid var(--border); }
+
+/* A piece of the real conversation. */
+.phone {
+  margin: 0; max-width: 24rem; padding: 16px; border-radius: 24px;
+  background: var(--bg); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.bubble {
+  max-width: 88%; padding: 10px 14px; border-radius: var(--r-md); font-size: .98rem; line-height: 1.45;
+}
+.bubble.bot { align-self: flex-start; background: var(--bot); border-bottom-left-radius: var(--r-tail); }
+.bubble.me { align-self: flex-end; background: var(--me); border-bottom-right-radius: var(--r-tail); }
+.bubble.cv, .bubble.report { max-width: 100%; }
+figcaption { color: var(--muted); font-size: .85rem; }
+
+.ticks { margin: 0; padding: 0; list-style: none; max-width: var(--measure); }
+.ticks li { padding: 8px 0 8px 28px; position: relative; font-size: 1.05rem; }
+.ticks li::before { content: "✓"; position: absolute; left: 4px; color: var(--brand); font-weight: 700; }
+
+.rows, .prices { margin: 0; max-width: 40rem; }
+.rows > div, .prices > div { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.rows > div:last-child, .prices > div:last-child { border-bottom: 0; }
+dt { font-weight: 700; font-size: 1.05rem; }
+dd { margin: 4px 0 0; color: var(--muted); }
+.prices dt { font-size: 1.35rem; }
+
+details { max-width: 40rem; border-bottom: 1px solid var(--border); }
+summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+details p { margin: 0 0 16px; color: var(--muted); }
+
+.end { padding: 48px 0 56px; border-top: 1px solid var(--border); }
+.foot { max-width: 64rem; margin: 0 auto; padding: 20px; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--border); }
+.foot p { margin: 0 0 6px; }
+.foot a { color: inherit; }
+
+/* Terms and privacy */
+.legal { max-width: 44rem; padding-top: 24px; padding-bottom: 48px; }
+.legal h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1; margin: 8px 0 4px; }
+.legal section { padding: 20px 0 4px; border-top: 1px solid var(--border); margin-top: 20px; }
+.legal h2 { font-size: 1.25rem; }
+.legal p, .legal li { color: var(--text); }
+.legal ul { padding-left: 1.2rem; }
+.legal li { margin: 6px 0; }
+
+/* Wider screens: text beside the example, not above it. */
+@media (min-width: 900px) {
+  .hero {
+    padding: 72px 0 80px; display: grid; grid-template-columns: minmax(0, 1fr) 24rem;
+    column-gap: 56px; align-items: center;
+  }
+  .hero > :not(.phone) { grid-column: 1; }
+  .hero > .button { justify-self: start; }
+  .hero .phone { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; }
+  .band:has(.phone) {
+    display: grid; grid-template-columns: minmax(0, 1fr) 24rem; grid-template-rows: auto 1fr;
+    column-gap: 56px; align-items: start;
+  }
+  .band:has(.phone) h2, .band:has(.phone) .lead { grid-column: 1; }
+  .band:has(.phone) .phone { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } }

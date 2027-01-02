@@ -13,7 +13,7 @@ anything failed. If payments are on (PAY_MPESA / PAY_EMOLA), it sends a
 made-up transaction code and marks it as a test payment with STATS_TOKEN:
 test payments unlock the files but never count as revenue.
 
-One run makes about 9 AI calls: roughly US$0.10-0.20. It respects the
+One run makes about 10 AI calls: roughly US$0.10-0.20. It respects the
 website's rate limit, so it takes a few minutes. The test student deletes
 their data at the end.
 """
@@ -161,6 +161,10 @@ def run(client, base, stats_token="", out=print, min_gap=MIN_GAP):
            "page renders", "placeholder left in the page")
     rep.ok(f'content="{base}/"' in page, "link preview points at this address",
            "og:url differs: is uvicorn behind the proxy with --proxy-headers?", warn=True)
+    rep.ok('href="/chat"' in page, "landing page links to the chat", "no link to /chat on /")
+    chat_page = client.get("/chat").text
+    rep.ok("__" not in re.sub(r"<script.*?</script>", "", chat_page, flags=re.S), "chat page renders",
+           "placeholder left in /chat")
     stats_before = _stats(client, stats_token)
 
     # --- create a CV ---

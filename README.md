@@ -23,7 +23,7 @@ cp .env.example .env   # fill in ANTHROPIC_API_KEY, keep ENABLE_CHAT=1
 uvicorn app:app --reload
 ```
 
-Open http://localhost:8000/ for the website chat. Over plain http set
+Open http://localhost:8000/ for the landing page, or http://localhost:8000/chat for the website chat. Over plain http set
 `COOKIE_SECURE=0` in `.env`, or the browser won't keep the session cookie.
 
 Test without WhatsApp from the command line:
@@ -34,7 +34,7 @@ curl -s localhost:8000/chat -H 'content-type: application/json' -d '{"user":"ana
 
 ## Files
 - `app.py` — webhook (`GET/POST /webhook`), `/chat` (local testing only).
-- `web.py` + `static/` — website chat at `/` (same conversation as WhatsApp).
+- `web.py` + `static/` — landing page at `/`, website chat at `/chat` (same conversation as WhatsApp).
 - `flow.py` — conversation flow (menu, CV builder, gap report, letter, interview).
 - `llm.py` — Anthropic API calls. Model from `CV_COACH_MODEL`.
 - `gap.py` — requirement vs CV comparison; courses only from `courses.json`.
@@ -72,10 +72,20 @@ your number, and you confirm. Set `PAY_MPESA` and/or `PAY_EMOLA` (and
 `PAY_NAME`, `PAY_PRICE_MT`, default 150) to switch it on; with no number set,
 everything is free.
 
-- **Free:** building the CV in the chat (questions, preview, edits) and the job
-  comparison with courses.
-- **Paid, once (150 MT):** the Word and PDF files, the cover letter and the
+- **Free:** building the CV in the chat (the 6 fixed questions, preview, edits)
+  and the job comparison with courses.
+- **Package, once (150 MT):** the Word and PDF files, the cover letter and the
   interview practice.
+- **Smart, once (`PAY_SMART_PRICE_MT`, 300 MT):** the package plus the AI
+  helpers: after name and contact, the AI writes each next question for the
+  person (with examples from their field) until the CV has enough, at most 8
+  ("Já chega" ends early); typical tasks to confirm after the experience
+  answer; and **Refinar CV**. Someone who already has the package pays the
+  difference (150 MT) with a new reference. Students type `smart` (or pick
+  "Refinar CV") to see the offer; the CV questions start with a one-line hint.
+  `/painel` marks Smart payments, and `/stats` counts `smart_confirmed`.
+- **With payments off**, the AI helpers are on for everyone, and `smart`
+  switches the AI interview on for free, for trying it in the pilot.
 - **The student** asks for any paid item and gets the price, your numbers and a
   reference like `LENA-K7P2Q`. They pay, then send the transaction code from
   the SMS. Lena checks it looks like a code and records it as pending.
@@ -203,9 +213,45 @@ The report shows at most 5 courses, and always at least one Mozambican
 match (checked links first) is added, taking the last slot when the list is
 full.
 
+## Landing page
+
+`/` is a short landing page (`static/landing.html`, `static/landing.css`): what
+Lena does, a real piece of the conversation and of a job comparison (labelled
+as examples), what counts in a first CV, prices, privacy and a few questions.
+Every "Começar o meu CV" button opens `/chat`.
+
+- **Light on data:** about 7 KB of HTML and 5 KB of CSS, no scripts, no
+  images, no web fonts.
+- **Prices come from the settings** (`PAY_PRICE_MT`, `PAY_SMART_PRICE_MT`,
+  and which of `PAY_MPESA` / `PAY_EMOLA` is set). With payments off, the
+  section says everything is free during the pilot. Payment numbers are only
+  ever given in the chat.
+- **Returning students skip it:** a browser with a valid session cookie (it
+  has chatted here before) is sent straight to `/chat`. `/?inicio` shows the
+  landing page anyway.
+- Brand names and the retention period fill in as in the chat.
+
+## Terms, privacy and contact
+
+`/termos` and `/privacidade` (`legal.py`, `static/legal.html`) are written
+from what the code does: what is stored, the retention period
+(`DATA_RETENTION_DAYS`), daily backups (`BACKUP_KEEP` days), the AI provider,
+the one cookie, and the real prices. The refund rule: a full refund if Lena
+can't deliver what was paid for, or if a payment was confirmed twice, asked
+within 7 days.
+
+- Set `LEGAL_NAME` (who runs the service, as it should appear in the terms),
+  `CONTACT_WHATSAPP` and/or `CONTACT_EMAIL` in Coolify. Until then the pages
+  say "a definir".
+- The landing page footer, the price section and the chat's privacy note
+  link to both pages. In the chat, `termos`, `reembolso` or `contacto` gives
+  the refund rule and the contact (event `terms_asked`).
+- **Have a lawyer in Mozambique review the text before charging at scale.**
+  It is a plain-language draft, not legal advice.
+
 ## Website chat
 
-A standalone chat page at `/`, served by the same app, for students without
+A standalone chat page at `/chat`, served by the same app, for students without
 WhatsApp and for demos. It runs the same flow as WhatsApp.
 
 - **Anonymous sessions.** No login. Each browser gets a random id in a signed,
@@ -343,6 +389,55 @@ US$0.10-0.20. It checks:
 It prints PASS / WARN / FAIL per check and the AI cost of the run, and exits
 with 1 if anything failed. The test student deletes their data at the end;
 its anonymous counts remain in `/stats` like any user's.
+
+## Checking answers
+
+Lena checks each answer before it goes into the CV, and asks again when it
+isn't one (the event `answer_rejected` counts how often). Nothing is stored
+from a rejected answer.
+
+- **Instant rules, no AI, for everyone** (`answers.py`):
+  - The name needs a first name and a surname, with no digits.
+  - The contact needs a phone number or an email. A 7–8 digit number starting
+    with 8 gets "o número parece incompleto".
+  - Keyboard mashing ("asdfgh", "kkkk"), empty replies ("ok", "sim", "..."),
+    and questions typed back ("o que escrevo?") are asked again, with the
+    question repeated.
+  - Real short answers pass: "UEM", "C, R", "SQL, HTML, CSS", "nenhuma".
+- **Smart mode:** the same AI call that writes the next question first judges
+  the last answer ("Gosto de futebol" to a work question, a job with no
+  employer or role). If it misses, Lena says what's missing and asks again.
+  After 2 tries she takes the answer, so nobody gets stuck. No extra AI call.
+- **Job ads:** text that isn't a job ad (a chat message, a CV) is refused
+  before the comparison, with no report built from it.
+- **Edit requests** that are nonsense are not sent to the AI.
+
+## Improving a finished CV
+
+- **Smart mode** (paid, see "Payments"): the AI writes the interview questions,
+  suggests tasks, and unlocks Refinar CV.
+- **Refinar CV** (menu option 5, or "refinar"; Smart): Lena reads the CV and asks up to
+  3 short questions about what only the student can add: results with
+  numbers, tasks for a job with no details, tools, language levels, projects.
+  She never asks for age, marital status, religion, ID documents or address.
+  "Saltar" skips a question. The answers are added to the CV, which then
+  goes back to review ("está bom" or more changes). If everything is
+  skipped, the CV is left unchanged.
+- **Melhorar o CV** (after a job comparison, or type "editar"): reopens the
+  current CV for free-form changes ("acrescenta: …", "mais curto").
+- **Criar CV** with a CV already made asks "Editar este CV / Criar um novo"
+  first.
+- After the experience question, Lena suggests typical tasks for the latest
+  role; only the ones the student picks go into the CV.
+- Examples fit the person: after the first answer that shows their field
+  (course for students, jobs for workers), the later questions' examples
+  come from that field ("Ex.: Python, SQL, Spark, AWS Glue" for a data
+  engineer, not "Excel, Primavera, vendas"). Workers get this in the same AI
+  call as the tasks; students get one small extra call after the course
+  answer. Only the course and job answers are sent for this, never the name
+  or contact. If the call fails, the generic examples stay.
+- Schools written out from the student's acronym ("UP" → "Universidade
+  Pedagógica") are kept by the check against invented schools.
 
 ## Typed commands and quick replies
 

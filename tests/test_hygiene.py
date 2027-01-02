@@ -129,15 +129,16 @@ def test_stats_show_tokens_cost_and_unit_costs(app_db, client_api):
     for m in ["oi", "1", "estudante"] + ANSWERS + ["menu", "2", AD]:
         app_db.process("258840000001", m, channel="web")
     s = stats(app_db)["llm"]
-    assert s["calls"] == 4                          # tasks + draft + extract + judge
-    assert s["input_tokens"] == 4000 and s["output_tokens"] == 2000
-    assert s["estimated_cost_usd"] == pytest.approx(4 * 0.014)
-    assert s["cost_per_cv_usd"] == pytest.approx(4 * 0.014)
-    assert s["cost_per_gap_report_usd"] == pytest.approx(4 * 0.014)
+    # examples (after the course) + tasks (after experience) + draft + extract + judge
+    assert s["calls"] == 5
+    assert s["input_tokens"] == 5000 and s["output_tokens"] == 2500
+    assert s["estimated_cost_usd"] == pytest.approx(5 * 0.014)
+    assert s["cost_per_cv_usd"] == pytest.approx(5 * 0.014)
+    assert s["cost_per_gap_report_usd"] == pytest.approx(5 * 0.014)
     assert set(s["by_kind"]) == {"suggest_tasks", "draft_cv", "extract_requirements", "judge_requirements"}
     assert s["by_kind"]["draft_cv"]["avg_input_tokens"] == 1000
-    assert s["by_model"] == {"claude-opus-5-5": 4}
-    assert s["daily"][0]["calls"] == 4
+    assert s["by_model"] == {"claude-opus-5-5": 5}
+    assert s["daily"][0]["calls"] == 5
 
 
 def test_usage_rows_have_no_user_link(app_db, client_api):
@@ -156,8 +157,8 @@ def test_llm_errors_are_counted_and_still_billed(app_db, client_api):
     assert replies[0]["body"] == flow.ERROR_MSG
     s = stats(app_db)
     assert s["errors"]["llm"] == 1
-    # The task suggestion (ok) and the refused draft are both billed.
-    assert s["llm"]["errors"] == 1 and s["llm"]["input_tokens"] == 2000
+    # The two question-fitting calls (ok) and the refused draft are all billed.
+    assert s["llm"]["errors"] == 1 and s["llm"]["input_tokens"] == 3000
 
 
 def test_server_errors_are_counted(app_db, monkeypatch):

@@ -77,10 +77,11 @@ def test_menu_option_one_variants(fake_llm, msg):
 
 @pytest.mark.parametrize("msg", ["menu", "Menu!", "mneu", "MENU", "voltar", "Olá!", "ola", "bom dia!", "Boa tarde"])
 def test_menu_and_greeting_variants(fake_llm, msg):
-    state, _ = run(["oi", "1", "estudante", "Ana"])
+    state, _ = run(["oi", "1", "estudante", "Ana Machava"])
     state, replies = flow.handle(state, msg)
     assert state["step"] == "menu"
-    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Escrever carta", "Treinar entrevista"]
+    assert last_buttons(replies) == ["Criar CV", "Comparar com vaga", "Escrever carta", "Treinar entrevista",
+                                     "Refinar CV"]
 
 
 @pytest.mark.parametrize("msg", ["obrigado", "Obrigada!", "obg", "valeu", "Kanimambo"])
@@ -156,8 +157,8 @@ def test_anything_else_cancels_delete(fake_llm, msg):
 # ---------- free-text steps keep the student's words ----------
 
 def test_command_words_are_answers_inside_the_cv_questions(fake_llm):
-    state, _ = run(["oi", "1", "estudante", "Ana", "84 1", "obrigado"])
-    assert state["answers"]["formacao"] == "obrigado"
+    state, _ = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Apagar dados pessoais de clientes, KPMG"])
+    assert state["answers"]["formacao"] == "Apagar dados pessoais de clientes, KPMG"
     assert state["step"] == "cv_q"
 
 
@@ -184,11 +185,11 @@ def test_menu_buttons_send_the_option_numbers(fake_llm):
     state, replies = run(["oi"])
     menu = texts(replies)[0]
     assert menu["body"] == flow.MENU and menu["web_body"] == flow.MENU_WEB
-    assert [flow._menu_option(b["send"]) for b in menu["buttons"]] == ["1", "2", "3", "4"]
+    assert [flow._menu_option(b["send"]) for b in menu["buttons"]] == ["1", "2", "3", "4", "5"]
 
 
 def test_buttons_through_the_whole_cv(fake_llm):
-    state, replies = run(["oi", "1", "estudante", "Ana", "84 1", "Lic"])
+    state, replies = run(["oi", "1", "estudante", "Ana Machava", "84 123 4567", "Lic"])
     assert last_buttons(replies) == ["Nenhuma"]                        # question 4
     state, replies = run(["nenhuma", "Excel"], state)
     assert last_buttons(replies) == ["Nenhum"]                         # question 6
@@ -258,7 +259,7 @@ def client(tmp_path, monkeypatch, fake_llm):
 def test_web_gets_short_menu_and_buttons(client):
     replies = client.post("/api/message", json={"text": "oi"}).json()["replies"]
     assert replies[0]["body"] == flow.MENU_WEB
-    assert [b["send"] for b in replies[0]["buttons"]] == ["1", "2", "3", "4"]
+    assert [b["send"] for b in replies[0]["buttons"]] == ["1", "2", "3", "4", "5"]
 
 
 def test_web_marks_the_draft_as_foldable(client):

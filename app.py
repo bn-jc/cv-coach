@@ -114,7 +114,8 @@ def process(user_id, message, channel="whatsapp"):
             if r["type"] == "event":
                 db.log_event(conn, key, r["name"], channel=channel)
             elif r["type"] == "payment":
-                db.submit_payment(conn, r["ref"], key, r["amount"], r["code"], channel=channel)
+                db.submit_payment(conn, r["ref"], key, r["amount"], r["code"], channel=channel,
+                                  plan=r.get("plan", "package"))
         if state is None:
             db.delete_user(conn, key)
         else:
@@ -125,11 +126,14 @@ def process(user_id, message, channel="whatsapp"):
 
 
 def _check_payment(conn, state):
-    """Unlock the paid package once the owner confirmed the student's payment."""
+    """Unlock what the student paid for (package or Smart) once the owner confirmed it."""
     if state.get("pay_ref") and state.get("pay_status") == "pending":
         status = db.payment_status(conn, state["pay_ref"])
         if status in ("confirmed", "test"):
-            state.update(paid=True, pay_status="confirmed", paid_notice=True)
+            smart = state.get("pay_plan") == "smart"
+            state.update(paid=True, pay_status="confirmed", paid_notice="smart" if smart else True)
+            if smart:
+                state["smart"] = True
         elif status == "rejected":
             state["pay_status"] = "rejected"
     return state
@@ -411,6 +415,7 @@ def list_payments(request: Request, status: str = "pending"):
     conn = db.connect()
     try:
         return {"enabled": payments.enabled(), "price_mt": payments.PRICE_MT,
+                "smart_price_mt": payments.SMART_PRICE_MT,
                 "payments": db.list_payments(conn, status if status in db.PAYMENT_STATUSES else None)}
     finally:
         conn.close()

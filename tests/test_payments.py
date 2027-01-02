@@ -84,7 +84,8 @@ def test_code_is_checked_and_recorded_as_pending(fake_llm, paid_mode):
     assert "não parece um código" in texts(replies)[0] and state["step"] == "pay_code"
     state, replies = flow.handle(state, " 9c24 abcdef ")
     pay = [r for r in replies if r["type"] == "payment"]
-    assert pay == [{"type": "payment", "ref": state["pay_ref"], "code": "9C24ABCDEF", "amount": 150}]
+    assert pay == [{"type": "payment", "ref": state["pay_ref"], "code": "9C24ABCDEF",
+                    "plan": "package", "amount": 150}]
     assert {"type": "event", "name": "payment_submitted"} in replies
     assert state["pay_status"] == "pending" and state["step"] == "menu"
     state, replies = flow.handle(state, "word")             # not confirmed yet
@@ -138,7 +139,8 @@ def test_owner_confirms_and_the_next_message_unlocks(site):
     replies = say(c, "1")
     assert [r["filename"] for r in replies if r["type"] == "document"] == ["CV_Ana_Machava.docx"]
     stats = c.get("/stats", headers=OWNER).json()
-    assert stats["payments"] == {"pending": 0, "confirmed": 1, "rejected": 0, "revenue_mt": 150}
+    assert stats["payments"] == {"pending": 0, "confirmed": 1, "rejected": 0, "revenue_mt": 150,
+                                 "smart_confirmed": 0}
     assert stats["totals"]["payment_submitted"] == 1
 
 
@@ -188,4 +190,4 @@ def test_what_is_stored_about_a_payment(site):
     pay(c)
     conn = db.connect()
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(payments)")}
-    assert cols == {"ref", "user_key", "amount", "code", "status", "channel", "created", "updated"}
+    assert cols == {"ref", "user_key", "amount", "code", "status", "channel", "created", "updated", "plan"}
